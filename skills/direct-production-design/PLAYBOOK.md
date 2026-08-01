@@ -1,8 +1,3 @@
----
-name: direct-production-design
-description: Design and generate reusable character, voice, ensemble, prop, costume, and dressed Location assets for an approved 16:9 AI-narrated fable screenplay without owning narration mode, dialogue transitions, blocking, camera, or Seedance Prompt prose.
----
-
 # Direct Production Design
 
 Follow
@@ -43,9 +38,8 @@ Production design owns reusable appearance and voice identity:
   population, time, light, weather, and atmosphere; and
 - the asset catalog used to resolve provider media.
 
-It does not own whether a character is a narrator, whether speech is on/off camera,
-how dialogue becomes storytelling, who listens, mouth behavior, blocking, camera,
-edit, or exact dialogue. Those facts remain in `screenplay.md` and
+It does not own the `narration`/`non_narration` choice, speaker authority, mouth
+behavior, blocking, camera, edit, or exact dialogue. Those facts remain in `screenplay.md` and
 `storyboard.md`.
 
 Support the project-wide few-character, explicit-axis, close-up-led doctrine
@@ -60,15 +54,26 @@ without inventing camera direction:
 - do not compose asset media as a full-cast finished Shot or bake an eyeline,
   blocking relationship, or wide-shot choice into reusable identity authority.
 
-## Character storyteller identity
+## Voice identity by narration mode
 
-When one character participates in dialogue and tells the story, create one
-character asset and one voice reference. Do not create a separate narrator asset.
-The same voice reference conditions on-camera dialogue, on-camera storytelling,
-off-camera storytelling, and the return to the framing scene.
+In `narration`, create one voice reference for the sole external narrator and no
+voice reference for silent story characters. The narrator's voice remains
+available without any positive narrator image/video binding downstream. In
+`non_narration`, create voice references only for speaking story characters and
+never create a narrator voice.
 
-An off-camera storyteller may need a voice reference without a positive image
-reference in an embedded-story Segment. Asset creation must support that separation.
+In `narration`, do not use a repository-wide default for narrator gender, age,
+register, timbre, pace, or emotional texture. Read `story.md` and the validated
+screenplay, then cast and direct the narrator from the story's narrative
+perspective, tone, emotional arc, intended audience, cultural context, and
+required delivery range. State those choices explicitly in
+`voice_description_en`, the identical
+`voice_generation_prompt.voice_direction_en`, and `delivery_en`; make the Prompt
+specific enough to reproduce one stable identity rather than a generic
+"pleasant narrator." A user's explicit narrator casting or voice direction takes
+priority. The neutral urban Riyadh Saudi accent remains fixed, but it never
+implies a fixed voice gender or timbre. Apply the same story-led voice-design
+principle to each speaking character in `non_narration`.
 
 ## Arabic ElevenLabs voice identity gate
 
@@ -88,9 +93,10 @@ Segment is generated or dubbed:
   project pronunciation compiler; preserve exact provider timing and the
   repository PCM contract;
 - keep authored `exact_text` unvocalized and immutable, derive a separate
-  pronunciation-only `tts_text` with conservative tashkeel for masculine
-  grammatical forms and names, and reject any derivation that changes letters,
-  punctuation, spacing, or word order;
+  pronunciation-only `tts_text` with conservative tashkeel for the configured
+  Arabic addressee form and names, and reject any derivation that changes
+  letters, punctuation, spacing, or word order; do not infer speaker voice gender
+  from that addressee-pronunciation policy;
 - persist the Voice ID, Voice Design provenance, TTS settings, reference-media
   authority, and word timing only inside that character's `voice` record in
   repository-root `workspace/assets/assets.json`; never create a task map or a
@@ -122,9 +128,11 @@ conversation did not override it, that value is `3D Healing Animation`. Characte
 and prop identity images use a
 single subject on pure white. Location masters are fully dressed environments.
 
-Preserve source-authored human, animal, fantasy, or living-object anatomy. Never
-guess body topology from a name; author it explicitly. Prevent duplicate bodies,
-faces, limbs, reflections, and background instances.
+Preserve the source-authored body design and topology for human, animal, fantasy,
+or living-object characters. The gate must not test biological or anatomical
+correctness, or change a body-part count merely because of the named species.
+Never guess body topology from a name; author it explicitly. Prevent duplicate
+bodies, faces, limbs, reflections, and background instances.
 
 Treat the screenplay `Kind` field as the only role-presentation authority.
 Every `individual`, including a silent individual, receives one standalone
@@ -138,9 +146,9 @@ omits `voice` for that character.
 
 ## Location and population
 
-Build separate Location masters for a framing world and an embedded tale when the
-screenplay separates them. A framing character must not be embedded into the
-embedded-world Location merely because their voice narrates it.
+Build separate Location masters for framing and embedded worlds when the
+screenplay separates them. The external narrator in `narration` is never embedded
+into a Location; `non_narration` has no narrator.
 
 Classify only stable incidental population as embedded. Every speaking, reacting,
 entering, exiting, interacting, state-changing, or identity-critical role remains
@@ -170,8 +178,8 @@ passes. Then run:
 
 ### Asset-library discovery gate
 
-Resolve the repository root from this Skill, never from the task working
-directory alone. Before any Seedream call, inspect the canonical shared library:
+Resolve the repository root from this department directory, never from the task
+working directory alone. Before any Seedream call, inspect the canonical shared library:
 
 ```text
 REPOSITORY_ROOT/workspace/assets/assets.json

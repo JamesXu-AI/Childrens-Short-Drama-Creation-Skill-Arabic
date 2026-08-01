@@ -51,7 +51,7 @@ class ArabicProjectContractTests(unittest.TestCase):
         payload = {
             "production_type": "ai_narrated_fable_drama",
             "aspect_ratio": "16:9",
-            "narration_mode": "pure_narration",
+            "narration_mode": "narration",
             "resolution": "1080p",
             "visual_style": "3D Healing Animation",
             "target_country": "Saudi Arabia",
@@ -60,6 +60,13 @@ class ArabicProjectContractTests(unittest.TestCase):
             "sound_effects_audio_source": SOUND_EFFECTS_AUDIO_SOURCE,
         }
         self.assertIs(validate_project_context(payload), payload)
+
+        payload["narration_mode"] = "non_narration"
+        self.assertIs(validate_project_context(payload), payload)
+        payload["narration_mode"] = "unknown"
+        with self.assertRaisesRegex(ProjectDomainError, "narration_mode"):
+            validate_project_context(payload)
+        payload["narration_mode"] = "narration"
 
         payload["target_language"] = "English"
         with self.assertRaisesRegex(ProjectDomainError, "target_language"):

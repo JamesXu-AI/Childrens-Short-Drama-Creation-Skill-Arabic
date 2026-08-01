@@ -14,6 +14,8 @@ sys.path.insert(
 from generate_elevenlabs_role_voices import (  # noqa: E402
     RoleVoiceGenerationError,
     _resolved_preview_seed,
+    _speaking_characters,
+    _voice_design_prompt,
 )
 from voice_reference_generation import (  # noqa: E402
     VOICE_MAX_INTERNAL_WORD_GAP_SECONDS,
@@ -25,6 +27,46 @@ from voice_reference_generation import (  # noqa: E402
 
 
 class VoiceReferenceTimingTests(unittest.TestCase):
+    def test_voice_gender_is_authored_per_story_not_pronunciation_policy(
+        self,
+    ) -> None:
+        for gender in ("female", "male"):
+            with self.subTest(gender=gender):
+                description = (
+                    f"Warm adult {gender} Saudi Arabic voice with a neutral "
+                    "urban Riyadh Saudi accent and story-specific timbre."
+                )
+                character = {
+                    "entity_id": "narrator",
+                    "speaks": True,
+                    "voice_description_en": description,
+                    "voice_sample_text_en": (
+                        "في صباح هادئ فوق الوادي، حملت النحلتان الصغيرتان جرة "
+                        "العسل بينهما، ونظرتا إلى الأزهار التي عادت تتفتح. كان "
+                        "الطريق طويلا."
+                    ),
+                    "voice_generation_prompt": {
+                        "voice_direction_en": description,
+                        "delivery_en": "Use story-specific narration.",
+                        "exclusions_en": [
+                            "No Egyptian, Levantine, Emirati, or Kuwaiti accent drift."
+                        ],
+                    },
+                }
+
+                with patch(
+                    "generate_elevenlabs_role_voices._load_plan",
+                    return_value={"characters": [character]},
+                ):
+                    self.assertEqual(
+                        _speaking_characters(Path("/task")),
+                        [character],
+                    )
+                self.assertIn(
+                    f"adult {gender} Saudi Arabic voice",
+                    _voice_design_prompt(character),
+                )
+
     def test_voice_design_preview_uses_fresh_traceable_seed(self) -> None:
         with patch(
             "generate_elevenlabs_role_voices.secrets.randbelow",

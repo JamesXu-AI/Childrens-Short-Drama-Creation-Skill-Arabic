@@ -1,8 +1,3 @@
----
-name: virtual-production
-description: Compile an approved Arabic drama Storyboard into exact 16:9 Seedance Segment Prompts, publish and independently review picture-ready provider attempts, preserve Seedance-native non-dialogue sound, and immediately replace generated speech with exact ElevenLabs Arabic dialogue on a separate audio track.
----
-
 # Virtual Production
 
 Read the repository [Narrated Fable Drama Production Standard](../../references/narrated-fable-drama-production-standard.md), the [Storyboard Contract](../previsualize-cinematography/references/storyboard-contract.md), the generation-time [Seedance 2.0 Prompt Authoring Contract](references/seedance-2-prompt-authoring-contract.md), [Engineered Prompt Guidance](references/natural-language-seedance-prompt.md), [Seedance Prompting Contract](references/seedance-2-prompt-guide-contract.md), the department's separate internal [Prompt Audit Contract](references/seedance-2-prompt-audit-contract.md), and the internal [ElevenLabs Segment Audio Contract](references/elevenlabs-segment-audio-contract.md).
@@ -43,7 +38,7 @@ provider's required `@ImageN` and `@VideoN` reference tokens. It must:
   `@VideoN (readable subject)` and follow every later token use immediately with
   a readable noun in parentheses;
 - reproduce the Storyboard operation, ordered internal shots, framing, action,
-  blocking, gaze, light, exact mouth performance, and landing state;
+  blocking, gaze, light, narration-mode speech/mouth behavior, and landing state;
 - before Shot 1, translate the Storyboard direction faithfully under the exact
   Arabic labels `اقتصاد الشخصيات الظاهرة:`,
   `محور النظرات واتجاه الشاشة:`, and
@@ -59,21 +54,23 @@ provider's required `@ImageN` and `@VideoN` reference tokens. It must:
   `المكان والبيئة:`, and `الإضاءة والنبرة:` field in every Shot;
   select only one dominant camera family;
 - name the exact speaker for each line and put the exact Arabic words once in
-  `{braces}`; require one audible disposable guide performance from each visible
-  speaker to drive mouth motion, and remove it after generation;
-- state whether the speaker is visible and articulating, visible as a storyteller,
-  off camera with the same established voice, an external voiceover, or an
-  embedded-scene character;
+  `{braces}`; in `narration`, require the one invisible narrator's disposable
+  guide voice while every visible mouth remains closed; in `non_narration`,
+  require an on-camera story-character speaker's disposable guide performance to
+  drive authored mouth motion and forbid narrator/voiceover cues; remove every
+  generated voice after generation;
+- state whether the speaker is the absent external narrator in `narration` or a
+  visible story character articulating dialogue in `non_narration`;
 - carry the Storyboard transition trigger: phrase or breath boundary, listener
   reaction, mouth behavior, J-cut/L-cut or visual handoff, voice continuity, and
   later ElevenLabs dubbing bridge;
-- when an on-screen character becomes the off-screen storyteller, explicitly say
-  it is the same person and same voice, with no new narrator introduced;
-- when that storyteller is absent from an embedded-story image, state the
-  positive visible composition and that the established voice continues off
-  camera; do not submit a positive storyteller image for that Segment;
-- preserve exact 16:9 composition and use only this audio directive:
-  `صوت سيدانس: ينشئ المسار الصوتي الأصلي الكامل للأجواء والحركة، وتنطق الشخصية المرئية الحوار العربي لتوجيه حركة الفم؛ بعد التوليد يُحذف كل صوت شخصيات ويُستبدل بالحوار العربي الدقيق من إليفن لابز، وتُمنع الموسيقى والترجمات.`;
+- in `narration`, keep the external narrator absent and bind no positive narrator
+  image/video; in `non_narration`, include no narrator or storytelling transition;
+- preserve exact 16:9 composition and use the exact mode-selected audio directive:
+  - `narration`:
+    `صوت سيدانس: ينشئ المسار الصوتي الأصلي الكامل للأجواء والحركة، ويؤدي راوٍ غير مرئي التعليق العربي المؤقت من دون حركة فم لأي شخصية مرئية؛ بعد التوليد يُحذف كل كلام مولد ويُستبدل بالتعليق العربي الدقيق من إليفن لابز، وتُمنع الموسيقى والترجمات.`
+  - `non_narration`:
+    `صوت سيدانس: ينشئ المسار الصوتي الأصلي الكامل للأجواء والحركة، وتنطق الشخصية المرئية الحوار العربي لتوجيه حركة الفم؛ بعد التوليد يُحذف كل صوت شخصيات ويُستبدل بالحوار العربي الدقيق من إليفن لابز، وتُمنع الموسيقى والترجمات.`;
 - state the screenplay's exact approved Visual Style; resolution is supplied as
   the selected provider parameter and defaults to 1080p only when not overridden;
 - forbid generated captions, paraphrased speech, duplicate characters, identity
@@ -109,7 +106,7 @@ showing any Prompt for human confirmation:
   --task-dir TASK_DIR --all
 ```
 
-Require a fresh `seedance-prompt-internal-audit/v3` PASS record for every
+Require a fresh `seedance-prompt-internal-audit` PASS record for every
 Segment. Partial validation or a missing/stale audit never opens generation.
 
 Preflight one Segment:
@@ -148,7 +145,7 @@ continues its ElevenLabs build and audio gates. Use Segment-scoped execution
 locks; never run two provider or audio jobs for the same Segment.
 
 For the current Segment,
-remove only detected character-speech intervals with bounded edge padding,
+remove only detected generated-speech intervals with bounded edge padding,
 verify the cleaned background contains no speech, preserve the original Seedance audio
 unchanged outside the cuts, hard-mute the complete mixed Seedance track inside
 every cut with short boundary fades, and

@@ -111,8 +111,6 @@ ALLOWED_PROVIDER_ROLES = {
 }
 ALLOWED_DELIVERY_MODES = {
     "on_camera_dialogue",
-    "on_camera_storytelling",
-    "off_camera_storytelling",
     "external_voiceover",
     "embedded_character_dialogue",
 }
@@ -161,6 +159,28 @@ ARABIC_SEEDANCE_DIALOGUE_REPLACEMENT_DIRECTIVE = (
     "يُحذف كل صوت شخصيات ويُستبدل بالحوار العربي الدقيق من إليفن لابز، "
     "وتُمنع الموسيقى والترجمات."
 )
+ARABIC_SEEDANCE_NARRATION_REPLACEMENT_DIRECTIVE = (
+    "صوت سيدانس: ينشئ المسار الصوتي الأصلي الكامل للأجواء والحركة، "
+    "ويؤدي راوٍ غير مرئي التعليق العربي المؤقت من دون حركة فم لأي "
+    "شخصية مرئية؛ بعد التوليد يُحذف كل كلام مولد ويُستبدل بالتعليق "
+    "العربي الدقيق من إليفن لابز، وتُمنع الموسيقى والترجمات."
+)
+ARABIC_SEEDANCE_REPLACEMENT_DIRECTIVES = frozenset(
+    {
+        ARABIC_SEEDANCE_DIALOGUE_REPLACEMENT_DIRECTIVE,
+        ARABIC_SEEDANCE_NARRATION_REPLACEMENT_DIRECTIVE,
+    }
+)
+
+
+def seedance_audio_directive_for_narration_mode(narration_mode: str) -> str:
+    if narration_mode == "narration":
+        return ARABIC_SEEDANCE_NARRATION_REPLACEMENT_DIRECTIVE
+    if narration_mode == "non_narration":
+        return ARABIC_SEEDANCE_DIALOGUE_REPLACEMENT_DIRECTIVE
+    raise SegmentRuntimeError(f"Unsupported narration mode: {narration_mode}")
+
+
 ARABIC_QUALITY_FALLBACK_DIRECTIVE = (
     "وضوح سينمائي عالي التفاصيل؛ ثبات هوية الشخصية ووجهها وملابسها "
     "وتشريحها؛ ملامح وجه واضحة؛ من دون قفزات في الوجه أو أطراف زائدة أو "

@@ -16,6 +16,12 @@ sys.path.insert(0, str(VIRTUAL_PRODUCTION_SCRIPTS))
 from generation.attempts import _completed_result  # noqa: E402
 from generation.common import SegmentGenerationError  # noqa: E402
 
+from narrated_fable_drama.core.contract_ids import (  # noqa: E402
+    ARABIC_PRONUNCIATION_CONTRACT,
+    SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT,
+    SEEDANCE_PROMPT_INTERNAL_AUDIT_CONTRACT,
+)
+
 
 class SeedanceSourceRetentionTests(unittest.TestCase):
     def _completed_fixture(
@@ -26,14 +32,14 @@ class SeedanceSourceRetentionTests(unittest.TestCase):
         (directory / "video.mp4").write_bytes(b"dubbed video")
         (directory / "last-frame.png").write_bytes(b"final frame")
         dubbing = {
-            "contract": "seedance-original-audio-dialogue-replacement/v2",
+            "contract": SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT,
             "language_code": "ar",
             "language_code_sent": False,
             "tts_model_id": "eleven_multilingual_v2",
             "accent_profile_id": "saudi_arabic_neutral_urban_riyadh_v1",
             "grammatical_gender_policy": "masculine",
             "pronunciation_contract": (
-                "arabic-exact-text-plus-derived-tashkeel/v1"
+                ARABIC_PRONUNCIATION_CONTRACT
             ),
             "alignment_method": (
                 "seedance_detected_or_storyboard_window_natural_phrase_atempo"
@@ -66,7 +72,7 @@ class SeedanceSourceRetentionTests(unittest.TestCase):
             "seedance_execution_plan_sha256": "execution-sha",
             "operation": "multimodal_reference",
             "prompt_audit": {
-                "contract": "seedance-prompt-internal-audit/v3",
+                "contract": SEEDANCE_PROMPT_INTERNAL_AUDIT_CONTRACT,
                 "status": "PASS",
                 "prompt_sha256": "prompt-sha",
             },

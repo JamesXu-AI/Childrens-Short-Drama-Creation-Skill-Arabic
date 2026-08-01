@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from narrated_fable_drama.core.contract_ids import FINISH_FINAL_DELIVERY_CONTRACT
 from narrated_fable_drama.core.json_io import write_json_atomic
 from narrated_fable_drama.core.project_context import load_project_context
 from narrated_fable_drama.core.project_domain import SPEECH_AUDIO_SOURCE
@@ -93,7 +94,7 @@ def build(task_dir: Path, style_path: Path, *, render: bool) -> dict[str, Any]:
                 "Boundary QC must complete before clean/captioned delivery"
             )
         manifest = {
-            "contract": "finish-final-delivery",
+            "contract": FINISH_FINAL_DELIVERY_CONTRACT,
             "state": "FINAL_MASTER_READY",
             "clean_master": {
                 "path": str(clean.resolve()),

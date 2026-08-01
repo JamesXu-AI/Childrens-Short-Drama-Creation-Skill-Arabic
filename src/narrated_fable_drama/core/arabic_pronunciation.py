@@ -7,13 +7,13 @@ import re
 import unicodedata
 from typing import Any
 
+from narrated_fable_drama.core.contract_ids import ARABIC_PRONUNCIATION_CONTRACT
 from narrated_fable_drama.core.project_domain import validate_arabic_dialogue
 
 TTS_MODEL_ID = "eleven_multilingual_v2"
 LANGUAGE_CODE = "ar"
 ACCENT_PROFILE_ID = "saudi_arabic_neutral_urban_riyadh_v1"
 GRAMMATICAL_GENDER_POLICY = "masculine"
-PRONUNCIATION_CONTRACT = "arabic-exact-text-plus-derived-tashkeel/v1"
 ACCENT_LOCK_PHRASE = "neutral urban Riyadh Saudi accent"
 VOICE_DESIGN_ACCENT_DIRECTIVE = (
     "Use one consistent neutral urban Riyadh Saudi accent in Saudi-accented "
@@ -115,7 +115,7 @@ def compile_arabic_tts_text(
         )
     rules = name_rules + gender_rules
     return {
-        "contract": PRONUNCIATION_CONTRACT,
+        "contract": ARABIC_PRONUNCIATION_CONTRACT,
         "exact_text": locked,
         "tts_text": rendered,
         "exact_text_sha256": hashlib.sha256(locked.encode("utf-8")).hexdigest(),
@@ -160,5 +160,5 @@ def has_current_arabic_pronunciation_contract(value: Any) -> bool:
         and value.get("accent_profile_id") == ACCENT_PROFILE_ID
         and value.get("grammatical_gender_policy")
         == GRAMMATICAL_GENDER_POLICY
-        and value.get("pronunciation_contract") == PRONUNCIATION_CONTRACT
+        and value.get("pronunciation_contract") == ARABIC_PRONUNCIATION_CONTRACT
     )

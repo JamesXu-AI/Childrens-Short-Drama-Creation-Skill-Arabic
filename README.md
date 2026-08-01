@@ -9,31 +9,40 @@
 
 ---
 
-## 你只需要做三件事
+## 文档导航
+
+- [普通用户指南](#普通用户指南)：写故事、了解成片流程，并在四类人工停点做决定；
+- [开发与运行](#开发与运行)：安装环境、运行六阶段命令、配置 Provider 和验证仓库。
+
+普通用户读完第一部分即可；技术细节、部门职责和故障排查集中在第二部分，不再另设
+开发者文档。
+
+---
+
+## 普通用户指南
+
+### 你只需要做三件事
 
 1. **写故事** —— 用日常语言写下你的故事，或直接在对话里讲出来；
 2. **说明偏好** —— 默认是纯旁白；如需角色开口、调整画面风格或分辨率，直接说明；
-3. **看片段** —— 在每个片段生成后看一眼，决定「接受 / 重做 / 暂停」。
+3. **在停点拍板** —— 对关键创作、覆盖已有产物、每次视频生成和最终放行做决定。
 
 > 其余专业环节——改写阿语剧本、设计角色与场景、规划镜头、让 Seedance 生成
-> 画面、角色表演、临时旁白和原生环境/动作声，再逐段切除生成语音并立即嵌入
-> ElevenLabs 精确阿语旁白，并用无语音的 Seedance 原生声修补替换窗口、
+> 画面、角色表演、临时可听人物声和原生环境/动作声，再逐段切除生成语音并立即嵌入
+> 与叙事模式匹配的 ElevenLabs 精确阿语语音，并用无人物声的 Seedance 原生声修补替换窗口、
 > 逐段质检、修复接缝、精确字幕、导出成片——都由项目按内置的电影制作规范自动处理。
 
 ---
 
-## 它适合什么故事
+### 它适合什么故事
 
 - 人物、动物、幻想角色、拟人化物体或混合角色；
 - 默认纯旁白：所有角色不说话，由同一个画外旁白统一讲述；
-- 可显式切换为角色对白模式；
-- 角色在画内说话后，以同一个声音转为画外讲述；
-- 现实框架戏引出嵌套寓言，再返回框架戏；
-- 同一段中切换角色对白、画内讲述和画外讲述，并保持同一角色声音连续。
+- 可显式切换为非旁白模式：只让故事角色在画内说对白，不设置旁白。
 
 ---
 
-## 成片规格
+### 成片规格
 
 > 缺省值已经能出优质成片，你不用记；只有想调整时，才在对话里说一句即可。
 
@@ -43,15 +52,15 @@
 | 画幅         | 固定 `16:9`（横屏）                         |
 | 视觉风格     | `story.md` 必填；缺省「3D 治愈动画」，可指定其他风格 |
 | 分辨率       | `story.md` 必填；缺省 `1080p`，可选 `480p` / `720p` / `1080p` / `4K` |
-| 叙事模式     | 缺省 `pure_narration`（纯旁白、角色不说话）；显式要求后可用 `dramatic_dialogue` |
+| 叙事模式     | 缺省 `narration`（纯旁白、角色不说话）；显式要求后可用 `non_narration` |
 | 最长总时长   | `240` 秒                                    |
 | 国家与语言   | `story.md` 固定 `Saudi Arabia`；语言固定阿拉伯语 |
-| 声音         | Seedance 生成临时旁白和全部原生环境/动作声；每段立即切除生成语音，以无语音的 Seedance 原生声修补切口，再换入同一 ElevenLabs 阿语旁白；ElevenLabs 只生成语音 |
+| 声音         | Seedance 生成临时人物声和全部原生环境/动作声；每段立即切除人物声、修补切口，再按模式换入唯一旁白或映射到角色 Voice ID 的 ElevenLabs 精确阿语语音；ElevenLabs 不生成非语音声音 |
 | 字幕         | 自动生成外挂与烧录字幕，画面里不会硬塞文字  |
 
 ---
 
-## 大致流程
+### 大致流程
 
 ```text
 story.md（故事 + 国家 + 分辨率 + 画面风格 + 叙事模式）
@@ -59,9 +68,9 @@ story.md（故事 + 国家 + 分辨率 + 画面风格 + 叙事模式）
         ▼
 项目自动：改写阿语剧本 → 设计角色与场景 → 规划镜头
         → 独立审计每段 Seedance 指令
-        → 每段 Seedance 生成画面、无台词角色表演、临时旁白和原生环境/动作声
+        → 每段 Seedance 按模式生成画面、角色表演、临时人物声和原生环境/动作声
         ├─ 画面轨：立即审查画面；通过后可另行确认并生成下一段画面
-        └─ 音频轨：立即切除生成语音，保留 Seedance 环境/动作声，只嵌入同一 ElevenLabs 阿语旁白
+        └─ 音频轨：立即切除人物声，保留 Seedance 环境/动作声，嵌入模式对应的 ElevenLabs 阿语语音
         │
         ▼
 完整音画审查：当前段配音通过后 → 接受 / 重做 / 暂停   ← 你在这里参与
@@ -70,18 +79,19 @@ story.md（故事 + 国家 + 分辨率 + 画面风格 + 叙事模式）
 项目自动：统一剪辑 → 修复接缝 → 加字幕 → 导出成片
 ```
 
-整个流水线由系统自动跑完，**你只在「逐段确认」这一步参与**：看一眼片段，
-再决定接受还是重做。
+整个流水线由系统自动推进；你只在下面四类人工停点参与，项目不会把专业步骤转交
+给你，也不会在没有授权时生成或重试视频。
 
 ---
 
-## 你和项目怎么配合
+### 你和项目怎么配合
 
-在正式开始生成视频前，项目会自动完成前期的剧本、设计和镜头规划。通常只在以下
-情况暂停来问你：
+项目只在以下四类情况暂停；这是全仓库唯一的人工确认分类：
 
-- 有重要的创作选择无法替你安全决定；
-- 即将覆盖你已有的内容。
+1. 无法安全推断的重要创作承诺；
+2. 即将破坏性覆盖已有产物；
+3. 每一次 Seedance 视频生成或重试之前——一次确认只授权一个 Segment 的一次尝试；
+4. 放行决定——完整审查后的接受/修改/重试/停止、最终装配确认或最终交付接受。
 
 进入视频生成后，是这样一个循环：
 
@@ -89,7 +99,7 @@ story.md（故事 + 国家 + 分辨率 + 画面风格 + 叙事模式）
 2. 你确认「只生成这一段一次」；
 3. 项目生成画面并立即审查；画面通过后，下一段画面可在你另行确认后开始，
    不必等待当前段配音完成；
-4. 当前段同时完成阿语旁白替换和完整音画审查；你再选择接受、修改后重做、
+4. 当前段同时完成模式对应的阿语语音替换和完整音画审查；你再选择接受、修改后重做、
    原样重试或暂停；
 5. 全部片段接受后，你再确认最终成片方案。
 
@@ -98,12 +108,12 @@ story.md（故事 + 国家 + 分辨率 + 画面风格 + 叙事模式）
 
 ---
 
-## 核心特性
+### 核心特性
 
 这是产品最值钱的地方，也是它和「随手 AI 生成一段视频」的根本区别。你**完全不用
 懂、不用设置**，系统在背后替你执行专业剧组的镜头调度和质量把关。
 
-### 一、电影级镜头语言（自动运镜与调度）
+#### 一、电影级镜头语言（自动运镜与调度）
 
 系统不是随机拼画面，而是按一套统一的电影视觉语法来讲你的故事，让成片有「导演
 拍出来」的观感：
@@ -119,7 +129,7 @@ story.md（故事 + 国家 + 分辨率 + 画面风格 + 叙事模式）
 > **你的收益：** 不学任何运镜、构图、剪辑知识，也能得到镜头讲究、视线连贯、
 > 情绪到位的成片。
 
-### 二、全程自动质检与纠错（四道关卡守住质量）
+#### 二、全程自动质检与纠错（四道关卡守住质量）
 
 系统在关键节点自动「查验收」，任何一关不通过就**不允许流程往下走**，从源头挡住
 常见的 AI 视频翻车问题：
@@ -128,20 +138,20 @@ story.md（故事 + 国家 + 分辨率 + 画面风格 + 叙事模式）
    「字幕追不上」。硬性上限：中文每秒不超过 **4 个字**、英文等每秒不超过
    **2.6 个词**，且每句都留起止呼吸余量。
 2. **镜头关** —— 检查分镜是否符合上面的镜头语言（少人同框、近景主导、视线轴线
-   正确、大景别只在必要时出现），并逐段核对旁白、说话人和角色闭口状态。
+   正确、大景别只在必要时出现），并逐段核对权威说话人、说话方式和嘴部状态。
 3. **成片指令关** —— 真正生成视频前，一次性复核所有片段的镜头顺序、景别、精确
    台词和该排除的元素，确保交给生成的是一份完整、自洽的「拍摄说明」。
 4. **独立提示审计关** —— 由制片部门内部独立门禁核对三段式结构、八个核心要素、素材
    可读映射、每镜唯一主运镜、防畸变兜底以及“Seedance 提供原生环境/动作声和
-   临时旁白，后期只用 ElevenLabs 替换为精确阿语旁白”的音频归属；
+   临时人物声，后期只用 ElevenLabs 替换为模式对应的精确阿语语音”的音频归属；
    指令或分镜一旦变化，旧 PASS 自动失效。
 
 此外，每个片段先独立审查画面；画面通过即可作为下一段的连续性依据。当前段完成
-阿语对白替换后，再**完整看一遍正常速度、带声音的成片**，逐项核对：
+阿语语音替换后，再**完整看一遍正常速度、带声音的成片**，逐项核对：
 
-- 精确旁白是否只出现一次，是否始终由同一个旁白说出；
-- 所有画内角色是否始终不说话、保持闭口表演；
-- 嵌套寓言里是否误出现框架讲述者、画像、倒影或剪影；
+- 每句精确阿语是否只出现一次，并由 `story.md` 模式允许的说话人说出；
+- `narration` 是否只有一个不可见外部旁白且所有角色闭口；
+- `non_narration` 是否没有旁白、只让权威角色开口并匹配其 Voice ID 与口型；
 - 身份、服装、道具、空间、灯光、色彩、阿语配音和动作阶段是否连续；
 - 对视方向和正反打是否保持同一轴侧；
 - 是否保持近景主导，宽景是否只服务于必要的位置变化；
@@ -153,23 +163,17 @@ story.md（故事 + 国家 + 分辨率 + 画面风格 + 叙事模式）
 > **你的收益：** 语速失控、口型错乱、角色穿帮、画面塞字幕等典型 AI 翻车，被系统
 > 在你看到之前就大量拦下。
 
-### 三、默认统一纯旁白，也可显式启用角色对白
+#### 三、`story.md` 明确二选一的声音模式
 
-默认模式是 `pure_narration`：全片只有一个看不见的旁白，所有故事角色只用动作、眼神
+默认模式是 `narration`：全片只有一个看不见的旁白，所有故事角色只用动作、眼神
 和表情演戏，不开口、不跟随旁白做口型。只有你明确要求“让角色说话”时，项目才切换
-到 `dramatic_dialogue`；此时爷爷、父母、老师或主角才可以在画内说话并自然转为画外讲述。
-当出现嵌套寓言时：
+到 `non_narration`：这时没有外部旁白或角色讲述者，只允许故事角色在画内说对白并做
+对应口型。两个模式不会混用，`story.md` 是唯一权威。
 
-- 画面只呈现寓言里的角色和场景，**讲述者不会错误地出现在画面中**（也不会以肖像、
-  倒影、剪影等形式乱入）；
-- 讲述用的一直是那个已确定的声音，不会中途换人；
-- 纯旁白模式下寓言角色也不开口；角色对白模式下才允许寓言角色按剧本说话；
-- 讲完回到现实时，原来的场景、位置、道具和声音都会恢复。
+> **你的收益：** 不会出现“明明选了旁白，角色却突然开口”，也不会在非旁白模式里
+> 莫名多出一个解说员。
 
-> **你的收益：** 像「爷爷讲了一个故事」这种嵌套叙事，能被正确、连贯地拍出来，
-> 而不是把讲述者和故事角色混成一锅。
-
-### 四、自动编辑（把片段自动剪成完整成片）
+#### 四、自动编辑（把片段自动剪成完整成片）
 
 你逐段接受的片段，会被系统**自动剪辑成一条连贯、干净的完整成片**——接缝、转场、
 声音衔接、片尾收音全部替你处理好，你**不用打开任何剪辑软件、也不用懂剪辑**：
@@ -178,7 +182,7 @@ story.md（故事 + 国家 + 分辨率 + 画面风格 + 叙事模式）
 | :------------- | :----------------------------------------------------------- |
 | 自动拼接时间线 | 按剧本与分镜的权威顺序，把每段已接受的片段依次拼成一条完整时间线 |
 | 智能接缝与转场 | 在片段衔接处自动决定并执行硬切、叠化或淡入淡出，衔接自然不跳戏 |
-| 音画自动对齐   | 每段生成后立即按分镜窗口对齐 ElevenLabs 自然短语；环境与动作声只来自 Seedance 原生音轨，不改视频帧 |
+| 音画自动对齐   | 每段生成后立即按分镜窗口对齐模式对应的 ElevenLabs 自然短语；环境与动作声只来自 Seedance 原生音轨，不改视频帧 |
 | 去除 AI 瑕疵   | 自动裁掉回放尾帧、卡顿冻结帧、重复动作、多余画面和截断语音   |
 | 有界画面顺滑   | 只做有限的亮度 / 对比 / 色彩技术归一化，绝不改动人物、台词与口型 |
 
@@ -190,7 +194,7 @@ story.md（故事 + 国家 + 分辨率 + 画面风格 + 叙事模式）
 
 ---
 
-## 最终你会拿到什么
+### 最终你会拿到什么
 
 一套可直接使用的成片文件：
 
@@ -203,22 +207,440 @@ story.md（故事 + 国家 + 分辨率 + 画面风格 + 叙事模式）
 
 ---
 
-## 遇到项目停下来问你时
+### 遇到项目停下来问你时
 
 | 现象                   | 你要做什么                             |
 | :--------------------- | :------------------------------------- |
 | 想更改画面风格或分辨率 | 直接在对话里说明；项目会先更新 `story.md` |
-| 想让角色开口说话       | 明确要求角色对白；项目会把模式改为 `dramatic_dialogue` |
+| 想让角色开口说话       | 明确要求角色对白；项目会把模式改为 `non_narration` |
 | 某段生成后等你决定     | 看一眼片段，回复「接受 / 重做 / 暂停」 |
 | 提示某句台词太长、语速过快 | 让它把台词说得更短，或分到更长的片段   |
 | 生成失败               | 它不会自动重试，会报告问题并请你再授权一次 |
+| 装配或最终交付等你放行 | 审查方案或成片后，明确回复「接受 / 修改 / 停止」 |
 
 ---
 
-## 面向开发者
+## 开发与运行
 
-以上内容已经覆盖「把故事做成片」的全部使用方式，普通用户到此即可。
+本部分面向需要自己搭建环境、运行脚本、配置远程服务或做二次开发的维护者。根
+[`SKILL.md`](SKILL.md) 是唯一可触发入口；本节是人类可读的运行手册，不是第二个
+系统入口。部门细节只由当前阶段的 `PLAYBOOK.md` 和对应校验器负责。
 
-如果你需要**自己安装环境、运行脚本、配置远程服务或做二次开发**，所有技术命令、
-脚本参数、门禁细节、Provider 配置、目录结构和验证方式，都集中在
-**[`docs/DEVELOPER.md`](docs/DEVELOPER.md)**，与本文档完全分开。
+### 基本命令与环境
+
+运行要求：
+
+- Python 3.11 或更高版本；
+- 媒体审查与后期需要 `ffmpeg`、`ffprobe` 位于 `PATH`；字幕烧录所用 FFmpeg
+  必须支持 `movie`、`overlay` 滤镜和 H.264 编码；
+- 阿拉伯文字整形必须启用 Pillow RAQM，宿主需要 FriBiDi 运行库；字幕只使用仓库
+  内固定 SHA-256 的 OFL 版 Noto Sans Arabic，不回退到系统字体或未整形文本；
+- 只有图片、声音和视频生成需要远程服务；上传本地参考媒体或持久化到 TOS 时需要
+  官方 TOS Python 包。
+
+所有 Python、测试、校验、Provider 和媒体操作只有一个命令入口：
+`./scripts/repo.py`。不要激活临时环境、拼接 `PYTHONPATH`、直接调用裸 Python，
+也不要绕过仓库适配器访问远程服务。
+
+```bash
+./scripts/repo.py bootstrap
+./scripts/repo.py doctor
+./scripts/repo.py validate
+```
+
+`bootstrap` 创建或修复 `.venv`，以 editable 方式安装当前 checkout、运行依赖、
+TOS 依赖和开发工具；仅在 `pyproject.toml` 变化、仓库移动或环境损坏时重新同步。
+`doctor` 检查 Python 包、RAQM、FFmpeg/FFprobe。运行器把 Python、pytest、Ruff、
+pip、模型下载和临时缓存统一放在仓库根目录 `.cache/`。
+
+### 创建任务
+
+任务位于 `workspace/tasks/`。任务根目录只放一个 UTF-8、非空的 `story.md`；它必须
+遵守 [`story-input-contract.md`](skills/screenplay-writer/references/story-input-contract.md)
+中的固定标题、Production Requirements 表和 Story 正文。不要创建任务表单、旁白
+JSON 或其他平行创作元数据。
+
+```text
+workspace/tasks/my-fable/
+└── story.md
+```
+
+### 权威链与部门所有权
+
+创作事实只沿下面的链向下传递；更改故事事实时先更新上游，再重建受影响的下游：
+
+```text
+TASK_DIR/story.md
+-> screenplay-writer/screenplay.md
+-> direct-production-design/production-design-plan.json + workspace/assets/assets.json
+-> previsualize-cinematography/storyboard.md
+-> 已审计的 virtual-production Segment Prompt
+-> 已接受的 Segment 媒体
+-> finish-postproduction 最终成片与字幕
+```
+
+六个部门只修改自己拥有的产物：
+
+| 部门 | 输入 | 拥有的输出与职责 |
+| --- | --- | --- |
+| `screenplay-writer` | 固定格式 `story.md` | 唯一 `screenplay.md`；改编、精确台词、叙事模式、表演与状态变化 |
+| `direct-production-design` | 故事、已验证剧本、共享资产库 | `production-design-plan.json`；角色、声音、服装、道具、场景和共享资产目录 |
+| `previsualize-cinematography` | 剧本、生产设计、资产目录 | 唯一 `storyboard.md`；表演、摄影、灯光、剪辑、Segment 划分、引用与连续性 |
+| `virtual-production` | 已验证 Storyboard | 编写并审计 Prompt；生成 Seedance 画面/原生音轨；替换人物声并完成内部音频门禁 |
+| `video-review` | 权威文档或真实音画片段 | 独立审查；返回 `NO_ISSUES` 或路由到责任部门的最小修正 |
+| `finish-postproduction` | 已接受 Segment 和真实媒体证据 | 修复决策、装配、字幕、clean/captioned masters 和交付清单 |
+
+部门规则只在当前阶段加载：
+
+```text
+skills/screenplay-writer/PLAYBOOK.md
+skills/direct-production-design/PLAYBOOK.md
+skills/previsualize-cinematography/PLAYBOOK.md
+skills/virtual-production/PLAYBOOK.md
+skills/video-review/PLAYBOOK.md
+skills/finish-postproduction/PLAYBOOK.md
+```
+
+### 六阶段运行手册
+
+#### 阶段 1：故事接收与剧本
+
+`story.md` 是任务根目录唯一创作权威。项目保留原故事的前提、人物关系、因果转折、
+高潮、后果和结尾；未获明确授权时，只改善表演、节奏、清晰度和可拍性。文件必须
+包含 `Target Country = Saudi Arabia`、受支持的 `Resolution`、非空 `Visual Style`
+和 `Narration Mode`；缺省依次为 `1080p`、`3D Healing Animation`、`narration`，
+另一个合法模式是 `non_narration`。
+
+先验证输入：
+
+```bash
+./scripts/repo.py run skills/screenplay-writer/scripts/task_input.py \
+  --task-dir TASK_DIR
+```
+
+Codex 随后编写 `TASK_DIR/screenplay-writer/screenplay.md`。它必须原样复制国家、
+风格、分辨率和叙事模式，并记录 `Arabic`、`16:9`、预计时长与
+`elevenlabs_dubbed`。每句台词必须为阿拉伯文字且不混入拉丁字母，并包含：
+
+```text
+L-NNN; speaker=<entity>; mode=<delivery-mode>;
+gate=<visible/audible trigger>;
+transition=<breath/reaction/J-cut/L-cut/action/silence handoff>;
+delivery=<performance>; text="<exact target-language words>"
+```
+
+允许的说话方式为 `on_camera_dialogue`、`external_voiceover` 和
+`embedded_character_dialogue`。`narration` 只允许 `external_voiceover`；
+`non_narration` 只允许另外两种。`build` 与 `check` 都读取并验证 Codex 已写好的
+剧本，不代替创作：
+
+```bash
+./scripts/repo.py run skills/screenplay-writer/scripts/build_screenplay.py build \
+  --task-dir TASK_DIR
+./scripts/repo.py run skills/screenplay-writer/scripts/build_screenplay.py check \
+  --task-dir TASK_DIR
+./scripts/repo.py run skills/screenplay-writer/scripts/character_performance_map.py \
+  role-asset-scope --task-dir TASK_DIR
+```
+
+放行条件：输入、完整剧本语速和角色/资产范围门禁全部通过。
+
+#### 阶段 2：资产与声音
+
+生产设计写入 `TASK_DIR/direct-production-design/production-design-plan.json`；共享
+资产统一登记在 `workspace/assets/assets.json`，并按 `characters/`、`role-groups/`、
+`locations/`、`props/`、`costumes/` 分类。`Kind=individual` 必须有独立身份图，只有
+`Kind=anonymous_ensemble` 使用群组图。沉默角色保留视觉身份但不创建声音；
+`narration` 只给唯一外部旁白创建声音，`non_narration` 只给开口角色创建声音。
+
+任何 Seedream 调用前先检查语义复用和未登记文件：
+
+```bash
+./scripts/repo.py run skills/direct-production-design/scripts/build_initial_production_design.py \
+  --task-dir TASK_DIR --inspect-semantic-reuse
+```
+
+确认复用、重新生成或接受新图片后再构建；以下参数可重复：
+
+```bash
+./scripts/repo.py run skills/direct-production-design/scripts/build_initial_production_design.py \
+  --task-dir TASK_DIR --max-workers 4 \
+  --codex-reuse-asset TARGET_ASSET_ID=SOURCE_ASSET_ID \
+  --codex-regenerate-visual-asset TARGET_ASSET_ID \
+  --codex-accept-generated-visual-asset ASSET_ID=SOURCE_URI
+```
+
+```bash
+./scripts/repo.py run skills/direct-production-design/scripts/validate_production_design.py \
+  --task-dir TASK_DIR
+```
+
+已有媒体不在 `assets.json` 时必须停止并恢复其语义和持久 URI，不能因为缺少资产 ID
+覆盖磁盘文件。放行条件：角色范围、语义复用和生产设计门禁全部通过。
+
+#### 阶段 3：Storyboard
+
+Codex 把上游编排为唯一
+`TASK_DIR/previsualize-cinematography/storyboard.md`。它拥有最终表演、摄影、灯光、
+剪辑、ElevenLabs 配音窗口、参考图包含/省略、Generation Segment 划分和段间连续性；
+不得给 Seedance 绑定声音参考。它逐句保留剧本的精确文本、说话人、说话方式、嘴部
+状态、听者反应和音画交接。
+
+```bash
+./scripts/repo.py run skills/previsualize-cinematography/scripts/validate_storyboard.py \
+  --task-dir TASK_DIR
+```
+
+放行条件：全部台词能在实际 Segment 局部窗口自然说完，并通过引用绑定、少角色、
+对视轴、近景主导与位置变化例外检查。
+
+#### 阶段 4：Segment Prompt 与逐段生成
+
+每个 Generation Segment 编译为 Seedance 真正读取的完整自然语言 Prompt：
+
+```text
+TASK_DIR/.pending/virtual-production/seedance-segment-scripts/segment-NNN.md
+```
+
+Prompt 自包含镜头顺序、动作、表演、精确阿语、嘴部状态、引用、排除项、进入/结束
+状态和唯一音频策略：Seedance 生成原生环境/动作声与临时可听人物声；当前段随后
+立即移除所有人物声、以无人物声的原生声修补切口，并按叙事模式嵌入映射 Voice ID
+的精确 ElevenLabs 阿语。创作意义不得转移到 JSON。
+
+先写完全部首版 Prompt，再运行**不带 `--segments`** 的全量验证：
+
+```bash
+./scripts/repo.py run skills/virtual-production/scripts/validate_segment_scripts.py validate \
+  --task-dir TASK_DIR
+```
+
+只有 `first_full_prompt_gate=PASS` 与 `speech_rate_gate.status=PASS` 同时成立，再运行
+独立内部审计：
+
+```bash
+./scripts/repo.py run \
+  skills/virtual-production/scripts/audit_segment_prompts.py \
+  --task-dir TASK_DIR --all
+```
+
+审计要求模型 Prompt 除 `@ImageN/@VideoN` 令牌外均为阿语，并检查三段式结构、八个
+核心要素、可读引用映射、每镜唯一主运镜、质量/防畸变兜底、Storyboard 权威和
+音频归属。Prompt、Storyboard、引用或规则变化都会使旧 PASS 失效。
+
+生成前预检当前段：
+
+```bash
+./scripts/repo.py run skills/virtual-production/scripts/preflight_segment.py \
+  --task-dir TASK_DIR \
+  --segment-script TASK_DIR/.pending/virtual-production/seedance-segment-scripts/segment-NNN.md
+```
+
+在当前对话取得该段的一次明确确认后，只提交这一段的一次尝试：
+
+```bash
+./scripts/repo.py run skills/virtual-production/scripts/generate_segment_videos.py \
+  --task-dir TASK_DIR \
+  --segments segment-NNN \
+  --human-confirmed-segment segment-NNN
+```
+
+依赖前段时，只有前段确切 provider 画面直接审查为 `NO_ISSUES` 且连续性修正已进入
+后继 Prompt，才可按预检要求附加
+`--observed-predecessor SEGMENT_ID=PROVIDER_ATTEMPT_ID`。前段配音可继续并行，但
+后继的每次 Seedance 提交仍需新的即时确认。
+
+成功后先发布不可变 `seedance-source.mp4`、尾帧和 `PICTURE_GENERATED`，随即启动
+独立画面轨与音频轨。音频不得延期或批处理：人物声窗口内硬静音完整 Seedance
+混音，窗口外原样保留原生环境/动作声，再按实际口型窗口嵌入精确阿语；不能重定时
+视频帧。ElevenLabs 不得生成环境音、动作音、Foley、动物声、音乐或房间底噪。
+
+```text
+TASK_DIR/.pending/virtual-production/generation-segments/segment-NNN/
+├── video.mp4
+├── last-frame.png
+└── production-record.json
+```
+
+放行条件：Prompt 全量门禁、独立审计、当前段预检、一次性人工确认、画面与音频内部
+门禁全部通过。
+
+#### 阶段 5：独立审查
+
+画面轨按确切 attempt 审查故事动作、身份、构图、连续性、尾帧和视觉接缝；只有
+`NO_ISSUES` 才能把它作为后继段证据。音频完成后，`video-review` 必须以正常速度、
+带声音完整观看，并按用户指南中的音画清单核对模式、说话人、Voice ID、口型、原生
+声、连续性和禁止元素。即使返回 `NO_ISSUES`，仍等待用户选择接受、修改后重做、
+原样重试或暂停；绝不自动重试。音频失败会阻止当前段接受和后期，但不会撤销已通过
+的画面或停止已单独授权的后继任务。
+
+#### 阶段 6：最终装配与交付
+
+全部当前 Segment 都有已接受的 `video.mp4` 和匹配的 `production-record.json`，且
+用户确认装配计划后，先生成真实媒体证据：
+
+```bash
+./scripts/repo.py run skills/finish-postproduction/scripts/inspect_finish_media.py \
+  --task-dir TASK_DIR
+```
+
+Codex 查看每个相邻边界前后各 3 秒的画面与声音证据，再编写
+`TASK_DIR/.pending/finish-postproduction/llm-repair-plan.json` 并验证：
+
+```bash
+./scripts/repo.py run skills/finish-postproduction/scripts/validate_repair_plan.py \
+  --task-dir TASK_DIR \
+  --evidence-manifest \
+    TASK_DIR/.pending/finish-postproduction/llm-evidence/evidence-manifest.json \
+  --repair-plan TASK_DIR/.pending/finish-postproduction/llm-repair-plan.json
+```
+
+剪点、溶解、颜色或声音交接不确定时，先渲染短候选并人工检查，不能让脚本自动做
+创作决定。最后执行：
+
+```bash
+./scripts/repo.py run skills/finish-postproduction/scripts/finish_postproduction.py \
+  --task-dir TASK_DIR \
+  --evidence-manifest \
+    TASK_DIR/.pending/finish-postproduction/llm-evidence/evidence-manifest.json \
+  --repair-plan TASK_DIR/.pending/finish-postproduction/llm-repair-plan.json
+```
+
+字幕文本直接来自 Storyboard Ordered Shots，ASR 不是文本权威。clean/captioned
+master 必须等长并保留同步 ElevenLabs 阿语。最终放行需要两份 master、SRT、VTT、
+交付清单以及用户观看后的明确接受。
+
+### 四次全量门禁与运行数据边界
+
+1. **剧本门禁：** 完整剧本、角色范围和每句台词所属 Shot 时长；
+2. **Storyboard 门禁：** 完整分镜、局部说话窗口、参考绑定、构图、对视轴、近景
+   主导与位置变化例外；
+3. **Prompt 门禁：** 全部首版 Prompt 完成后一次性检查完整集合、逐镜景别、引用、
+   精确台词、排除项与局部说话窗口；
+4. **独立 Prompt 审计：** 检查实际 Prompt 的结构、核心要素、引用映射、主运镜、
+   质量/防畸变兜底、Storyboard 权威和阿语音频归属。
+
+统一语速硬上限：CJK 每秒不超过 4.0 个字符，非 CJK 每秒不超过 2.6 个词，每句另
+需 0.25 秒起止余量。任何失败都阻断下游，不能作为警告跳过。
+
+JSON 只能记录资产规划/查找、provider 当前尝试、生成媒体、技术 QC/修复参数和最终
+交付清单。禁止创建第二份剧本、Storyboard JSON、旁白/声音计划、翻译追踪、Prompt
+manifest、人工确认收据或私有创作账本；接受/重做决定留在当前对话中。
+
+### 仓库与任务目录
+
+```text
+create-narrated-fable-drama/
+├── AGENTS.md                         # 定位、检索和修改规则
+├── README.md / README.en.md          # 用户指南 + 开发者参考
+├── SKILL.md                          # 唯一入口、阶段路由和人工确认分类
+├── agents/                           # 根 Skill 的界面元数据
+├── references/                       # 全项目规范
+├── scripts/validate_repository.py    # 仓库结构校验
+├── src/narrated_fable_drama/         # core、contracts、media、providers、CLI
+├── skills/                           # 六个内部部门及其 Playbook/脚本/引用
+├── tests/unit/                       # 单元测试
+└── workspace/
+    ├── assets/                       # 跨任务共享资产库
+    └── tasks/                        # 制作任务
+```
+
+```text
+TASK_DIR/
+├── story.md
+├── screenplay-writer/screenplay.md
+├── direct-production-design/production-design-plan.json
+├── previsualize-cinematography/storyboard.md
+├── .pending/
+│   ├── virtual-production/
+│   │   ├── seedance-segment-scripts/
+│   │   └── generation-segments/
+│   └── finish-postproduction/
+│       ├── llm-evidence/
+│       └── llm-repair-plan.json
+└── finish-postproduction/
+    ├── final-clean-master.mp4
+    ├── final-captioned-master.mp4
+    ├── final-delivery-manifest.json
+    └── subtitles/
+        ├── subtitle-cues.json
+        ├── master.srt
+        └── master.vtt
+```
+
+### Provider 配置
+
+Provider 只读取宿主进程环境，不自动加载仓库 `.env`；不要提交密钥。
+
+| 能力 | 必需环境变量 |
+| --- | --- |
+| Seedream 图片 | `ARK_BASE_URL`、`SEEDREAM_API_KEY`、`SEEDREAM_MODEL` |
+| Seedance 视频创建 | `ARK_BASE_URL`、`SEEDANCE_API_KEY`、`SEEDANCE_MODEL` |
+| Seedance 查询/取消 | `ARK_BASE_URL`、`SEEDANCE_API_KEY` |
+| SeedAudio 声音 | `SEEDAUDIO_API`、`SEEDAUDIO_API_KEY`、`SEEDAUDIO_MODEL` |
+| ElevenLabs 阿语语音 | `ELEVENLABS_API_KEY` |
+| TOS 持久化 | `STORAGE_TOS_REGION`、`STORAGE_TOS_ENDPOINT`、`STORAGE_TOS_BUCKET`、`STORAGE_TOS_ACCESS_KEY_ID`、`STORAGE_TOS_SECRET_ACCESS_KEY`、`STORAGE_TOS_KEY_PREFIX` |
+
+`ARK_BASE_URL` 与 `SEEDAUDIO_API` 必须是 HTTPS；Seedream 只接受代码声明的固定模型
+ID。Voice ID、来源、TTS 设置和字级时间只读根
+`workspace/assets/assets.json` 的角色 `voice` 记录，不使用任务映射、环境映射或角色
+sidecar。TTS 模型固定为 `eleven_multilingual_v2`；可选
+`ELEVENLABS_OUTPUT_FORMAT` 必须为 `mp3_*`，缺省 `mp3_44100_128`。阿语口音由角色
+资产中的中性城市利雅得沙特音色 Prompt 约束；仅 provider TTS 渲染可增加保守注音，
+不改变权威台词。
+
+安全检查配置状态而不打印密钥：
+
+```bash
+./scripts/repo.py module narrated_fable_drama.providers.seedream --pretty config
+./scripts/repo.py module narrated_fable_drama.providers.seedance --pretty config
+./scripts/repo.py module narrated_fable_drama.providers.seedaudio --pretty config
+./scripts/repo.py module narrated_fable_drama.providers.elevenlabs --pretty config
+```
+
+远程访问只能通过 `src/narrated_fable_drama/providers/`。如需移动仓库或 workspace，
+使用 `NARRATED_FABLE_DRAMA_ROOT`、`NARRATED_FABLE_DRAMA_WORKSPACE`；自定义根目录必须
+包含 `pyproject.toml` 和 `SKILL.md`。
+
+### 常见阻断
+
+| 现象 | 原因与处理 |
+| --- | --- |
+| 写剧本前停止 | `story.md` 缺失或违反固定 Production Requirements；修复后重新验证 |
+| `Cannot find the narrated-fable repository` | 从仓库内运行，或设置有效的 `NARRATED_FABLE_DRAMA_ROOT` |
+| 无法导入共享包 | 运行 `./scripts/repo.py bootstrap --force` 修复 editable 安装 |
+| `speech_rate_gate` 失败 | 缩短精确台词，或增加所属 Shot/Segment 的说话时间 |
+| 角色/资产范围失败 | 检查 `Kind`、角色定义和最多 8 种视觉类型限制 |
+| 发现未登记资产 | 把目录语义和 provider URI 恢复到 `assets.json`，不要覆盖生成 |
+| `first_full_prompt_gate` 不是 `PASS` | 不带 `--segments` 重验完整首版 Prompt 集合 |
+| Provider 缺少环境变量 | 运行对应 `--pretty config` 并在宿主环境补齐 |
+| 生成或审查失败 | 不自动重试；报告问题并重新取得当前 Segment 的一次授权 |
+| 后期缺少当前媒体 | 确认每个 Segment 都有匹配的 `video.mp4` 与 `production-record.json` |
+| 找不到 FFmpeg | 安装 `ffmpeg`/`ffprobe` 并加入 `PATH` |
+| 字体缺失或哈希不符 | 恢复 `skills/finish-postproduction/assets/fonts/` 中固定的 Noto Sans Arabic |
+| Pillow RAQM 不可用 | 安装 FriBiDi 与官方 Pillow wheel，再运行 `doctor` |
+| 字幕烧录失败 | 确认 FFmpeg 支持 `movie`、`overlay` 和 H.264 编码 |
+
+### 开发与验证
+
+先运行最接近改动的测试，再扩大验证：
+
+```bash
+./scripts/repo.py test tests/unit/test_relevant_file.py -q
+./scripts/repo.py test tests/unit -q
+./scripts/repo.py validate
+```
+
+```bash
+./scripts/repo.py lint src skills scripts tests
+```
+
+定位与检索遵循 [`AGENTS.md`](AGENTS.md)：先按路径地图缩小范围，再搜索符号并只读
+命中附近内容；默认不要递归扫描大型 `workspace/`。
+
+### 进一步阅读
+
+- [`SKILL.md`](SKILL.md)：唯一公共入口、权威链、阶段路由和人工确认分类；
+- [`references/narrated-fable-drama-production-standard.md`](references/narrated-fable-drama-production-standard.md)：全项目制作标准；
+- [`references/human-in-the-loop-guided-workflow.md`](references/human-in-the-loop-guided-workflow.md)：对话式导演控制和逐段授权；
+- [`src/narrated_fable_drama/providers/README.md`](src/narrated_fable_drama/providers/README.md)：统一远程 Provider 边界；
+- `skills/<department>/PLAYBOOK.md`：当前阶段的部门输入、输出、职责和硬规则。

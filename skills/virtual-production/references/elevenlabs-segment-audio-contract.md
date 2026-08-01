@@ -128,11 +128,11 @@ peak limiting only to avoid clipping. Music remains forbidden.
 Downstream review and postproduction require:
 
 ```text
-dubbing.contract = seedance-original-audio-dialogue-replacement/v2
+dubbing.contract = seedance-original-audio-dialogue-replacement
 dubbing.tts_model_id = eleven_multilingual_v2
 dubbing.accent_profile_id = saudi_arabic_neutral_urban_riyadh_v1
 dubbing.grammatical_gender_policy = masculine
-dubbing.pronunciation_contract = arabic-exact-text-plus-derived-tashkeel/v1
+dubbing.pronunciation_contract = arabic-exact-text-plus-derived-tashkeel
 dubbing.language_code_sent = false
 dubbing.alignment_method = seedance_detected_or_storyboard_window_natural_phrase_atempo
 dubbing.speech_audio_source = elevenlabs_dubbed

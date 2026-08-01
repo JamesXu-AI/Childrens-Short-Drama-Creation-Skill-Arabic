@@ -21,7 +21,6 @@ from narrated_fable_drama.contracts.segment.media import (
 )
 from narrated_fable_drama.contracts.segment.prompt import parse_segment_script
 from narrated_fable_drama.contracts.segment.prompt_audit import (
-    PROMPT_AUDIT_CONTRACT,
     PROMPT_AUDIT_DIR_RELATIVE,
     PROMPT_AUDIT_RULESET_RELATIVE,
     PROMPT_AUTHORING_RULESET_RELATIVE,
@@ -37,7 +36,6 @@ from narrated_fable_drama.contracts.segment.storyboard import (
 
 __all__ = [
     "CAPABILITY_PROFILE_RELATIVE",
-    "PROMPT_AUDIT_CONTRACT",
     "PROMPT_AUDIT_DIR_RELATIVE",
     "PROMPT_AUDIT_RULESET_RELATIVE",
     "PROMPT_AUTHORING_RULESET_RELATIVE",

@@ -1,5 +1,5 @@
 {
-  "contract": "virtual-production-incremental-boundary-precheck-config/v1",
+  "contract": "virtual-production-incremental-boundary-precheck-config",
   "enabled": true,
   "minimum_matched_endpoint_ssim": 0.85,
   "detection": {

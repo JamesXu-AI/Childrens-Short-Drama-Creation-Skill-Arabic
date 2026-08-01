@@ -14,7 +14,7 @@ For every target returned by a production-design
   description;
 - declared upstream visual dependencies.
 
-Resolve the repository root from the owning Skill. Never search only from the
+Resolve the repository root from the owning department directory. Never search only from the
 task working directory. If an exact planned media path already exists in the
 canonical library but lacks a catalog row, stop before generation and recover
 the row's validated semantics and provider URI. Do not regenerate, overwrite, or
@@ -36,9 +36,11 @@ Judge semantics, not filename, catalog identity, or literal string equality.
   current visible requirement and exclusion.
 - Choose `regenerate` when the current Prompt requires a different visible result,
   including subject identity or count, allowed member composition,
-  anatomy, age, scale, costume, appearance state, expression, eyeline, posture,
-  prop identity or geometry, spatial topology, landmark placement, material,
-  lighting, palette, aesthetic treatment, or a visible negative constraint.
+  source-authored body design or topology, age, scale, costume, appearance state,
+  expression, eyeline, posture, prop identity or geometry, spatial topology,
+  landmark placement, material, lighting, palette, aesthetic treatment, or a
+  visible negative constraint. Never infer a required body design from real-world
+  species anatomy.
 - If the semantic description is ambiguous or incomplete, choose `regenerate`.
 
 Review each candidate from its actual task inputs. Never infer the decision from a

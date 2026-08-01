@@ -27,6 +27,9 @@ from narrated_fable_drama.contracts.segment import (
     storyboard_segment_rows,
 )
 from narrated_fable_drama.contracts.segment.common import REPOSITORY_ROOT
+from narrated_fable_drama.core.contract_ids import (
+    SEEDANCE_PROMPT_INTERNAL_AUDIT_CONTRACT,
+)
 
 PRODUCTION_DESIGN_VALIDATOR = (
     REPOSITORY_ROOT
@@ -549,7 +552,7 @@ def preflight_segment(
         != "stable_provider_order_with_readable_noun_after_every_use"
         or project_policy.get("prompt_internal_audit_required") is not True
         or project_policy.get("prompt_internal_audit_contract")
-        != "seedance-prompt-internal-audit/v3"
+        != SEEDANCE_PROMPT_INTERNAL_AUDIT_CONTRACT
         or project_policy.get("provider_prompt_must_match_audited_hash")
         is not True
         or project_policy.get(

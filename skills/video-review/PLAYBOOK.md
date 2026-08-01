@@ -1,8 +1,3 @@
----
-name: video-review
-description: Independently review either picture-ready Seedance attempts or completed Arabic-dubbed clips, keeping picture release separate from audio acceptance while checking story causality, continuity, speech, mouth sync, ambience, action effects, and sound.
----
-
 # Video Review
 
 Read the [Narrated Fable Drama Production Standard](../../references/narrated-fable-drama-production-standard.md)
@@ -83,7 +78,9 @@ Check:
   enough to read the authored entrance, exit, crossing, approach, retreat,
   mark-transfer, or other consequential position change, then returns tight;
 - no paraphrase, missing/extra words, clipped speech, voice mismatch, text,
-  captions, logo, watermark, anatomy defect, or extension replay appears.
+  captions, logo, watermark, mismatch with the approved source-authored body
+  design/topology, or extension replay appears. Do not judge a stylized character
+  against real-world species anatomy.
 
 Run the repository voice-identity evidence gate for every completed Segment that
 contains speech. A technical `FAIL`, missing voice reference, unreadable audio, or

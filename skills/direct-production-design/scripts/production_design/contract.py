@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path, PurePosixPath
 import re
+from pathlib import Path, PurePosixPath
 from typing import Any
 
+from narrated_fable_drama.core.contract_ids import PRODUCTION_DESIGN_PLAN_CONTRACT
 from narrated_fable_drama.core.json_io import load_json_object
-
 
 PLAN_RELATIVE_PATH = Path("direct-production-design/production-design-plan.json")
 ROOT_KEYS = {
@@ -354,7 +354,14 @@ def _generation_prompt(
     if asset_type == "character":
         required_groups.extend(
             [
-                ("anatomy", "limb"),
+                (
+                    "body topology",
+                    "topology",
+                    "body design",
+                    "body-design",
+                    "limb",
+                    "appendage",
+                ),
                 ("multiview", "multi-view", "collage"),
                 ("single subject", "one subject", "isolated subject"),
             ]
@@ -362,7 +369,8 @@ def _generation_prompt(
     if any(not any(term in exclusions for term in group) for group in required_groups):
         raise ProductionDesignPlanError(
             f"{label}.exclusions_en must cover unwanted text, logos, watermarks, "
-            "duplicate subjects, and character presentation/anatomy when applicable"
+            "duplicate subjects, and project-authored character body topology "
+            "when applicable"
         )
     return result
 
@@ -512,7 +520,7 @@ def load_production_design_plan(
         error_type=ProductionDesignPlanError,
     )
     plan = _exact(payload, ROOT_KEYS, "production-design plan")
-    if plan["contract"] != "production-design-plan":
+    if plan["contract"] != PRODUCTION_DESIGN_PLAN_CONTRACT:
         raise ProductionDesignPlanError(
             "production-design plan contract must be production-design-plan"
         )
@@ -1071,7 +1079,7 @@ def load_production_design_plan(
             )
 
     return {
-        "contract": "production-design-plan",
+        "contract": PRODUCTION_DESIGN_PLAN_CONTRACT,
         "characters": characters,
         "ensemble_rosters": ensembles,
         "props": props,

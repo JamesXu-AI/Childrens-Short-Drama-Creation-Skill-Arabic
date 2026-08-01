@@ -2,13 +2,12 @@ from __future__ import annotations
 
 import hashlib
 import json
-from pathlib import Path
 import sys
 import tempfile
-from types import SimpleNamespace
 import unittest
+from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
-
 
 SCRIPTS = (
     Path(__file__).resolve().parents[2]
@@ -18,20 +17,25 @@ SCRIPTS = (
 )
 sys.path.insert(0, str(SCRIPTS))
 
+from assemble_segment_videos import _render_filter  # noqa: E402
+from boundary.qc import _measure_master_sample  # noqa: E402
+from boundary.qc_evidence import _extract_frame_evidence  # noqa: E402
 from finishing.plan import (  # noqa: E402
     RepairPlanError,
     ensure_renderable,
     load_repair_plan,
 )
-from assemble_segment_videos import _render_filter  # noqa: E402
-from boundary.qc import _measure_master_sample  # noqa: E402
-from boundary.qc_evidence import _extract_frame_evidence  # noqa: E402
 from post_timeline import TimelineError, _authored_audio_handoff  # noqa: E402
 from subtitles.subtitle_compile import (  # noqa: E402
     _clamp_intervals_to_segment,
     _source_time_to_retained_time,
 )
 from subtitles.subtitle_style import SubtitleBuildError  # noqa: E402
+
+from narrated_fable_drama.core.contract_ids import (  # noqa: E402
+    FINISH_POSTPRODUCTION_EVIDENCE_CONTRACT,
+    POSTPRODUCTION_REPAIR_PLAN_CONTRACT,
+)
 
 
 def _sha(path: Path) -> str:
@@ -129,7 +133,7 @@ def _fixture(tmp_path: Path) -> tuple[list[object], Path, dict[str, object]]:
             }
         )
     evidence = {
-        "contract": "finish-postproduction-evidence/v1",
+        "contract": FINISH_POSTPRODUCTION_EVIDENCE_CONTRACT,
         "coverage": "complete_task",
         "render_authorization": True,
         "source_set_sha256": "source-set",
@@ -149,7 +153,7 @@ def _fixture(tmp_path: Path) -> tuple[list[object], Path, dict[str, object]]:
     evidence_path = tmp_path / "evidence.json"
     _write_json(evidence_path, evidence)
     plan = {
-        "contract": "llm-postproduction-repair-plan/v1",
+        "contract": POSTPRODUCTION_REPAIR_PLAN_CONTRACT,
         "evidence_manifest_sha256": _sha(evidence_path),
         "source_set_sha256": "source-set",
         "decision_authority": "editor-restoration-master-model",

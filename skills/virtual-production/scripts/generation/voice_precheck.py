@@ -15,8 +15,13 @@ from narrated_fable_drama.contracts.segment.common import (
 from narrated_fable_drama.core.arabic_pronunciation import (
     ACCENT_PROFILE_ID,
     GRAMMATICAL_GENDER_POLICY,
-    PRONUNCIATION_CONTRACT,
     TTS_MODEL_ID,
+)
+from narrated_fable_drama.core.contract_ids import (
+    ARABIC_PRONUNCIATION_CONTRACT,
+    GENERATED_SEGMENT_PRODUCTION_RECORD_CONTRACT,
+    SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT,
+    VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONTRACT,
 )
 from narrated_fable_drama.core.paths import ProjectPaths
 from narrated_fable_drama.core.project_domain import SPEECH_AUDIO_SOURCE
@@ -57,14 +62,14 @@ def _valid_current_audio_build(dubbing: Any) -> bool:
     audio_edit = dubbing.get("seedance_audio_edit")
     return (
         dubbing.get("contract")
-        == "seedance-original-audio-dialogue-replacement/v2"
+        == SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT
         and dubbing.get("language_code_sent") is False
         and dubbing.get("tts_model_id") == TTS_MODEL_ID
         and dubbing.get("accent_profile_id") == ACCENT_PROFILE_ID
         and dubbing.get("grammatical_gender_policy")
         == GRAMMATICAL_GENDER_POLICY
         and dubbing.get("pronunciation_contract")
-        == PRONUNCIATION_CONTRACT
+        == ARABIC_PRONUNCIATION_CONTRACT
         and dubbing.get("speech_audio_source") == SPEECH_AUDIO_SOURCE
         and dubbing.get("sound_effects_audio_source")
         == "seedance_native"
@@ -108,7 +113,7 @@ def prepare_voice_identity_precheck(
     )
     dubbing = record.get("dubbing")
     if (
-        record.get("contract") != "generated-segment-production-record"
+        record.get("contract") != GENERATED_SEGMENT_PRODUCTION_RECORD_CONTRACT
         or record.get("segment_id") != segment_id
         or record.get("status") != "GENERATED"
         or not current_prompt_path.is_file()
@@ -159,7 +164,7 @@ def prepare_voice_identity_precheck(
         ) from exc
     if (
         not isinstance(gate, dict)
-        or gate.get("contract") != "video-review-voice-identity-gate/v2"
+        or gate.get("contract") != VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONTRACT
         or gate.get("segment_id") != segment_id
         or gate.get("language") != "Arabic"
         or gate.get("language_code") != "ar"

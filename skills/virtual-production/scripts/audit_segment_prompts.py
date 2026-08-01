@@ -14,6 +14,9 @@ from narrated_fable_drama.contracts.segment import (
     storyboard_segment_rows,
     write_json,
 )
+from narrated_fable_drama.core.contract_ids import (
+    SEEDANCE_PROMPT_INTERNAL_AUDIT_RUN_CONTRACT,
+)
 
 
 def audit_prompts(
@@ -42,7 +45,7 @@ def audit_prompts(
         current = str(record["segment_id"])
         write_json(prompt_audit_path(task_root, current), record)
     return {
-        "contract": "seedance-prompt-internal-audit-run/v3",
+        "contract": SEEDANCE_PROMPT_INTERNAL_AUDIT_RUN_CONTRACT,
         "status": "PASS",
         "department": "virtual-production",
         "gate": "seedance_prompt_internal_audit",

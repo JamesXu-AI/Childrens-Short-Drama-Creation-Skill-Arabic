@@ -21,6 +21,12 @@ from narrated_fable_drama.contracts.segment import (
 from narrated_fable_drama.core.arabic_pronunciation import (
     has_current_arabic_pronunciation_contract,
 )
+from narrated_fable_drama.core.contract_ids import (
+    FINISH_DUBBED_AUDIO_TIMELINE_CONTRACT,
+    FINISH_PICTURE_AUDIO_EDL_CONTRACT,
+    GENERATED_SEGMENT_PRODUCTION_RECORD_CONTRACT,
+    SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT,
+)
 from narrated_fable_drama.core.json_io import load_json_object, write_json_atomic
 from narrated_fable_drama.core.project_context import load_project_context
 from narrated_fable_drama.core.project_domain import (
@@ -127,7 +133,7 @@ def _valid_segment_dubbing(dubbing: Any) -> bool:
     audio_edit = dubbing.get("seedance_audio_edit")
     return (
         dubbing.get("contract")
-        == "seedance-original-audio-dialogue-replacement/v2"
+        == SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT
         and has_current_arabic_pronunciation_contract(dubbing)
         and dubbing.get("speech_audio_source") == SPEECH_AUDIO_SOURCE
         and dubbing.get("sound_effects_audio_source")
@@ -227,7 +233,7 @@ def discover_segments(
         )
         if (
             production_record.get("contract")
-            != "generated-segment-production-record"
+            != GENERATED_SEGMENT_PRODUCTION_RECORD_CONTRACT
             or production_record.get("segment_id") != segment_name
             or production_record.get("status") != "GENERATED"
         ):
@@ -512,7 +518,7 @@ def compile_timelines(
         )
 
     picture_edl = {
-        "contract": "finish-picture-audio-edl/v2",
+        "contract": FINISH_PICTURE_AUDIO_EDL_CONTRACT,
         "edit_policy": "model_authored_from_real_media_evidence",
         "repair_plan_contract": repair_plan["contract"],
         "segment_count": len(records),
@@ -522,7 +528,7 @@ def compile_timelines(
     }
     replacement_segment_ids = [record.segment_name for record in records]
     audio_timeline = {
-        "contract": "finish-elevenlabs-dubbed-audio-timeline/v1",
+        "contract": FINISH_DUBBED_AUDIO_TIMELINE_CONTRACT,
         "duration_seconds": round(cursor, 6),
         "native_audio_policy": {
             "seedance_generate_audio": True,

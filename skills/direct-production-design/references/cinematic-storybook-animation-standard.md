@@ -20,8 +20,9 @@ protected identity.
 - Do not combine multiple independent performers into one reusable identity image
   or invent decorative/background characters; final compositions are intended to
   remain sparse and close-up-led.
-- Exclude duplicate bodies, extra limbs, fused anatomy, mirror doubles, background
-  copies, typography, logos, and watermarks.
+- Exclude duplicate bodies, body parts that violate the authored topology, fused
+  body parts, mirror doubles, background copies, typography, logos, and
+  watermarks. Do not compare a stylized design with real-world species anatomy.
 
 ## Environments
 
@@ -31,8 +32,8 @@ protected identity.
 - Reuse the same Location master for unchanged revisits.
 - Keep framing and embedded-story worlds visually distinct when the screenplay
   separates them.
-- Do not include a framing storyteller inside an embedded-world Location merely
-  because that character's voice continues over it.
+- Never include the `narration` mode's external narrator inside any Location;
+  `non_narration` has no narrator.
 - Keep independent performers out of Location masters. Include only the exact
   screenplay-authorized embedded population; never pre-bake a full-cast tableau.
 

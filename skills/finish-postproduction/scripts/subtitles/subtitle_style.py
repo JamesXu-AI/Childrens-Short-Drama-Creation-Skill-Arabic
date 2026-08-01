@@ -7,6 +7,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from narrated_fable_drama.core.contract_ids import FINISH_SUBTITLE_STYLE_CONTRACT
 from narrated_fable_drama.core.json_io import load_json_object
 from narrated_fable_drama.core.paths import ProjectPaths
 from narrated_fable_drama.core.project_domain import (
@@ -90,7 +91,7 @@ def _validate_style(style: dict[str, Any]) -> None:
         raise SubtitleBuildError(
             f"Subtitle style must use exact keys: {sorted(STYLE_KEYS)}"
         )
-    if style["contract"] != "finish-subtitle-style":
+    if style["contract"] != FINISH_SUBTITLE_STYLE_CONTRACT:
         raise SubtitleBuildError("Unsupported subtitle-style contract.")
     if style["text_authority"] != "storyboard_ordered_shot_dialogue_cues":
         raise SubtitleBuildError(

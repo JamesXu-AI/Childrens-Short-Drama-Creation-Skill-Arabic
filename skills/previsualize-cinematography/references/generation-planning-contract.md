@@ -30,7 +30,7 @@ If not, repair the creative plan. Do not change coverage or continuity merely to
 increase throughput.
 
 Label every design state `planned`. Use `observed` only after reviewing actual
-generated media. This skill does not perform that review or claim that footage
+generated media. This department does not perform that review or claim that footage
 exists.
 
 ## Pack Generation Segments

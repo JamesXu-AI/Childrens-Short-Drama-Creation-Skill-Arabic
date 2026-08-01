@@ -1,5 +1,5 @@
 {
-  "contract": "finish-boundary-qc-evidence-config/v2",
+  "contract": "finish-boundary-qc-evidence-config",
   "enabled": true,
   "strict_sample": {
     "frame_rate": 24,

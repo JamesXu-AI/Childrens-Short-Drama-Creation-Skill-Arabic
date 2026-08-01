@@ -15,10 +15,10 @@ from narrated_fable_drama.core.arabic_pronunciation import (
     ACCENT_PROFILE_ID,
     GRAMMATICAL_GENDER_POLICY,
     LANGUAGE_CODE,
-    PRONUNCIATION_CONTRACT,
     TTS_MODEL_ID,
     compile_arabic_tts_text,
 )
+from narrated_fable_drama.core.contract_ids import ARABIC_PRONUNCIATION_CONTRACT
 from narrated_fable_drama.providers import runtime as core
 
 ELEVENLABS_ENV = (
@@ -466,7 +466,7 @@ def synthesize_arabic_speech(
         "language_code_sent": False,
         "accent_profile_id": ACCENT_PROFILE_ID,
         "grammatical_gender": grammatical_gender,
-        "pronunciation_contract": PRONUNCIATION_CONTRACT,
+        "pronunciation_contract": ARABIC_PRONUNCIATION_CONTRACT,
         "exact_text": pronunciation["exact_text"],
         "tts_text": pronunciation["tts_text"],
         "exact_text_sha256": pronunciation["exact_text_sha256"],

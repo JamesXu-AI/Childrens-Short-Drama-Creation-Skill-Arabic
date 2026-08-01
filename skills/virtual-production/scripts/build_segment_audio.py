@@ -13,6 +13,9 @@ SOURCE_ROOT = REPOSITORY_ROOT / "src"
 if str(SOURCE_ROOT) not in sys.path:
     sys.path.insert(0, str(SOURCE_ROOT))
 
+from narrated_fable_drama.core.contract_ids import (  # noqa: E402
+    VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONTRACT,
+)
 from narrated_fable_drama.core.json_io import (  # noqa: E402
     load_json_object,
     write_json_atomic,
@@ -195,7 +198,7 @@ def main() -> int:
             strict=True
         ).stat().st_size
         production_record["voice_identity_gate"] = {
-            "contract": "video-review-voice-identity-gate/v2",
+            "contract": VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONTRACT,
             "segment_id": args.segment_id,
             "language": "Arabic",
             "language_code": "ar",

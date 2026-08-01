@@ -15,7 +15,7 @@ boundary-QC data, subtitle cues, and delivery manifests are technical records on
 
 Postproduction requires one accepted audiovisual Segment per Storyboard row. It
 first measures the actual picture and sound and then requires a complete
-`llm-postproduction-repair-plan/v1` written by the Editor and Restoration Master
+`llm-postproduction-repair-plan` written by the Editor and Restoration Master
 model. The model decides exact picture source points, cuts, overlaps, transitions,
 retained source ranges and internal deletions, local visual repairs, independent
 audio splices and placement, gains, fades, bridges, or regeneration. Python does

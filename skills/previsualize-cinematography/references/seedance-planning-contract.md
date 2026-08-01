@@ -3,7 +3,7 @@
 This contract adapts the supplied Volcengine `Doubao Seedance 2.0` Prompt guide to
 previsualization decisions. Use it to make each planned Generation Segment,
 reference role, camera behavior, action path, and audio handoff compatible with
-downstream execution. This skill does not author the provider Prompt, bind media,
+downstream execution. This department does not author the provider Prompt, bind media,
 call a provider, or review generated footage.
 
 ## Contents
@@ -32,7 +32,7 @@ Use one unambiguous task mode:
 - `track_completion`: bridge two or three ordered videos with authored transition
   content. Provider input is limited to three videos and 15 seconds total.
 
-This previsualization skill plans only `text_to_video`, `multimodal_reference`, and
+This previsualization department plans only `text_to_video`, `multimodal_reference`, and
 `video_extension`. Do not silently substitute edit or track-completion wording for
 them or add an unsupported operation to the Storyboard contract.
 
@@ -104,18 +104,21 @@ inertial or causal bridge between consecutive actions. Externalize emotion throu
 observable breath, eyes, posture, hands, shoulders, pace, and gaze rather than an
 abstract emotion label alone.
 
-## Plan silent Arabic mouth performance
+## Plan Arabic speech performance by narration mode
 
 Keep exact Arabic dialogue and dubbing windows as readable authority text in
 `storyboard.md`. In Prompt Translation Notes, preserve these downstream conversion
 rules without writing the provider Prompt itself:
 
-- dialogue becomes `{exact Arabic words}` plus an explicit temporary audible
-  delivery and mouth-performance instruction;
-- Seedance generates native ambience/action audio and disposable character
-  speech. Preserve the original native track unchanged outside dialogue-removal
+- every line becomes `{exact Arabic words}` plus an explicit temporary audible
+  delivery; `narration` uses the one invisible narrator and keeps every
+  visible mouth closed, while `non_narration` adds authored mouth performance
+  only for an on-camera story-character speaker and forbids narrator/voiceover
+  cues;
+- Seedance generates native ambience/action audio and disposable guide speech.
+  Preserve the original native track unchanged outside speech-removal
   intervals and hard-mute the complete mix inside them
-  windows; ElevenLabs generates dialogue only, and music remains forbidden;
+  windows; ElevenLabs generates speech only, and music remains forbidden;
 - generated on-screen text or subtitles become `【exact text】` only when explicitly
   authorized.
 
@@ -141,7 +144,9 @@ prohibit:
   subject; and
 - decorative bystanders, unauthorized full-cast composition, ambiguous or
   reversed eyelines, and unmotivated widening; and
-- style, identity, anatomy, costume/state, population, or continuity drift.
+- style, identity, source-authored body-design/topology, costume/state,
+  population, or continuity drift. This is project continuity, not a real-world
+  anatomy check.
 
 Use the approved visual style explicitly. If source media visibly conflicts with
 that style, repair or restyle the source upstream rather than asking the Prompt to

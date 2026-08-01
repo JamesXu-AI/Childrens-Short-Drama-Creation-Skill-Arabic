@@ -14,7 +14,6 @@ from narrated_fable_drama.contracts.segment.common import (
     ARABIC_LETTER_RE,
     ARABIC_OPERATION_BY_ENUM,
     ARABIC_QUALITY_FALLBACK_DIRECTIVE,
-    ARABIC_SEEDANCE_DIALOGUE_REPLACEMENT_DIRECTIVE,
     ARABIC_SHOT_AUTHORITY_LABELS,
     ARABIC_SHOT_ELEMENT_LABELS,
     ARABIC_VISUAL_STYLE_BY_NAME,
@@ -27,6 +26,7 @@ from narrated_fable_drama.contracts.segment.common import (
     SPEECH_TRANSITION_HEADERS,
     TOKEN_RE,
     SegmentRuntimeError,
+    seedance_audio_directive_for_narration_mode,
     sha256_file,
     token_sort_key,
 )
@@ -418,6 +418,22 @@ def storyboard_segment_rows(
         visual_style_ar = _provider_visual_style_ar(
             str(project_context["visual_style"])
         )
+        narration_mode = str(project_context["narration_mode"])
+        seedance_audio_directive = seedance_audio_directive_for_narration_mode(
+            narration_mode
+        )
+        performance_constraints_ar = (
+            "الحفاظ على الراوي الواحد غير المرئي؛ تبقى أفواه جميع "
+            "الشخصيات المرئية مغلقة ولا تنطق أي شخصية؛ يؤدي الراوي "
+            "غير المرئي التعليق العربي الدقيق مرة واحدة بصوت مؤقت"
+            if narration_mode == "narration"
+            else (
+                "الحفاظ على المتحدث الدقيق وهوية الشخصية وحركة الفم "
+                "وانتقالات الكلام والمراجع والاستمرارية؛ تنطق الشخصية "
+                "المرئية الحوار العربي الدقيق مرة واحدة بصوت مؤقت "
+                "لتوجيه حركة الفم"
+            )
+        )
         prompt_contract = {
             "authoring_ruleset": (
                 "skills/virtual-production/references/"
@@ -448,11 +464,9 @@ def storyboard_segment_rows(
                 f"نسبة العرض إلى الارتفاع ١٦:٩؛ الأسلوب البصري هو {visual_style_ar}؛ "
                 "أقل عدد ممكن من الشخصيات الفاعلة ظاهرًا؛ الحفاظ على محور "
                 "النظرات واتجاهات الشاشة؛ تغطية تقودها اللقطات القريبة ولا "
-                "تتسع إلا لاستثناء معلّم لتغيير الموضع؛ الحفاظ على المتحدث "
-                "الدقيق وهوية الشخصية وحركة الفم وانتقالات الكلام والمراجع "
-                "والاستمرارية؛ تنطق الشخصية المرئية الحوار العربي الدقيق "
-                "مرة واحدة بصوت مؤقت لتوجيه حركة الفم؛ ينشئ سيدانس أجواء "
-                "وحركة أصلية، ثم يُحذف كل صوت شخصيات ويُستبدل فورًا بصوت "
+                "تتسع إلا لاستثناء معلّم لتغيير الموضع؛ "
+                f"{performance_constraints_ar}؛ ينشئ سيدانس أجواء "
+                "وحركة أصلية، ثم يُحذف كل كلام مولد ويُستبدل فورًا بصوت "
                 "إليفن لابز الدقيق؛ من دون "
                 "موسيقى أو ترجمات مولدة أو نص ظاهر على الشاشة."
             ),
@@ -475,9 +489,7 @@ def storyboard_segment_rows(
             "music_delimiter": "()",
             "subtitle_delimiter": "【】",
             "background_music_policy": "forbidden",
-            "seedance_audio_directive": (
-                ARABIC_SEEDANCE_DIALOGUE_REPLACEMENT_DIRECTIVE
-            ),
+            "seedance_audio_directive": seedance_audio_directive,
             "dubbing_source": (
                 "Seedance native ambience and action sound, with speech-free "
                 "Seedance native audio repairing dialogue cuts, plus exact "
@@ -513,6 +525,7 @@ def storyboard_segment_rows(
             "segment_id": segment_id,
             "visual_style": project_context["visual_style"],
             "resolution": project_context["resolution"],
+            "narration_mode": narration_mode,
             "source_storyboard_sha256": source_hash,
             "scene_ids": re.findall(r"scene-[0-9]{3,}", scene_value),
             "screenplay_range": screenplay_range,

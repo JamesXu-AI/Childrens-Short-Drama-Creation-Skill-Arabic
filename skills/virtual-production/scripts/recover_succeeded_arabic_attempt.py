@@ -16,6 +16,11 @@ from narrated_fable_drama.contracts.segment import sha256_file, sha256_json
 from narrated_fable_drama.core.arabic_pronunciation import (
     has_current_arabic_pronunciation_contract,
 )
+from narrated_fable_drama.core.contract_ids import (
+    GENERATED_SEGMENT_PRODUCTION_RECORD_CONTRACT,
+    SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT,
+    VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONTRACT,
+)
 from narrated_fable_drama.core.project_context import load_project_context
 from narrated_fable_drama.core.project_domain import SPEECH_AUDIO_SOURCE
 from narrated_fable_drama.dubbing import embed_arabic_segment
@@ -121,11 +126,11 @@ def recover(
             request_timeout=request_timeout,
         )
         write_json(embedding_path, dubbing)
-    expected_contract = "seedance-original-audio-dialogue-replacement/v2"
     cleaned_gate = dubbing.get("seedance_clean_background_speech_gate")
     audio_edit = dubbing.get("seedance_audio_edit")
     if (
-        dubbing.get("contract") != expected_contract
+        dubbing.get("contract")
+        != SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT
         or not has_current_arabic_pronunciation_contract(dubbing)
         or dubbing.get("language") != "Arabic"
         or dubbing.get("language_code") != "ar"
@@ -161,7 +166,7 @@ def recover(
         f"{segment_id}__attempt-{attempt_number:04d}"
     )
     record = {
-        "contract": "generated-segment-production-record",
+        "contract": GENERATED_SEGMENT_PRODUCTION_RECORD_CONTRACT,
         "segment_id": segment_id,
         "provider_task_id": provider_task_id,
         "provider_attempt_id": provider_attempt_id,
@@ -196,7 +201,7 @@ def recover(
         ],
         "dialogue_source": segment["audio_policy"]["dialogue_source"],
         "voice_identity_gate": {
-            "contract": "video-review-voice-identity-gate/v2",
+            "contract": VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONTRACT,
             "segment_id": segment_id,
             "language": "Arabic",
             "language_code": "ar",

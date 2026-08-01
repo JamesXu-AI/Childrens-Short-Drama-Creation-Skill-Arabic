@@ -34,6 +34,41 @@ def test_dependency_fingerprint_tracks_pyproject_and_install_extras(
     assert first != second
 
 
+def test_dependency_fingerprint_tracks_egg_info_configuration(
+    tmp_path: Path,
+) -> None:
+    entry = _load_entry()
+    (tmp_path / "pyproject.toml").write_text(
+        "[project]\nname = 'current'\n",
+        encoding="utf-8",
+    )
+    setup = tmp_path / "setup.cfg"
+    setup.write_text("[egg_info]\negg_base = .cache\n", encoding="utf-8")
+    first = entry.dependency_fingerprint(tmp_path)
+
+    setup.write_text("[egg_info]\negg_base = elsewhere\n", encoding="utf-8")
+    second = entry.dependency_fingerprint(tmp_path)
+
+    assert first != second
+
+
+def test_source_egg_info_is_removed_without_touching_cache(tmp_path: Path) -> None:
+    entry = _load_entry()
+    root_metadata = tmp_path / "root-package.egg-info"
+    source_metadata = tmp_path / "src" / "source-package.egg-info"
+    cached_metadata = tmp_path / ".cache" / "cached-package.egg-info"
+    for path in (root_metadata, source_metadata, cached_metadata):
+        path.mkdir(parents=True)
+        (path / "PKG-INFO").write_text("generated", encoding="utf-8")
+
+    removed = entry.remove_source_egg_info(tmp_path)
+
+    assert removed == [root_metadata, source_metadata]
+    assert not root_metadata.exists()
+    assert not source_metadata.exists()
+    assert cached_metadata.is_dir()
+
+
 def test_runtime_cache_is_centralized_under_repository_cache(
     tmp_path: Path,
     monkeypatch,

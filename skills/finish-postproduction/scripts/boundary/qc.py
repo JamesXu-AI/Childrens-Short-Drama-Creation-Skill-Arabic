@@ -5,10 +5,14 @@ from __future__ import annotations
 import argparse
 import json
 import math
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 from typing import Any
+
+from narrated_fable_drama.core.contract_ids import FINISH_BOUNDARY_QC_CONTRACT
+from narrated_fable_drama.media.ffmpeg import MediaCommandError
+from narrated_fable_drama.media.probe import probe_json, stream_by_type
 
 from .qc_evidence import (
     _boundary_directory,
@@ -30,8 +34,6 @@ from .qc_policy import (
     _write_json,
     load_config,
 )
-from narrated_fable_drama.media.ffmpeg import MediaCommandError
-from narrated_fable_drama.media.probe import probe_json, stream_by_type
 
 
 def prepare_boundary_qc(
@@ -52,7 +54,7 @@ def prepare_boundary_qc(
         str(getattr(record, "segment_name")): record for record in records
     }
     manifest: dict[str, Any] = {
-        "contract": "finish-boundary-qc/v1",
+        "contract": FINISH_BOUNDARY_QC_CONTRACT,
         "enabled": bool(config["enabled"]),
         "source_policy": "generated_segments_read_only",
         "decision_scope": "measurement_and_evidence_only_no_repair_decision",

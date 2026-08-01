@@ -3,9 +3,9 @@
 ## Mission
 
 Create 16:9 narrated dramatic shorts and fables from one user-supplied `story.md`.
-The default `pure_narration` mode uses one invisible external narrator and silent
-story characters. Explicit opt-in `dramatic_dialogue` mode may use a framing
-conversation, an embedded tale, or a character who becomes the storyteller.
+The default `narration` mode uses one invisible external narrator and silent
+story characters. Explicit opt-in `non_narration` mode may use a framing
+conversation and character dialogue but has no narrator or storyteller.
 Preserve the supplied premise,
 relationships, causal turns, climax, consequence, and ending unless the user asks
 for a rewrite.
@@ -39,9 +39,9 @@ story, performance, speech, camera, or continuity authority.
 - `story.md` contains the required delivery `Resolution`; write `1080p` when the
   user does not choose one. Supported choices are `480p`, `720p`, `1080p`, and
   `4k`.
-- `story.md` contains the required `Narration Mode`; write `pure_narration` unless
+- `story.md` contains the required `Narration Mode`; write `narration` unless
   the user explicitly requests speaking characters. The only other value is the
-  opt-in `dramatic_dialogue` mode.
+  opt-in `non_narration` mode.
 - Target language is fixed to `Arabic`; every spoken authority line uses Arabic
   script without Latin-letter dialogue.
 - `story.md` contains `Target Country = Saudi Arabia`; role voice assets use one neutral
@@ -49,7 +49,7 @@ story, performance, speech, camera, or continuity authority.
 - Every Segment Prompt uses the sole Arabic audio mode
   `original_audio_dialogue_replacement` and `generate_audio=true`, so Seedance
   supplies picture, mode-appropriate performance, disposable guide speech,
-  ambience, and action sound. In `pure_narration`, no visible mouth performs the
+  ambience, and action sound. In `narration`, no visible mouth performs the
   narration. No silent-generation compatibility mode exists.
 - Immediately after a Segment succeeds, virtual production
   removes every Seedance generated-speech interval, preserves original
@@ -135,23 +135,19 @@ The Segment human-in-the-loop phase starts only after Gate 4 passes.
 
 ## Storytelling and speech
 
-`pure_narration` is the default and requires exactly one dedicated external
+`narration` is the default and requires exactly one dedicated external
 narrator. That narrator owns every spoken line, remains visually absent, and uses
 `external_voiceover`; every story character is silent and closed-mouth.
+Production design casts and directs that narrator from the current Story and
+validated screenplay: narrative perspective, tone, emotional arc, intended
+audience, cultural context, and required delivery range determine gender, age,
+register, timbre, pace, and emotional texture. No repository-wide narrator voice
+profile supplies those choices. Explicit user voice direction takes priority;
+only the neutral urban Riyadh Saudi accent remains fixed.
 
-Only explicit `dramatic_dialogue` mode may select among these forms:
-
-- an external voice;
-- an on-screen character speaking to another character;
-- a diegetic storyteller whose same voice continues off-screen over an embedded
-  tale;
-- a participant narrating personal experience; or
-- a deliberate hybrid of these forms.
-
-In `dramatic_dialogue`, never create a second narrator when an existing character
-owns the storytelling.
-The same character keeps one identity and one voice across on-camera dialogue,
-on-camera storytelling, off-camera storytelling, and return to the framing scene.
+`non_narration` uses character dialogue only. It has no external narrator,
+diegetic storyteller, participant narration, voiceover, or hybrid storytelling;
+speakers use `Narration=dialogue_only` and on-camera character-dialogue modes.
 
 Every spoken line must state in the screenplay:
 
@@ -166,40 +162,26 @@ Valid delivery modes are:
 
 ```text
 on_camera_dialogue
-on_camera_storytelling
-off_camera_storytelling
 external_voiceover
 embedded_character_dialogue
 ```
 
+`narration` permits only `external_voiceover`; `non_narration` permits only
+`on_camera_dialogue` and `embedded_character_dialogue`.
+
 Every speaker or delivery-mode change must be motivated by performance and edit.
 Use a completed phrase, breath, listener reaction, action result, J-cut, L-cut, or
-authored silence. Do not cut mid-word, reset the voice into announcer delivery,
-overlap unrelated speech, or give narration mouth movement to a visible character.
-Only the active on-camera speaker receives speaking mouth movement. An off-camera
-storyteller remains visually absent unless the Storyboard explicitly returns to the
-framing scene.
+authored silence. Do not cut mid-word, overlap unrelated speech, or give narration
+mouth movement to a visible character. Only a `non_narration` on-camera speaker
+receives speaking mouth movement.
 
 ## Framing and embedded worlds
 
-Treat a framing scene and an embedded story as separate location and population
-chains. A storyteller's voice may cross between them; the storyteller's positive
-image reference may not.
-
-When an on-screen storyteller hands off to an embedded tale:
-
-- finish a speakable phrase on camera;
-- give the listener a readable reaction;
-- carry the outgoing voice naturally across the visual cut when authored;
-- omit the storyteller and listener image references from an embedded-story
-  Segment in which they must remain absent;
-- retain only the storyteller's ElevenLabs voice binding from the shared asset catalog when that voice
-  continues; and
-- state in the Prompt that no storyteller body, portrait, reflection, silhouette,
-  or extra observer may appear.
-
-Return through an authored sound or reaction bridge. Restore the original framing
-location, cast positions, props, ambience, and voice without unexplained reset.
+Treat framing and embedded worlds as separate location and population chains.
+In `narration`, the same external voiceover may continue across a visual-world
+cut but the narrator stays absent and receives no positive image/video reference.
+In `non_narration`, no narrator voice crosses the cut; character dialogue remains
+on camera.
 
 ## World and identity continuity
 
@@ -209,12 +191,17 @@ Preserve each recurring character's face, body topology, scale, wardrobe,
 accessories, voice, and temporary state. Preserve each Location's layout,
 landmarks, fixed dressing, population, time, weather, light, and ambience.
 
-References are positive conditioning. Never bind a character image merely because
-the character is speaking off-screen when that image could cause an unwanted
-appearance. Use the ElevenLabs voice binding in `workspace/assets/assets.json`
-alone for an absent storyteller. Split a
-Generation Segment at a motivated speech or scene boundary when visible and absent
-reference requirements conflict.
+`body topology` is project-authored continuity authority, not a real-world
+anatomy standard. No department or gate may infer body-part counts, proportions,
+or required features from a character's species/name, or reject a stylized design
+for biological or anatomical inaccuracy. Check only explicit upstream design
+authority and visible generation defects such as unintended duplicate, missing,
+or fused parts.
+
+References are positive conditioning. Never bind a narrator image in `narration`;
+resolve only its ElevenLabs voice from `workspace/assets/assets.json`. In
+`non_narration`, bind each visible speaking character normally and create no
+narrator binding.
 
 ## Department obligations
 
@@ -230,7 +217,7 @@ reference requirements conflict.
   Generation Segment directly from the Storyboard. All model-facing prose is
   Arabic; Latin letters are allowed only inside required provider reference
   tokens. The Prompt directs mode-appropriate Arabic speech performance, picture,
-  transitions, and one explicit audio mode. In `pure_narration`, every visible
+  transitions, and one explicit audio mode. In `narration`, every visible
   character remains closed-mouth. Generated voices are disposable and forbidden
   in delivery. Its separate internal audit checks
   the compiled Prompt and emits the current technical PASS record required before
@@ -266,9 +253,10 @@ Release a phase only when:
    its target country, resolution, visual style, and narration mode;
 2. the screenplay and Storyboard both state `16:9`;
 3. every spoken line is exact and has a delivery mode and natural transition; in
-   `pure_narration`, every line belongs to the one invisible external narrator and
+   `narration`, every line belongs to the one invisible external narrator and
    no story character speaks;
-4. a character storyteller keeps one identity and voice across narrative layers;
+4. narration mode has exactly one stable external voice and non-narration mode has
+   no narrator/storyteller authority;
 5. framing and embedded worlds have separate visual-population authority;
 6. every Seedance Prompt contains the Storyboard's exact Arabic speech, speaker,
    visibility, audible disposable guide performance, listener mouth behavior,
@@ -278,7 +266,7 @@ Release a phase only when:
    every wider Shot is the shortest readable coverage of a story-required
    position change;
 8. every Segment has a current
-   `seedance-prompt-internal-audit/v3` PASS record matching its exact Prompt,
+   `seedance-prompt-internal-audit` PASS record matching its exact Prompt,
    Storyboard, and audit ruleset;
 9. adjacent Segments preserve character, prop, environment, voice, and ambience
    state without replay or unexplained reset; and

@@ -5,6 +5,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from narrated_fable_drama.core.contract_ids import (
+    FINISH_BOUNDARY_FRAME_MANIFEST_CONTRACT,
+)
 from narrated_fable_drama.core.json_io import write_json_atomic
 
 from .qc_policy import BoundaryQCError, _run
@@ -165,7 +168,7 @@ def _extract_frame_evidence(
             f"Strict seam must decode to {frame_count} frames, found {len(frames)}"
         )
     manifest = {
-        "contract": "finish-boundary-frame-manifest/v1",
+        "contract": FINISH_BOUNDARY_FRAME_MANIFEST_CONTRACT,
         "sample": str(sample.resolve()),
         "frame_rate": frame_rate,
         "frame_count": frame_count,

@@ -1,15 +1,11 @@
----
-name: previsualize-cinematography
-description: Turn an approved Arabic 16:9 AI-narrated fable screenplay into one executable storyboard.md that preserves exact Arabic speech, disposable Seedance guide performance, Seedance-native ambience/action sound, character storytellers, camera, Segment packing, and continuity.
----
-
 # Narrated Fable Drama Previsualization
 
 Follow
 [Narrated Fable Drama Production Standard](../../references/narrated-fable-drama-production-standard.md)
 and
 [Human-in-the-Loop Guided Workflow](../../references/human-in-the-loop-guided-workflow.md).
-Use the bundled `video-cinematography` subskill for shot size and camera movement.
+Read [Video Cinematography Reference](video-cinematography/REFERENCE.md) only when
+choosing shot size or camera movement.
 
 ## Inputs and output
 
@@ -63,23 +59,12 @@ once and state:
 - framing-world/embedded-world visual handoff; and
 - the exact Segment and Ordered Shot that execute the transition.
 
-Keep the same character voice across on-camera dialogue, on-camera storytelling,
-off-camera storytelling, and return to the framing scene. Do not turn a character
-storyteller into a separate announcer.
-
-When `Narration Mode=pure_narration`, copy that mode into Project Direction, keep
+When `Narration Mode=narration`, copy that mode into Project Direction, keep
 the sole external narrator visually absent in every Segment, omit any positive
 narrator image binding, and direct every visible story character to remain
-closed-mouth while acting and reacting. Only `dramatic_dialogue` may assign speech
-or mouth performance to a story character.
-
-When the storyteller becomes voice-only over an embedded tale, place a motivated
-Generation Segment boundary when necessary. The framing Segment may bind
-storyteller/listener images and voice. The embedded Segment omits their positive
-images, binds only the storyteller voice when required, and explicitly forbids
-their visual appearance. The return Segment restores the framing Location and
-character references. References apply to an entire provider request; Shot prose
-cannot deactivate a positive image reference.
+closed-mouth while acting and reacting. When `Narration Mode=non_narration`,
+omit any narrator and direct only on-camera story-character dialogue and mouth
+performance. Storytelling and voiceover delivery modes are forbidden in that mode.
 
 ## Workflow
 
@@ -94,9 +79,9 @@ cannot deactivate a positive image reference.
 6. Separate framing and embedded Location state chains.
 7. Pack Shots into 4–15 second Generation Segments. Split when visible and absent
    reference requirements conflict or a natural speech boundary improves execution.
-8. Bind every visible performer image while omitting audio references and positive
-   images for visually absent storytellers; retain the speaker entity ID for later
-   ElevenLabs voice-ID resolution.
+8. Bind every visible performer image. In `narration`, omit positive image/video
+   references for the absent external narrator while retaining its entity ID for
+   later ElevenLabs resolution; in `non_narration`, create no narrator binding.
 9. Resolve every Segment boundary, audio bridge, ambience handoff, predecessor
    dependency, and return to a prior Location.
 10. Validate:
@@ -120,7 +105,7 @@ screenplay Line exactly once using the actual Segment-local speech window.
 - Off-camera storytelling never drives an embedded character's mouth.
 - Every speaker/mode switch has a playable trigger, phrase boundary, reaction, and
   sound/edit handoff.
-- A framing storyteller's voice may cross worlds; their positive image may not.
+- The narration-mode external narrator receives no positive image binding.
 - Frames use the fewest story-active visible characters; physical presence alone
   never forces full-cast coverage.
 - Every interaction Segment declares and preserves one eyeline axis.

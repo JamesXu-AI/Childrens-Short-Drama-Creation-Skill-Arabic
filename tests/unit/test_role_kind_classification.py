@@ -1,11 +1,10 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 import sys
 import tempfile
 import unittest
-
+from pathlib import Path
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(
@@ -13,15 +12,19 @@ sys.path.insert(
     str(REPOSITORY_ROOT / "skills/direct-production-design/scripts"),
 )
 
-from narrated_fable_drama.contracts.role_scope import (  # noqa: E402
-    _role_visual_type_budget,
-)
 from build_initial_production_design import _final_catalog  # noqa: E402
 from production_design.contract import (  # noqa: E402
     ProductionDesignPlanError,
     load_production_design_plan,
 )
 
+from narrated_fable_drama.contracts.role_scope import (  # noqa: E402
+    _role_visual_type_budget,
+)
+from narrated_fable_drama.core.contract_ids import (  # noqa: E402
+    PRODUCTION_DESIGN_PLAN_CONTRACT,
+    VOICE_GENERATION_AUTHORITY_CONTRACT,
+)
 
 WHITE = (
     "Seamless pure-white (#FFFFFF) studio backdrop; no environment, horizon, "
@@ -35,7 +38,7 @@ def _visual_prompt(asset_type: str) -> dict[str, object]:
         "No logos or brand marks.",
         "No watermarks.",
         "No duplicate or repeated subject.",
-        "No malformed anatomy or extra limbs.",
+        "No mismatch with the authored body topology or extra limbs.",
         "One isolated single subject only; no multiview or collage.",
     ]
     general_exclusions = [
@@ -180,7 +183,7 @@ def _performance() -> dict[str, object]:
 
 def _plan() -> dict[str, object]:
     return {
-        "contract": "production-design-plan",
+        "contract": PRODUCTION_DESIGN_PLAN_CONTRACT,
         "characters": [
             _character("speaker", speaks=True),
             _character("silent-guide", speaks=False),
@@ -235,6 +238,64 @@ def _plan() -> dict[str, object]:
 
 
 class RoleKindClassificationTests(unittest.TestCase):
+    def test_character_prompt_does_not_require_anatomy_language(self) -> None:
+        plan = _plan()
+        exclusions = " ".join(
+            plan["characters"][0]["generation_prompt"]["exclusions_en"]
+        ).casefold()
+        self.assertNotIn("anatom", exclusions)
+
+        performance = _performance()
+        screenplay = {
+            "production_information": {"Visual Style": "3D Healing Animation"},
+            "scenes": [{"scene_id": "scene-001"}],
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            task_root = Path(temporary)
+            plan_path = (
+                task_root
+                / "direct-production-design"
+                / "production-design-plan.json"
+            )
+            plan_path.parent.mkdir(parents=True)
+            plan_path.write_text(json.dumps(plan), encoding="utf-8")
+            parsed = load_production_design_plan(
+                task_root,
+                performance=performance,
+                screenplay=screenplay,
+            )
+
+        self.assertEqual(parsed["characters"][0]["entity_id"], "speaker")
+
+    def test_anatomy_only_exclusion_cannot_replace_authored_topology(self) -> None:
+        plan = _plan()
+        plan["characters"][0]["generation_prompt"]["exclusions_en"][4] = (
+            "No strict anatomy violations."
+        )
+        performance = _performance()
+        screenplay = {
+            "production_information": {"Visual Style": "3D Healing Animation"},
+            "scenes": [{"scene_id": "scene-001"}],
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            task_root = Path(temporary)
+            plan_path = (
+                task_root
+                / "direct-production-design"
+                / "production-design-plan.json"
+            )
+            plan_path.parent.mkdir(parents=True)
+            plan_path.write_text(json.dumps(plan), encoding="utf-8")
+            with self.assertRaisesRegex(
+                ProductionDesignPlanError,
+                "project-authored character body topology",
+            ):
+                load_production_design_plan(
+                    task_root,
+                    performance=performance,
+                    screenplay=screenplay,
+                )
+
     def test_budget_uses_kind_not_speech(self) -> None:
         budget = _role_visual_type_budget(_performance()["performance_entities"])
         self.assertEqual(budget["individual_character_type_count"], 2)
@@ -294,7 +355,7 @@ class RoleKindClassificationTests(unittest.TestCase):
                         "uri": "https://example.com/speaker.wav",
                     },
                     "generation": {
-                        "contract": "voice-generation-authority/v1",
+                        "contract": VOICE_GENERATION_AUTHORITY_CONTRACT,
                         "entity_id": "speaker",
                         "voice_description_en": (
                             "A clear measured adult English voice."

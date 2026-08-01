@@ -29,6 +29,12 @@ from review.voice_identity import (  # noqa: E402
     load_config,
 )
 
+from narrated_fable_drama.core.contract_ids import (  # noqa: E402
+    ARABIC_PRONUNCIATION_CONTRACT,
+    GENERATED_SEGMENT_PRODUCTION_RECORD_CONTRACT,
+    SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT,
+)
+
 
 class VoiceIdentityGateTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -170,7 +176,7 @@ class VoiceIdentityGateTests(unittest.TestCase):
             record_path.write_text(
                 json.dumps(
                     {
-                        "contract": "generated-segment-production-record",
+                        "contract": GENERATED_SEGMENT_PRODUCTION_RECORD_CONTRACT,
                         "segment_id": "segment-001",
                         "status": "GENERATED",
                         "segment_prompt_sha256": prompt_hash,
@@ -186,7 +192,7 @@ class VoiceIdentityGateTests(unittest.TestCase):
             )
             record = json.loads(record_path.read_text(encoding="utf-8"))
             record["dubbing"] = {
-                "contract": "elevenlabs-arabic-segment-embedding/v3",
+                "contract": "elevenlabs-arabic-segment-embedding",
                 "seedance_generate_audio": False,
                 "seedance_audio_in_delivery": False,
                 "seedance_background_audio_retained": False,
@@ -206,7 +212,7 @@ class VoiceIdentityGateTests(unittest.TestCase):
             )
             record = json.loads(record_path.read_text(encoding="utf-8"))
             record["dubbing"] = {
-                "contract": "seedance-original-audio-dialogue-replacement/v2",
+                "contract": SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT,
                 "language_code": "ar",
                 "language_code_sent": False,
                 "tts_model_id": "eleven_multilingual_v2",
@@ -215,7 +221,7 @@ class VoiceIdentityGateTests(unittest.TestCase):
                 ),
                 "grammatical_gender_policy": "masculine",
                 "pronunciation_contract": (
-                    "arabic-exact-text-plus-derived-tashkeel/v1"
+                    ARABIC_PRONUNCIATION_CONTRACT
                 ),
                 "speech_audio_source": "elevenlabs_dubbed",
                 "sound_effects_audio_source": "seedance_native",

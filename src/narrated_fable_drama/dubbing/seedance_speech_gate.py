@@ -8,6 +8,9 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from narrated_fable_drama.core.contract_ids import (
+    SEEDANCE_CHARACTER_SPEECH_REPLACEMENT_CONTRACT,
+)
 
 SPEECH_TOKEN_RE = re.compile(r"[^\W\d_]+", re.UNICODE)
 MINIMUM_SPEECH_TOKENS = 3
@@ -182,7 +185,7 @@ def audit_seedance_character_speech(
 
     return _audit_speech_presence(
         media_path,
-        contract="seedance-character-speech-replacement/v2",
+        contract=SEEDANCE_CHARACTER_SPEECH_REPLACEMENT_CONTRACT,
         block_field="requires_replacement",
         error_type=SeedanceSpeechGateError,
         source_role="the original Seedance audio",

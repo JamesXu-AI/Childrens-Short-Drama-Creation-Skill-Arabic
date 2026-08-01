@@ -4,18 +4,22 @@ from __future__ import annotations
 
 import hashlib
 import json
-from pathlib import Path
 import re
 import subprocess
 import sys
+from pathlib import Path
 from typing import Any
 
 from narrated_fable_drama.contracts.boundary import (
     NON_CUT_REVIEW_TRANSITION_CLASSES,
 )
+from narrated_fable_drama.core.contract_ids import (
+    GENERATED_SEGMENT_PRODUCTION_RECORD_CONTRACT,
+    VIRTUAL_PRODUCTION_INCREMENTAL_BOUNDARY_PRECHECK_CONFIG_CONTRACT,
+    VIRTUAL_PRODUCTION_INCREMENTAL_BOUNDARY_PRECHECK_CONTRACT,
+)
 from narrated_fable_drama.core.json_io import load_json_object
 from narrated_fable_drama.core.paths import ProjectPaths
-
 
 REPOSITORY_ROOT = ProjectPaths.resolve(Path(__file__)).repository_root
 DEFAULT_CONFIG = (
@@ -61,7 +65,7 @@ def load_config(path: Path = DEFAULT_CONFIG) -> dict[str, Any]:
     config = _read_json(path.expanduser().resolve(), label="incremental precheck config")
     if (
         config.get("contract")
-        != "virtual-production-incremental-boundary-precheck-config/v1"
+        != VIRTUAL_PRODUCTION_INCREMENTAL_BOUNDARY_PRECHECK_CONFIG_CONTRACT
         or not isinstance(config.get("enabled"), bool)
     ):
         raise IncrementalBoundaryPrecheckError(
@@ -123,7 +127,7 @@ def _published_identity(task_dir: Path, segment_id: str) -> dict[str, Any] | Non
     record = _read_json(record_path, label=f"{segment_id} production record")
     attempt_id = record.get("provider_attempt_id")
     if (
-        record.get("contract") != "generated-segment-production-record"
+        record.get("contract") != GENERATED_SEGMENT_PRODUCTION_RECORD_CONTRACT
         or record.get("status") != "GENERATED"
         or record.get("segment_id") != segment_id
         or not isinstance(attempt_id, str)
@@ -448,7 +452,7 @@ def prepare_incremental_boundary_precheck(
         )
     status, reason, blocks, owner = classify_technical_precheck(evidence, config)
     record = {
-        "contract": "virtual-production-incremental-boundary-precheck/v1",
+        "contract": VIRTUAL_PRODUCTION_INCREMENTAL_BOUNDARY_PRECHECK_CONTRACT,
         **contract,
         "source_identity": {
             "predecessor_provider_attempt_id": predecessor["provider_attempt_id"],

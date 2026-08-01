@@ -17,6 +17,9 @@ from narrated_fable_drama.contracts.asset_catalog import (
     ASSET_CATALOG_RELATIVE_PATH,
     load_asset_catalog,
 )
+from narrated_fable_drama.core.contract_ids import (
+    VOICE_GENERATION_AUTHORITY_CONTRACT,
+)
 from narrated_fable_drama.core.json_io import (
     load_optional_json_object,
 )
@@ -42,7 +45,6 @@ VOICE_MAX_EDGE_SILENCE_SECONDS = 1.0
 VOICE_MAX_INTERNAL_WORD_GAP_SECONDS = 0.8
 VOICE_MAX_PUNCTUATED_WORD_GAP_SECONDS = 1.5
 VOICE_DURATION_TOLERANCE_SECONDS = 0.02
-VOICE_GENERATION_CONTRACT = "voice-generation-authority/v1"
 VOICE_DURATION_POLICY = "natural_duration_from_exact_sample_text"
 
 
@@ -162,7 +164,7 @@ def _existing_voice_is_current(
 
 def _brief(character: dict[str, Any]) -> dict[str, Any]:
     return {
-        "contract": VOICE_GENERATION_CONTRACT,
+        "contract": VOICE_GENERATION_AUTHORITY_CONTRACT,
         "entity_id": character["entity_id"],
         "voice_description_en": character["voice_description_en"],
         "sample_text_en": character["voice_sample_text_en"],
@@ -725,7 +727,7 @@ def validate_voice_authority(
         brief = asset["voice"].get("generation")
         if (
             not isinstance(brief, dict)
-            or brief.get("contract") != VOICE_GENERATION_CONTRACT
+            or brief.get("contract") != VOICE_GENERATION_AUTHORITY_CONTRACT
             or brief.get("entity_id") != asset_id
             or not isinstance(brief.get("sample_text_en"), str)
             or not brief["sample_text_en"].strip()

@@ -11,11 +11,12 @@ import hashlib
 from pathlib import Path
 from typing import Any
 
+from narrated_fable_drama.core.contract_ids import (
+    FINISH_POSTPRODUCTION_EVIDENCE_CONTRACT,
+    POSTPRODUCTION_REPAIR_PLAN_CONTRACT,
+)
 from narrated_fable_drama.core.json_io import load_json_object
 
-
-PLAN_CONTRACT = "llm-postproduction-repair-plan/v1"
-EVIDENCE_CONTRACT = "finish-postproduction-evidence/v1"
 DECISION_AUTHORITY = "editor-restoration-master-model"
 BOUNDARY_WINDOW_SECONDS = 3.0
 
@@ -1178,9 +1179,9 @@ def load_repair_plan(
         label="LLM repair plan",
     )
     evidence = _load_json(evidence_path, label="finish evidence manifest")
-    if plan.get("contract") != PLAN_CONTRACT:
+    if plan.get("contract") != POSTPRODUCTION_REPAIR_PLAN_CONTRACT:
         raise RepairPlanError("Unsupported LLM repair-plan contract")
-    if evidence.get("contract") != EVIDENCE_CONTRACT:
+    if evidence.get("contract") != FINISH_POSTPRODUCTION_EVIDENCE_CONTRACT:
         raise RepairPlanError("Unsupported finish evidence contract")
     if (
         evidence.get("coverage") != "complete_task"

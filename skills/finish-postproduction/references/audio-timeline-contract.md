@@ -23,7 +23,7 @@ animal sounds, or music.
 `production-record.json` must contain:
 
 ```text
-dubbing.contract: seedance-original-audio-dialogue-replacement/v2
+dubbing.contract: seedance-original-audio-dialogue-replacement
 dubbing.speech_audio_source: elevenlabs_dubbed
 dubbing.sound_effects_audio_source: seedance_native
 dubbing.elevenlabs_usage_scope: arabic_dialogue_only

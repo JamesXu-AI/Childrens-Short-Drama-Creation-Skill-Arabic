@@ -1,8 +1,3 @@
----
-name: screenplay-writer
-description: Adapt one user-supplied Story into an Arabic 16:9 AI-narrated drama or fable screenplay, defaulting to one invisible narrator and silent characters while retaining explicit opt-in dramatic dialogue, mandatory ElevenLabs final speech, authored sound, playable action, timing, and continuity.
----
-
 # Narrated Fable Drama Screenplay Writer
 
 Use only repository-local references, scripts, providers, and ordinary tools.
@@ -70,12 +65,12 @@ Write for few-character, explicit-axis, close-up-led execution:
 
 Obey `Narration Mode` from `story.md`:
 
-- `pure_narration` is the default. Use exactly one invisible external narrator for
+- `narration` is the default. Use exactly one invisible external narrator for
   every spoken Line. Stage that narrator only as `voice_over`; every visible story
   character uses `Narration=none`, `Speaks=no`, and closed-mouth action/reaction.
-- `dramatic_dialogue` is opt-in. A character may speak on camera and continue as
-  the same off-camera storyteller. Give that character one Entity ID and one
-  storytelling authority.
+- `non_narration` is opt-in. Story characters may speak dialogue on camera, but
+  no external narrator or character storyteller exists; storytelling delivery
+  modes and `Narration=storyteller/both` are forbidden.
 
 Every spoken line uses:
 
@@ -89,20 +84,20 @@ Valid modes:
 
 ```text
 on_camera_dialogue
-on_camera_storytelling
-off_camera_storytelling
 external_voiceover
 embedded_character_dialogue
 ```
+
+`narration` permits only `external_voiceover`; `non_narration` permits only
+`on_camera_dialogue` and `embedded_character_dialogue`.
 
 Every transition must be playable and natural. Finish a phrase before a visual
 world change unless the authored J/L cut deliberately carries the same voice.
 Give the listener a readable reaction. State whose mouth is active and keep every
 other visible character in listening or reaction behavior.
 
-Split Scene Units at a motivated boundary when one character changes between
-on-camera and off-camera storytelling. This prevents one provider request from
-needing the same positive character image both present and absent.
+In `narration`, split Scene Units only at natural narrator phrase/action/world
+boundaries; the narrator remains absent across every Segment.
 
 ## Workflow
 
@@ -113,10 +108,9 @@ needing the same positive character image both present and absent.
 3. Copy target country, Visual Style, Resolution, and Narration Mode exactly from
    `story.md`, and record fixed target language `Arabic`, `16:9`, and
    `elevenlabs_dubbed` speech in Production Information.
-4. Define every character once. In `pure_narration`, add one dedicated invisible
+4. Define every character once. In `narration`, add one dedicated invisible
    narrator and give all story characters `Narration=none`; in
-   `dramatic_dialogue`, use `storyteller` or `both` only for a character who truly
-   owns narration.
+   `non_narration`, use `dialogue_only` for speakers and forbid narrator authority.
 5. Separate framing and embedded story locations and population.
 6. Author Scene-wide character lifecycles before Shot rows. A crop is not an exit.
 7. Write only Shots that create or reveal a dramatic change, using the

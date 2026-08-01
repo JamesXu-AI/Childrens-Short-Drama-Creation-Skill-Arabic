@@ -39,9 +39,9 @@ from narrated_fable_drama.contracts.screenplay.state import (
 from narrated_fable_drama.core.speech_rate import analyze_speech
 from narrated_fable_drama.core.validation import StoryVideoError
 from narrated_fable_drama.core.project_domain import (
-    DRAMATIC_DIALOGUE_MODE,
+    NON_NARRATION_MODE,
     NARRATION_MODES,
-    PURE_NARRATION_MODE,
+    NARRATION_ONLY_MODE,
     ProjectDomainError,
     SOUND_EFFECTS_AUDIO_SOURCE,
     SPEECH_AUDIO_SOURCE,
@@ -59,9 +59,42 @@ def _validate_narration_mode(screenplay: dict[str, Any]) -> None:
             "screenplay.md Narration Mode must be one of "
             + ", ".join(sorted(NARRATION_MODES))
         )
-    if mode == DRAMATIC_DIALOGUE_MODE:
+    if mode == NON_NARRATION_MODE:
+        characters = {
+            character["entity_id"]: character
+            for character in screenplay["characters"]
+        }
+        if any(
+            character["narration_eligibility"] in {"storyteller", "both"}
+            for character in characters.values()
+        ):
+            raise StoryVideoError(
+                "non_narration forbids storyteller/both Narration authority"
+            )
+        spoken_line_count = 0
+        for segment in screenplay["segments"]:
+            for shot in segment["shots"]:
+                dialogue = shot["dialogue"]
+                if dialogue is None:
+                    continue
+                spoken_line_count += 1
+                speaker = characters.get(dialogue["speaker_entity_id"])
+                if (
+                    speaker is None
+                    or speaker["narration_eligibility"] != "dialogue_only"
+                    or dialogue["delivery_mode"]
+                    not in {"on_camera_dialogue", "embedded_character_dialogue"}
+                ):
+                    raise StoryVideoError(
+                        "non_narration allows character dialogue only; narrator and "
+                        "storytelling modes are forbidden"
+                    )
+        if spoken_line_count == 0:
+            raise StoryVideoError(
+                "non_narration requires at least one character dialogue Line"
+            )
         return
-    if mode != PURE_NARRATION_MODE:
+    if mode != NARRATION_ONLY_MODE:
         raise StoryVideoError(f"Unsupported Narration Mode: {mode}")
 
     characters = screenplay["characters"]
@@ -72,7 +105,7 @@ def _validate_narration_mode(screenplay: dict[str, Any]) -> None:
     ]
     if len(narrators) != 1:
         raise StoryVideoError(
-            "pure_narration requires exactly one Character with Narration=storyteller"
+            "narration requires exactly one Character with Narration=storyteller"
         )
     narrator_id = narrators[0]["entity_id"]
     if narrators[0]["entity_kind"] != "individual" or any(
@@ -81,7 +114,7 @@ def _validate_narration_mode(screenplay: dict[str, Any]) -> None:
         for character in characters
     ):
         raise StoryVideoError(
-            "pure_narration requires one individual narrator and Narration=none "
+            "narration requires one individual narrator and Narration=none "
             "for every visible story character"
         )
 
@@ -97,7 +130,7 @@ def _validate_narration_mode(screenplay: dict[str, Any]) -> None:
         for row in narrator_states
     ):
         raise StoryVideoError(
-            "pure_narration narrator Character Scene States must remain absent "
+            "narration narrator Character Scene States must remain absent "
             "from every story location"
         )
 
@@ -110,7 +143,7 @@ def _validate_narration_mode(screenplay: dict[str, Any]) -> None:
         for shot in segment["shots"]:
             if narrator_id in shot["performer_ids"]:
                 raise StoryVideoError(
-                    "pure_narration narrator must remain visually absent from every Shot"
+                    "narration narrator must remain visually absent from every Shot"
                 )
             dialogue = shot["dialogue"]
             if dialogue is None:
@@ -122,14 +155,14 @@ def _validate_narration_mode(screenplay: dict[str, Any]) -> None:
                 or dialogue["delivery_mode"] != "external_voiceover"
             ):
                 raise StoryVideoError(
-                    "pure_narration allows only the single narrator using "
+                    "narration allows only the single narrator using "
                     "external_voiceover; story characters may not speak"
                 )
         if segment_has_narration:
             narrator_call = call_map.get(narrator_id)
             if narrator_call is None or narrator_call["presence_mode"] != "voice_over":
                 raise StoryVideoError(
-                    "pure_narration narrator must be staged as voice_over in every "
+                    "narration narrator must be staged as voice_over in every "
                     "Segment containing narration"
                 )
         if any(
@@ -137,10 +170,10 @@ def _validate_narration_mode(screenplay: dict[str, Any]) -> None:
             for call in segment["performance_calls"]
         ):
             raise StoryVideoError(
-                "pure_narration story characters must use Speaks=no"
+                "narration story characters must use Speaks=no"
             )
     if spoken_line_count == 0:
-        raise StoryVideoError("pure_narration requires at least one narrator Line")
+        raise StoryVideoError("narration requires at least one narrator Line")
 
 
 def validate_screenplay(screenplay: dict[str, Any]) -> None:
@@ -378,14 +411,12 @@ def validate_screenplay(screenplay: dict[str, Any]) -> None:
                 "voice_over",
             }:
                 raise StoryVideoError(
-                    f"{entry['line_id']} is off-camera storytelling but its speaker "
+                    f"{entry['line_id']} is external voiceover but its speaker "
                     f"is staged as {presence_mode}"
                 )
             if (
                 delivery_mode
                 in {
-                    "on_camera_storytelling",
-                    "off_camera_storytelling",
                     "external_voiceover",
                 }
                 and narration_authority not in {"storyteller", "both"}

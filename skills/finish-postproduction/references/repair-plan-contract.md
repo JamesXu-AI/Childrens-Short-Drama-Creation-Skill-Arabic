@@ -1,8 +1,8 @@
 # Model-Authored Repair Plan Contract
 
 The Editor and Restoration Master model writes one
-`llm-postproduction-repair-plan/v1` JSON object after inspecting the current
-`finish-postproduction-evidence/v1` manifest and its media artifacts. The plan is
+`llm-postproduction-repair-plan` JSON object after inspecting the current
+`finish-postproduction-evidence` manifest and its media artifacts. The plan is
 creative authority. Python validates and executes it but never fills a missing
 field.
 

@@ -1,8 +1,3 @@
----
-name: finish-postproduction
-description: Act as the editing and restoration master for accepted 16:9 Seedance media after mandatory generated-speech replacement and exact ElevenLabs Arabic mixing; perform the unified final edit, preserve dialogue/mouth synchronization, compile subtitles, and render verified masters.
----
-
 # Finish Postproduction
 
 Read the [Narrated Fable Drama Production Standard](../../references/narrated-fable-drama-production-standard.md),
@@ -71,9 +66,9 @@ The model inspects and selects candidates. The tool never ranks them.
 - preserve 16:9 delivery at the screenplay-selected resolution and synchronized
   ElevenLabs Arabic dialogue plus Seedance-native full-duration ambience and
   authored action effects on the accepted picture;
-- keep an established character storyteller's voice continuous across on-camera
-  dialogue, on-camera storytelling, off-camera storytelling, and return to the
-  framing scene;
+- preserve the single external narrator voice throughout `narration`; in
+  `non_narration`, preserve each speaking character's dialogue voice and never
+  introduce a narrator;
 - never revoice, paraphrase, replace ElevenLabs speech, move lip sync, invent a
   transition, admit Seedance character speech, or conceal a generation defect;
   validated Seedance non-dialogue audio may remain only outside recorded
@@ -132,7 +127,7 @@ the Arabic-specific style keys; legacy Latin/English subtitle limits are not
 valid gate inputs.
 
 Hard-subtitle rendering uses the SHA-256-pinned
-`assets/fonts/NotoSansArabic-Variable.ttf` file under this Skill and selects its
+`assets/fonts/NotoSansArabic-Variable.ttf` file bundled with this department and selects its
 named `SemiBold` instance. Never resolve or silently substitute a system font.
 Require the declared Pillow dependency and verify RAQM/FriBiDi shaping support
 before rendering; missing shaping support or a missing/mismatched bundled font is

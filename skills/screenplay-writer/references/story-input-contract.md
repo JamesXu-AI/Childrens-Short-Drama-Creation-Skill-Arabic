@@ -13,7 +13,7 @@ order:
 | Target Country | Saudi Arabia |
 | Resolution | 1080p |
 | Visual Style | 3D Healing Animation |
-| Narration Mode | pure_narration |
+| Narration Mode | narration |
 
 ## Story
 
@@ -27,11 +27,11 @@ The four rows are required and must remain in that order.
   `1080p` when the user does not choose one.
 - `Visual Style` is concrete, non-empty text. Write `3D Healing Animation` when
   the user does not choose one.
-- `Narration Mode` is `pure_narration` or `dramatic_dialogue`. Write
-  `pure_narration` when the user does not explicitly request speaking characters.
-  `pure_narration` uses one invisible external narrator for every spoken line;
-  story characters never speak or move their mouths. `dramatic_dialogue` retains
-  the flexible character-dialogue/storyteller behavior and is opt-in.
+- `Narration Mode` is `narration` or `non_narration`. Write
+  `narration` when the user does not explicitly request speaking characters.
+  `narration` uses one invisible external narrator for every spoken line;
+  story characters never speak or move their mouths. `non_narration` uses
+  character dialogue only and forbids narrators and storytelling delivery modes.
 - `Story` contains the creative narrative only. Do not mix screenplay tables,
   prompts, asset IDs, provider parameters, or runtime records into it.
 

@@ -12,6 +12,10 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import urlsplit
 
+from narrated_fable_drama.core.contract_ids import (
+    PRODUCTION_DESIGN_ASSETS_CONTRACT,
+    VOICE_GENERATION_AUTHORITY_CONTRACT,
+)
 from narrated_fable_drama.core.json_io import load_json_object
 from narrated_fable_drama.core.paths import ProjectPaths
 from narrated_fable_drama.core.validation import (
@@ -418,7 +422,7 @@ def _validate_voice(
     evidence = generation.get("evidence")
     if (
         generation.get("contract")
-        != "voice-generation-authority/v1"
+        != VOICE_GENERATION_AUTHORITY_CONTRACT
         or generation.get("entity_id") != asset_id
         or generation.get("voice_description_en") != description
         or not isinstance(evidence, dict)
@@ -603,7 +607,7 @@ def load_asset_catalog(
     )
 
     fixed = {
-        "contract": "production-design-assets",
+        "contract": PRODUCTION_DESIGN_ASSETS_CONTRACT,
         "path_resolution": "repository_root_relative",
     }
     invalid = [
@@ -907,7 +911,7 @@ def load_asset_catalog(
                 )
 
     return {
-        "contract": "production-design-assets",
+        "contract": PRODUCTION_DESIGN_ASSETS_CONTRACT,
         "path_resolution": "repository_root_relative",
         "assets": assets,
     }

@@ -27,7 +27,7 @@ Use event order, phrases such as “after his breath settles,” and relative pa
 Do not place precise second ranges in the model-facing prompt. Run the independent
 virtual-production internal audit after authoring and before human confirmation.
 
-## Speech is performance, not a label
+## Speech follows the declared narration mode
 
 For every Storyboard speech cue:
 
@@ -38,8 +38,13 @@ For every Storyboard speech cue:
 - describe the listener's reaction during or immediately after the phrase;
 - express the authored trigger or phrase/breath boundary;
 - express the J-cut, L-cut, cutaway, eyeline, memory transition, or visual handoff;
-- preserve the authored mouth timing and visual handoff while generating no
-  character speech.
+- preserve the authored mouth behavior and visual handoff while generating no
+  surviving Seedance speech.
+
+For `narration`, every cue belongs to the same invisible narrator, every
+visible mouth remains closed, and no narrator image/video reference is bound. For
+`non_narration`, use only the authored visible story-character speaker and mouth
+motion; narrator, voiceover, and storytelling cues are forbidden.
 
 Examples of the required semantic precision:
 
@@ -56,9 +61,9 @@ ElevenLabs voice. ElevenLabs generates dialogue only.
 ```
 
 ```text
-On Grandfather's soft inhale, cut from his close-up into the moonlit fable world.
-Grandfather is no longer visible. Preserve the off-camera storyteller cue for
-temporary audible delivery and later ElevenLabs replacement:
+On the invisible narrator's soft phrase boundary, cut into the moonlit fable
+world. Preserve the external voiceover cue for temporary audible delivery and
+later ElevenLabs replacement:
 {منذ زمن بعيد، كان ثعلب يحرس آخر شعلة.}
 No mouth in the fable scene moves for this narration; the fox only reacts to the
 wind. Seedance generates native forest ambience and wind plus disposable
@@ -67,10 +72,10 @@ ElevenLabs narration immediately after generation.
 ```
 
 ```text
-The fox now answers inside the embedded story and is the only character audibly
+In `non_narration`, the fox answers and is the only character audibly
 delivering a temporary guide for the exact line:
 {إذن سأحملها عبر العاصفة.}
-Grandfather's narration pauses completely; the owl listens with a closed beak.
+No narrator exists in this mode; the owl listens with a closed beak.
 Seedance generates native storm, leaves, footsteps, and disposable fox speech.
 Remove every character voice by hard-muting the complete mixed Seedance track
 inside the dialogue cut, preserve the original Seedance audio unchanged outside
@@ -78,9 +83,8 @@ the cut, and insert the
 exact mapped ElevenLabs Arabic line.
 ```
 
-Never introduce “a narrator” when the screenplay establishes a character such as
-Grandfather as storyteller. Never bind a positive image or audio reference for a
-character who must remain visually absent in that embedded Segment.
+Never introduce a narrator in `non_narration`. Never bind a positive image or
+audio reference for the external narrator in `narration`.
 
 ## Visual compilation
 
@@ -127,9 +131,9 @@ references; route them to production design for atomic approved images.
 - generated on-screen text: `【text】`
 
 This production forbids generated on-screen text; subtitles are added after
-picture lock. A replacement Prompt must include the exact audited directive that
-allows one guide performance and requires all generated character voices to be
-removed. ElevenLabs is mixed into each Segment immediately using the detected
+picture lock. A replacement Prompt must include the exact mode-selected audited
+directive that allows one guide performance and requires all generated voices to
+be removed. ElevenLabs is mixed into each Segment immediately using the detected
 Seedance speech window, with any deviation from Storyboard timing recorded for
 review.
 
@@ -139,6 +143,8 @@ Forbid paraphrase, omission, repetition, added words, wrong speaker, wrong mouth
 movement, any surviving Seedance dialogue/narration/whisper/singing,
 music, captions, visible text, logos, watermarks, duplicate
 people, clones, decorative bystanders, unauthorized full-cast composition,
-ambiguous or reversed eyelines, unmotivated widening, anatomy errors,
-identity/style/costume drift, unmotivated appearance or disappearance, and
-discontinuous light, space, or props.
+ambiguous or reversed eyelines, unmotivated widening, mismatch with the
+source-authored body design or topology, identity/style/costume drift,
+unmotivated appearance or disappearance, and discontinuous light, space, or
+props. Never infer body-part counts or proportions from real-world species
+anatomy.

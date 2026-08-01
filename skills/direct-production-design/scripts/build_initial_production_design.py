@@ -4,30 +4,11 @@
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
-
-from narrated_fable_drama.contracts.asset_catalog import (
-    ASSET_CATALOG_RELATIVE_PATH,
-    ASSET_MEDIA_RELATIVE_PATH,
-)
-from production_design.contract import (
-    load_production_design_plan,
-    render_generation_prompt,
-)
-from narrated_fable_drama.contracts.role_scope import (
-    load_character_performance_map,
-    role_asset_scope_gate,
-)
-from narrated_fable_drama.contracts.screenplay import load_screenplay_file
-from narrated_fable_drama.core.paths import ProjectPaths
-from narrated_fable_drama.core.json_io import (
-    load_json_object,
-    write_json_atomic,
-)
 
 from aesthetic_reference import load_aesthetic_reference
 from generate_visual_asset import (
@@ -35,8 +16,29 @@ from generate_visual_asset import (
     DEFAULT_TIMEOUT,
     generate_visual_asset,
 )
+from production_design.contract import (
+    load_production_design_plan,
+    render_generation_prompt,
+)
 from voice_reference_generation import ensure_voice_references
 
+from narrated_fable_drama.contracts.asset_catalog import (
+    ASSET_CATALOG_RELATIVE_PATH,
+    ASSET_MEDIA_RELATIVE_PATH,
+)
+from narrated_fable_drama.contracts.role_scope import (
+    load_character_performance_map,
+    role_asset_scope_gate,
+)
+from narrated_fable_drama.contracts.screenplay import load_screenplay_file
+from narrated_fable_drama.core.contract_ids import (
+    PRODUCTION_DESIGN_ASSETS_CONTRACT,
+)
+from narrated_fable_drama.core.json_io import (
+    load_json_object,
+    write_json_atomic,
+)
+from narrated_fable_drama.core.paths import ProjectPaths
 
 REPOSITORY_ROOT = ProjectPaths.resolve(Path(__file__)).repository_root
 
@@ -211,7 +213,7 @@ def _existing_assets(
     if not path.is_file():
         return {}
     catalog = _load(path, "production design asset catalog")
-    if catalog.get("contract") != "production-design-assets" or not isinstance(
+    if catalog.get("contract") != PRODUCTION_DESIGN_ASSETS_CONTRACT or not isinstance(
         catalog.get("assets"), dict
     ):
         raise InitialProductionDesignError(
@@ -590,7 +592,7 @@ def _final_catalog(
             "visual": visuals[asset_id],
         }
     return {
-        "contract": "production-design-assets",
+        "contract": PRODUCTION_DESIGN_ASSETS_CONTRACT,
         "path_resolution": "repository_root_relative",
         "assets": assets,
     }

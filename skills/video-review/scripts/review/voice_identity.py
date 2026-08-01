@@ -17,9 +17,14 @@ from narrated_fable_drama.contracts.segment.handoff import load_segment_handoff
 from narrated_fable_drama.core.arabic_pronunciation import (
     ACCENT_PROFILE_ID,
     GRAMMATICAL_GENDER_POLICY,
-    PRONUNCIATION_CONTRACT,
     TTS_MODEL_ID,
     compile_arabic_tts_text,
+)
+from narrated_fable_drama.core.contract_ids import (
+    ARABIC_PRONUNCIATION_CONTRACT,
+    SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT,
+    VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONFIG_CONTRACT,
+    VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONTRACT,
 )
 from narrated_fable_drama.core.json_io import load_json_object
 from narrated_fable_drama.core.paths import ProjectPaths
@@ -47,12 +52,6 @@ DEFAULT_CONFIG = (
 
 class VoiceIdentityGateError(RuntimeError):
     """Raised when mandatory voice-identity evidence cannot be measured."""
-
-
-VOICE_GATE_CONTRACT = "video-review-voice-identity-gate/v2"
-ARABIC_EMBEDDING_CONTRACT = (
-    "seedance-original-audio-dialogue-replacement/v2"
-)
 
 
 def _sha256(path: Path) -> str:
@@ -101,7 +100,7 @@ def load_config(path: Path = DEFAULT_CONFIG) -> dict[str, Any]:
         raise VoiceIdentityGateError(
             f"Voice identity gate config must use exact keys: {sorted(expected)}"
         )
-    if config["contract"] != "video-review-voice-identity-gate-config/v2":
+    if config["contract"] != VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONFIG_CONTRACT:
         raise VoiceIdentityGateError("Unsupported voice identity gate config.")
     for field in expected - {"contract"}:
         _positive_number(config[field], field)
@@ -513,7 +512,8 @@ def _arabic_embedding_authority(
         and audio_edit.get("status") in {"APPLIED", "NOT_REQUIRED"}
     )
     if (
-        embedding.get("contract") != ARABIC_EMBEDDING_CONTRACT
+        embedding.get("contract")
+        != SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT
         or embedding.get("language") != TARGET_LANGUAGE
         or embedding.get("language_code") != "ar"
         or embedding.get("language_code_sent") is not False
@@ -522,7 +522,7 @@ def _arabic_embedding_authority(
         or embedding.get("grammatical_gender_policy")
         != GRAMMATICAL_GENDER_POLICY
         or embedding.get("pronunciation_contract")
-        != PRONUNCIATION_CONTRACT
+        != ARABIC_PRONUNCIATION_CONTRACT
         or embedding.get("speech_audio_source") != SPEECH_AUDIO_SOURCE
         or embedding.get("sound_effects_audio_source")
         != SOUND_EFFECTS_AUDIO_SOURCE
@@ -734,7 +734,7 @@ def _arabic_embedding_authority(
             or observed.get("grammatical_gender")
             != GRAMMATICAL_GENDER_POLICY
             or observed.get("pronunciation_contract")
-            != PRONUNCIATION_CONTRACT
+            != ARABIC_PRONUNCIATION_CONTRACT
             or observed.get("text_sha256") != expected["text_sha256"]
             or observed.get("tts_text_sha256")
             != expected["tts_text_sha256"]
@@ -771,7 +771,7 @@ def _arabic_embedding_authority(
         "tts_model_id": TTS_MODEL_ID,
         "accent_profile_id": ACCENT_PROFILE_ID,
         "grammatical_gender_policy": GRAMMATICAL_GENDER_POLICY,
-        "pronunciation_contract": PRONUNCIATION_CONTRACT,
+        "pronunciation_contract": ARABIC_PRONUNCIATION_CONTRACT,
         "arabic_only_no_latin": "PASS",
         "speech_audio_source": SPEECH_AUDIO_SOURCE,
         "sound_effects_audio_source": SOUND_EFFECTS_AUDIO_SOURCE,
@@ -844,7 +844,7 @@ def prepare_segment_voice_identity_gate(
     )
     if not cues:
         return {
-            "contract": VOICE_GATE_CONTRACT,
+            "contract": VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONTRACT,
             "segment_id": segment_id,
             "language": TARGET_LANGUAGE,
             "language_code": "ar",
@@ -935,7 +935,7 @@ def prepare_segment_voice_identity_gate(
         )
     failed = [check for check in checks if check["comparison"]["status"] == "FAIL"]
     return {
-        "contract": VOICE_GATE_CONTRACT,
+        "contract": VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONTRACT,
         "segment_id": segment_id,
         "language": TARGET_LANGUAGE,
         "language_code": "ar",

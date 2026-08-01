@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import hashlib
-from pathlib import Path
 import re
+from pathlib import Path
 from typing import Any
 
+from narrated_fable_drama.core.contract_ids import (
+    TASK_AESTHETIC_REFERENCE_CONTRACT,
+)
 from narrated_fable_drama.core.json_io import load_json_object
 
-
-CONTRACT = "task-aesthetic-reference"
 MANIFEST_RELATIVE_PATH = Path(
     "direct-production-design/aesthetic-reference/manifest.json"
 )
@@ -76,9 +77,13 @@ def load_aesthetic_reference(task_root: Path) -> dict[str, Any] | None:
     if not manifest_path.exists():
         return None
     value = _load_json(manifest_path)
-    if value.get("contract") != CONTRACT or value.get("version") != 1:
+    if value.get("contract") != TASK_AESTHETIC_REFERENCE_CONTRACT:
         raise AestheticReferenceError(
-            "Aesthetic reference manifest must use task-aesthetic-reference v1"
+            "Aesthetic reference manifest uses an unsupported contract"
+        )
+    if "version" in value:
+        raise AestheticReferenceError(
+            "Aesthetic reference manifest must not contain a version field"
         )
 
     task_id = _require_text(value.get("task_id"), "task_id")

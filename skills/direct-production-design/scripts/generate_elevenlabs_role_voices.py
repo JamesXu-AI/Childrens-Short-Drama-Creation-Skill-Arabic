@@ -36,10 +36,13 @@ from narrated_fable_drama.core.arabic_pronunciation import (
     ACCENT_LOCK_PHRASE,
     ACCENT_PROFILE_ID,
     GRAMMATICAL_GENDER_POLICY,
-    PRONUNCIATION_CONTRACT,
     TTS_MODEL_ID,
     compile_arabic_tts_text,
     strip_arabic_diacritics,
+)
+from narrated_fable_drama.core.contract_ids import (
+    ARABIC_PRONUNCIATION_CONTRACT,
+    ELEVENLABS_VOICE_DESIGN_REVIEW_CONTRACT,
 )
 from narrated_fable_drama.core.json_io import (
     load_json_object,
@@ -151,15 +154,6 @@ def _speaking_characters(task_root: Path) -> list[dict[str, Any]]:
             raise RoleVoiceGenerationError(
                 f"{entity_id} voice description must lock the exact neutral "
                 "urban Riyadh Saudi accent profile"
-            )
-        normalized_description = f" {description.casefold()} "
-        if (
-            " male " not in normalized_description
-            and " man " not in normalized_description
-        ):
-            raise RoleVoiceGenerationError(
-                f"{entity_id} must remain an explicitly male speaking role for "
-                "the current masculine Arabic grammar policy"
             )
         exclusions = " ".join(
             character["voice_generation_prompt"]["exclusions_en"]
@@ -470,7 +464,7 @@ def _validate_elevenlabs_voice_brief(
         "tts_model_id": TTS_MODEL_ID,
         "accent_profile_id": ACCENT_PROFILE_ID,
         "grammatical_gender_policy": GRAMMATICAL_GENDER_POLICY,
-        "pronunciation_contract": PRONUNCIATION_CONTRACT,
+        "pronunciation_contract": ARABIC_PRONUNCIATION_CONTRACT,
         "exact_text_sha256": pronunciation["exact_text_sha256"],
         "tts_text_sha256": pronunciation["tts_text_sha256"],
         "tts_text_diacritic_count": pronunciation[
@@ -563,7 +557,7 @@ def validate_role_voice_assets(task_root: Path) -> dict[str, Any]:
         "tts_model_id": TTS_MODEL_ID,
         "accent_profile_id": ACCENT_PROFILE_ID,
         "grammatical_gender_policy": GRAMMATICAL_GENDER_POLICY,
-        "pronunciation_contract": PRONUNCIATION_CONTRACT,
+        "pronunciation_contract": ARABIC_PRONUNCIATION_CONTRACT,
         "language_code_sent": False,
         "tts_voice_settings": TTS_VOICE_SETTINGS,
         "role_tts_voice_settings": ROLE_TTS_VOICE_SETTINGS,
@@ -759,7 +753,7 @@ def generate_role_voice_previews(
             }
         )
     metadata = {
-        "contract": "elevenlabs-voice-design-review/v1",
+        "contract": ELEVENLABS_VOICE_DESIGN_REVIEW_CONTRACT,
         "status": "AWAITING_SELECTION",
         "department": "direct-production-design",
         "task_root": str(task_root),
@@ -782,7 +776,7 @@ def generate_role_voice_previews(
         ],
         "accent_profile_id": ACCENT_PROFILE_ID,
         "grammatical_gender_policy": GRAMMATICAL_GENDER_POLICY,
-        "pronunciation_contract": PRONUNCIATION_CONTRACT,
+        "pronunciation_contract": ARABIC_PRONUNCIATION_CONTRACT,
         "previews": previews,
     }
     metadata_path = destination / "selection.json"
@@ -820,7 +814,7 @@ def select_role_voice_preview(
         label="ElevenLabs Voice Design selection",
         error_type=RoleVoiceGenerationError,
     )
-    if selection.get("contract") != "elevenlabs-voice-design-review/v1":
+    if selection.get("contract") != ELEVENLABS_VOICE_DESIGN_REVIEW_CONTRACT:
         raise RoleVoiceGenerationError("Unsupported Voice Design selection contract")
     if selection.get("status") != "AWAITING_SELECTION":
         raise RoleVoiceGenerationError(
@@ -858,7 +852,7 @@ def select_role_voice_preview(
         or selection.get("grammatical_gender_policy")
         != GRAMMATICAL_GENDER_POLICY
         or selection.get("pronunciation_contract")
-        != PRONUNCIATION_CONTRACT
+        != ARABIC_PRONUNCIATION_CONTRACT
     ):
         raise RoleVoiceGenerationError(
             "Voice Design selection is stale against the current asset Prompt"

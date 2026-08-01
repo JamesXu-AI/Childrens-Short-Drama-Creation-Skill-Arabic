@@ -46,18 +46,14 @@ CHARACTER_STORY_ROLES = {"lead", "supporting", "npc"}
 NARRATION_ELIGIBILITIES = {"storyteller", "dialogue_only", "both", "none"}
 SPEECH_DELIVERY_MODES = {
     "on_camera_dialogue",
-    "on_camera_storytelling",
-    "off_camera_storytelling",
     "external_voiceover",
     "embedded_character_dialogue",
 }
 ON_CAMERA_SPEECH_MODES = {
     "on_camera_dialogue",
-    "on_camera_storytelling",
     "embedded_character_dialogue",
 }
 OFF_CAMERA_SPEECH_MODES = {
-    "off_camera_storytelling",
     "external_voiceover",
 }
 ENTITY_KINDS = {"individual", "anonymous_ensemble"}

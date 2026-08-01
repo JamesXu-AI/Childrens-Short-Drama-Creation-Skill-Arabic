@@ -35,7 +35,7 @@
 
 1. 系统、开发者和用户的最新明确指令。
 2. 当前磁盘状态、目标文件内容、`git diff` 和刚完成的验证结果。
-3. 本文件、当前部门的 `SKILL.md` 以及它直接引用的规范。
+3. 本文件、根 `SKILL.md`、当前部门的 `PLAYBOOK.md` 以及它直接引用的规范。
 4. 下文列出的创作内容权威链。
 5. 较早对话、压缩摘要、旧计划和模型记忆。
 6. 未验证的假设。
@@ -52,7 +52,7 @@
 2. 只对目标范围运行 `git status --short` 和必要的 `git diff -- <paths>`，
    确认真实进度并保护用户已有改动。
 3. 重读本文件中与任务相关的章节。若执行或修改某个制作部门，再完整读取该部门
-   的 `skills/<department>/SKILL.md`。
+   的 `skills/<department>/PLAYBOOK.md`。
 4. 按创作内容权威链重读当前阶段的直接上游产物；不要从日志、媒体或旧聊天反推。
 5. 用已验证的完成项重建短计划，只保留尚未完成的步骤，然后继续最近的安全动作。
 
@@ -70,7 +70,7 @@
 5. 只读取当前动作需要的文件；命中足够证据后停止扩大上下文。
 
 执行或修改某个制作部门时，必须先完整读取该部门的
-`skills/<department>/SKILL.md`，再按其中的直接链接读取必要资料。不要为了了解
+`skills/<department>/PLAYBOOK.md`，再按其中的直接链接读取必要资料。不要为了了解
 整个系统而顺带读取其他部门的技能文件。
 
 `workspace/` 是可变任务数据和二进制媒体目录，不是源码检索入口。
@@ -81,7 +81,7 @@
 
 - 本文件；
 - 一个主目录；
-- 一个部门 `SKILL.md`（仅当任务涉及该部门）；
+- 一个部门 `PLAYBOOK.md`（仅当任务涉及该部门）；
 - 目标实现文件、直接调用点和最相关测试；
 - 当前阶段的一份直接上游权威产物。
 
@@ -107,7 +107,7 @@
    ```
 
 4. 只读取命中附近的行，例如 `sed -n '80,150p' FILE`。只有必须理解完整契约的
-   指令文件（如选中的 `SKILL.md`）才全文读取。
+   指令文件（如根 `SKILL.md` 或选中的 `PLAYBOOK.md`）才全文读取。
 5. 未命中时先换同义词，再加入一个相邻范围；最后才扩大到全仓库文本。
 
 不要使用 `find .`、`grep -R`、`tree`、`rg PATTERN .` 作为默认起手式。不要反复
@@ -124,7 +124,7 @@ rg -n 'PATTERN' . \
 
 | 要找的内容 | 首选位置 | 常见相邻位置 |
 | --- | --- | --- |
-| 总流程、全局门禁、人工确认 | `SKILL.md` | `README.md`、`references/` |
+| 唯一入口、阶段路由、人工确认分类 | `SKILL.md` | `README.md`、`references/` |
 | 路径、项目上下文、JSON、通用校验、语速 | `src/narrated_fable_drama/core/` | `tests/unit/` |
 | 剧本 schema、解析、对白/表演契约 | `src/narrated_fable_drama/contracts/screenplay/` | `skills/screenplay-writer/` |
 | Storyboard 契约 | `src/narrated_fable_drama/contracts/storyboard.py`、`src/narrated_fable_drama/contracts/segment/storyboard.py` | `skills/previsualize-cinematography/` |
@@ -135,7 +135,7 @@ rg -n 'PATTERN' . \
 | 生产设计、图片和声音资产 | `skills/direct-production-design/scripts/` | 对应 `references/` |
 | 分镜与摄影预演 | `skills/previsualize-cinematography/scripts/` | 对应 `references/` |
 | 视频生成、尝试记录、边界预检 | `skills/virtual-production/scripts/` | 对应 `references/` |
-| 视频审查证据 | `skills/video-review/scripts/` | `skills/video-review/SKILL.md` |
+| 视频审查证据 | `skills/video-review/scripts/` | `skills/video-review/PLAYBOOK.md` |
 | 装配、字幕、修复、最终 QC | `skills/finish-postproduction/scripts/` | 对应 `references/`、`assets/` |
 | CLI 入口 | `src/narrated_fable_drama/cli.py` | `pyproject.toml` |
 | 仓库结构校验 | `scripts/validate_repository.py` | `pyproject.toml` |

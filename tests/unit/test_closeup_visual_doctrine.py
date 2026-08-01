@@ -21,6 +21,7 @@ from narrated_fable_drama.contracts.screenplay.boundaries import (  # noqa: E402
 )
 from narrated_fable_drama.contracts.segment.common import (  # noqa: E402
     ARABIC_SEEDANCE_DIALOGUE_REPLACEMENT_DIRECTIVE,
+    ARABIC_SEEDANCE_NARRATION_REPLACEMENT_DIRECTIVE,
     SegmentRuntimeError,
 )
 from narrated_fable_drama.contracts.segment.prompt import (  # noqa: E402
@@ -300,6 +301,32 @@ class CloseupVisualDoctrineTests(unittest.TestCase):
             Path("segment-001.md"),
         )
         self.assertIn("اللقطة 2: لقطة قريبة.", validated)
+
+    def test_segment_prompt_uses_narration_audio_directive(self) -> None:
+        row = _prompt_row()
+        row["narration_mode"] = "narration"
+        row["prompt_contract"]["seedance_audio_directive"] = (
+            ARABIC_SEEDANCE_NARRATION_REPLACEMENT_DIRECTIVE
+        )
+        prompt = _prompt(include_wide_exception=True).replace(
+            ARABIC_SEEDANCE_DIALOGUE_REPLACEMENT_DIRECTIVE,
+            ARABIC_SEEDANCE_NARRATION_REPLACEMENT_DIRECTIVE,
+        )
+
+        validated = _validate_prompt(prompt, row, Path("segment-001.md"))
+
+        self.assertIn("من دون حركة فم لأي شخصية مرئية", validated)
+
+    def test_segment_prompt_rejects_dialogue_directive_in_narration_mode(self) -> None:
+        row = _prompt_row()
+        row["narration_mode"] = "narration"
+
+        with self.assertRaisesRegex(SegmentRuntimeError, "Narration Mode"):
+            _validate_prompt(
+                _prompt(include_wide_exception=True),
+                row,
+                Path("segment-001.md"),
+            )
 
     def test_segment_prompt_rejects_latin_prose_outside_provider_tokens(
         self,

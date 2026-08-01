@@ -6,8 +6,8 @@ visible image against the complete current generation Prompt.
 
 Accept only when the image visibly satisfies all of the following:
 
-- exact subject identity, count, anatomy, topology, costume, prop, location, and
-  composition authority;
+- exact subject identity, count, source-authored body design and topology,
+  costume, prop, location, and composition authority;
 - character identity media contains one isolated subject with readable face, eyes,
   mouth, and hands/paws for ECU/CU/MCU use; Location media contains no independent
   performer, decorative bystander, baked eyeline, or full-cast tableau;
@@ -17,6 +17,13 @@ Accept only when the image visibly satisfies all of the following:
   render with rounded forms, expressive eyes, matte materials, and gentle
   lighting—not live action, wildlife photography, documentary imagery, or
   photorealism.
+
+Body-design and topology review means comparison with the current explicit
+Prompt and approved references only. Do not test whether a stylized character is
+biologically or anatomically correct, and do not replace an authored body-part
+count with a real-world species definition. Prompt authors must name visible
+generation defects or mismatches with the authored topology directly instead of
+using a generic biology-based label.
 
 If any visible requirement is wrong, do not accept the image. Regenerate the
 asset and review the new candidate. If it passes, rerun the builder with the

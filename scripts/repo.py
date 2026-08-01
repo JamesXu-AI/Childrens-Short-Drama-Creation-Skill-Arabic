@@ -21,6 +21,7 @@ VENV_DIR = REPOSITORY_ROOT / ".venv"
 CACHE_DIR = REPOSITORY_ROOT / ".cache"
 STATE_FILE_NAME = ".narrated-fable-environment.json"
 INSTALL_EXTRAS = ("dev", "providers")
+INSTALL_DECLARATION_FILES = ("pyproject.toml", "setup.cfg")
 REQUIRED_DISTRIBUTIONS = (
     "create-narrated-fable-drama",
     "faster-whisper",
@@ -102,10 +103,29 @@ def dependency_fingerprint(repository_root: Path = REPOSITORY_ROOT) -> str:
     """Hash all declarations that determine the managed installation."""
 
     digest = hashlib.sha256()
-    digest.update((repository_root / "pyproject.toml").read_bytes())
+    for relative_path in INSTALL_DECLARATION_FILES:
+        path = repository_root / relative_path
+        digest.update(relative_path.encode("utf-8"))
+        digest.update(path.read_bytes() if path.is_file() else b"<missing>")
     digest.update(json.dumps(INSTALL_EXTRAS).encode("utf-8"))
     digest.update(str(STATE_SCHEMA).encode("ascii"))
     return digest.hexdigest()
+
+
+def remove_source_egg_info(repository_root: Path = REPOSITORY_ROOT) -> list[Path]:
+    """Remove generated package metadata from source-controlled locations."""
+
+    removed: list[Path] = []
+    for parent in (repository_root, repository_root / "src"):
+        if not parent.is_dir():
+            continue
+        for path in sorted(parent.glob("*.egg-info")):
+            if path.is_dir() and not path.is_symlink():
+                shutil.rmtree(path)
+            else:
+                path.unlink()
+            removed.append(path)
+    return removed
 
 
 def _load_state(venv_dir: Path) -> dict[str, object] | None:
@@ -230,6 +250,7 @@ def synchronize_environment(
     """Create or repair the repository-local virtual environment."""
 
     with _environment_lock(venv_dir):
+        remove_source_egg_info(repository_root)
         current, reason = environment_status(repository_root, venv_dir)
         if current and not force:
             return managed_python(venv_dir)

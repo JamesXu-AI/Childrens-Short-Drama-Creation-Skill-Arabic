@@ -6,25 +6,27 @@ from pathlib import Path
 from unittest import mock
 
 from narrated_fable_drama.contracts.segment.common import SegmentRuntimeError
+from narrated_fable_drama.contracts.segment.prompt import (
+    _prompt_dialogue_blocks,
+)
 from narrated_fable_drama.contracts.segment.prompt_audit import (
-    PROMPT_AUDIT_CONTRACT,
     require_audited_model_prompt,
     require_prompt_audit,
     write_prompt_audit_record,
 )
-from narrated_fable_drama.contracts.segment.prompt import (
-    _prompt_dialogue_blocks,
+from narrated_fable_drama.core.contract_ids import (
+    SEEDANCE_PROMPT_INTERNAL_AUDIT_CONTRACT,
 )
 
 
-def _parsed(prompt_hash: str = "prompt-v1") -> dict[str, object]:
+def _parsed(prompt_hash: str = "prompt-current") -> dict[str, object]:
     return {
         "segment_id": "segment-001",
         "script_sha256": prompt_hash,
         "prompt": f"model prompt for {prompt_hash}",
         "seedance_audio_mode": "original_audio_dialogue_replacement",
         "metadata": {
-            "source_storyboard_sha256": "storyboard-v1",
+            "source_storyboard_sha256": "storyboard-current",
             "dialogue_cues": [
                 {
                     "line_id": "L-001",
@@ -65,7 +67,10 @@ class SeedancePromptAuditTests(unittest.TestCase):
                     "segment-001",
                 )
                 accepted = require_prompt_audit(task_dir, parsed)
-        self.assertEqual(written["contract"], PROMPT_AUDIT_CONTRACT)
+        self.assertEqual(
+            written["contract"],
+            SEEDANCE_PROMPT_INTERNAL_AUDIT_CONTRACT,
+        )
         self.assertEqual(accepted["status"], "PASS")
         self.assertEqual(accepted["language"], "Arabic")
         self.assertEqual(accepted["language_code"], "ar")
@@ -88,10 +93,10 @@ class SeedancePromptAuditTests(unittest.TestCase):
             with mock.patch(
                 "narrated_fable_drama.contracts.segment.prompt_audit."
                 "parse_segment_script",
-                return_value=_parsed("prompt-v1"),
+                return_value=_parsed("prompt-current"),
             ):
                 write_prompt_audit_record(task_dir, "segment-001")
-            changed = _parsed("prompt-v2")
+            changed = _parsed("prompt-changed")
             with mock.patch(
                 "narrated_fable_drama.contracts.segment.prompt_audit."
                 "parse_segment_script",
@@ -104,7 +109,7 @@ class SeedancePromptAuditTests(unittest.TestCase):
                     require_prompt_audit(task_dir, changed)
 
     def test_authoring_rules_change_invalidates_previous_audit(self) -> None:
-        versions = {"authoring": "author-v1", "audit": "audit-v1"}
+        rulesets = {"authoring": "author-current", "audit": "audit-current"}
 
         def ruleset_hash(path: Path) -> str:
             key = (
@@ -112,7 +117,7 @@ class SeedancePromptAuditTests(unittest.TestCase):
                 if "authoring-contract" in path.name
                 else "audit"
             )
-            return versions[key]
+            return rulesets[key]
 
         with tempfile.TemporaryDirectory() as temporary:
             task_dir = Path(temporary)
@@ -130,7 +135,7 @@ class SeedancePromptAuditTests(unittest.TestCase):
                 ),
             ):
                 write_prompt_audit_record(task_dir, "segment-001")
-                versions["authoring"] = "author-v2"
+                rulesets["authoring"] = "author-changed"
                 with self.assertRaisesRegex(
                     SegmentRuntimeError,
                     "missing, stale, or failed",

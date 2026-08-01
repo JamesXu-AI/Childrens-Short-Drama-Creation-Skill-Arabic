@@ -9,6 +9,10 @@ from narrated_fable_drama.contracts.asset_catalog import (
     elevenlabs_voice_map,
     load_asset_catalog,
 )
+from narrated_fable_drama.core.contract_ids import (
+    PRODUCTION_DESIGN_ASSETS_CONTRACT,
+    VOICE_GENERATION_AUTHORITY_CONTRACT,
+)
 from narrated_fable_drama.core.validation import StoryVideoError
 
 
@@ -47,7 +51,7 @@ def _character(entity_id: str, voice_id: str) -> dict[str, object]:
                 "uri": uri,
             },
             "generation": {
-                "contract": "voice-generation-authority/v1",
+                "contract": VOICE_GENERATION_AUTHORITY_CONTRACT,
                 "entity_id": entity_id,
                 "voice_description_en": voice_description,
                 "sample_text_en": "A complete voice sample.",
@@ -72,7 +76,7 @@ class AssetCatalogVoiceTests(unittest.TestCase):
         (asset_root / "assets.json").write_text(
             json.dumps(
                 {
-                    "contract": "production-design-assets",
+                    "contract": PRODUCTION_DESIGN_ASSETS_CONTRACT,
                     "path_resolution": "repository_root_relative",
                     "assets": assets,
                 }

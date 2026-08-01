@@ -18,9 +18,13 @@ from narrated_fable_drama.contracts.segment.handoff import load_segment_handoff
 from narrated_fable_drama.core.arabic_pronunciation import (
     ACCENT_PROFILE_ID,
     GRAMMATICAL_GENDER_POLICY,
-    PRONUNCIATION_CONTRACT,
     TTS_MODEL_ID,
     strip_arabic_diacritics,
+)
+from narrated_fable_drama.core.contract_ids import (
+    ARABIC_PRONUNCIATION_CONTRACT,
+    SEEDANCE_NATIVE_DIALOGUE_INTERVAL_REPLACEMENT_CONTRACT,
+    SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT,
 )
 from narrated_fable_drama.core.project_context import load_project_context
 from narrated_fable_drama.core.project_domain import (
@@ -1189,7 +1193,7 @@ def _render_seedance_speech_cut(
         )
     temporary.replace(output_video)
     return {
-        "contract": "seedance-native-dialogue-interval-replacement/v5",
+        "contract": SEEDANCE_NATIVE_DIALOGUE_INTERVAL_REPLACEMENT_CONTRACT,
         "status": "APPLIED",
         "method": (
             "mute_seedance_mixed_audio_in_character_voice_intervals"
@@ -1338,7 +1342,7 @@ def embed_arabic_segment(
         seedance_speech_gate: dict[str, Any]
         cleaned_seedance_speech_gate: dict[str, Any]
         seedance_audio_edit: dict[str, Any] = {
-            "contract": "seedance-native-dialogue-interval-replacement/v5",
+            "contract": SEEDANCE_NATIVE_DIALOGUE_INTERVAL_REPLACEMENT_CONTRACT,
             "status": "NOT_APPLICABLE",
             "cut_intervals_seconds": [],
             "dialogue_gap_fill_source": "digital_silence",
@@ -1396,7 +1400,7 @@ def embed_arabic_segment(
                 )
         else:
             seedance_audio_edit = {
-                "contract": "seedance-native-dialogue-interval-replacement/v5",
+                "contract": SEEDANCE_NATIVE_DIALOGUE_INTERVAL_REPLACEMENT_CONTRACT,
                 "status": "NOT_REQUIRED",
                 "cut_intervals_seconds": [],
                 "dialogue_gap_fill_source": "not_required",
@@ -1665,14 +1669,14 @@ def embed_arabic_segment(
             f"{segment_id} ElevenLabs audio build changed picture duration"
         )
     return {
-        "contract": "seedance-original-audio-dialogue-replacement/v2",
+        "contract": SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT,
         "language": TARGET_LANGUAGE,
         "language_code": elevenlabs.LANGUAGE_CODE,
         "language_code_sent": False,
         "tts_model_id": TTS_MODEL_ID,
         "accent_profile_id": ACCENT_PROFILE_ID,
         "grammatical_gender_policy": GRAMMATICAL_GENDER_POLICY,
-        "pronunciation_contract": PRONUNCIATION_CONTRACT,
+        "pronunciation_contract": ARABIC_PRONUNCIATION_CONTRACT,
         "speech_audio_source": SPEECH_AUDIO_SOURCE,
         "sound_effects_audio_source": SOUND_EFFECTS_AUDIO_SOURCE,
         "elevenlabs_usage_scope": "arabic_dialogue_only",

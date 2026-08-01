@@ -68,8 +68,8 @@ Ending Event and Obligation
 `elevenlabs_dubbed`. `Sound Effects Audio Source` is exactly
 `seedance_native`. ElevenLabs generates Arabic dialogue only. `Visual Style`,
 `Resolution`, `Target Country`, and `Narration Mode` copy the exact validated
-values from `story.md`. `Narration Mode` is `pure_narration` or
-`dramatic_dialogue`; `pure_narration` is the intake default. `Resolution` is one
+values from `story.md`. `Narration Mode` is `narration` or
+`non_narration`; `narration` is the intake default. `Resolution` is one
 of `480p`, `720p`, `1080p`, or `4k`.
 Opening and ending rows describe authored screen events, not promotional slogans.
 
@@ -102,15 +102,13 @@ generation and requires a story-judged keep/prune decision. Prune nonessential
 ensemble groups, report the exact kept/pruned groups, remove every affected group
 reference consistently, and rerun the gate. Require human confirmation only if the
 cut would alter a dialogue role or story-required action.
-One character storyteller uses one Entity ID across on-camera dialogue,
-on-camera storytelling, off-camera storytelling, and the return to the framing
-scene. Never add a second narrator row for the same voice.
-In `pure_narration`, declare exactly one dedicated invisible narrator as
+In `narration`, declare exactly one dedicated invisible narrator as
 `Kind=individual`, `Narration=storyteller`; every story character uses
 `Narration=none`. The narrator is the only speaking entity and is never a visible
 Shot performer. Its Character Scene State is always `must_remain_absent` with
-absent incoming/outgoing diegetic presence. In `dramatic_dialogue`, the full
-character-storyteller rules above remain available.
+absent incoming/outgoing diegetic presence. In `non_narration`, the full
+cast contains no `storyteller`/`both` authority; each speaker uses
+`Narration=dialogue_only` and speaks only character dialogue.
 Entity IDs and Group Role labels are project trace keys only. They never act as
 model-facing identity evidence. Downstream Storyboard/Prompt compilation must
 resolve every provider-renderable individual or ensemble—including physically
@@ -286,9 +284,11 @@ L-001; speaker=<entity-id>; mode=<delivery-mode>; gate=<visible or audible trigg
 Valid delivery modes are:
 
 ```text
-on_camera_dialogue | on_camera_storytelling | off_camera_storytelling |
-external_voiceover | embedded_character_dialogue
+on_camera_dialogue | external_voiceover | embedded_character_dialogue
 ```
+
+`narration` permits only `external_voiceover`; `non_narration` permits only
+`on_camera_dialogue` and `embedded_character_dialogue`.
 
 Each shot holds at most one Line. Every line must pass the shared strict
 Arabic-only speech-rate gate in its owning Shot: the text must contain Arabic
@@ -303,19 +303,23 @@ same row's `Gaze / Addressee` cell. Dialogue is exact production authority.
 Every dialogue value must contain Arabic script and no Latin letters. Arabic
 digits, punctuation, and diacritics are allowed.
 
-An on-camera mode requires `Presence=on_screen`. An off-camera storytelling mode
-requires `Presence=off_screen` or `voice_over`. Only a `storyteller` or `both`
-character may use a storytelling mode. Every speaker or delivery-mode change
+An on-camera mode requires `Presence=on_screen`; `external_voiceover` requires
+`Presence=voice_over` and `Narration=storyteller`. Every speaker or delivery-mode change
 requires a completed phrase, breath, listener reaction, action result, J-cut,
 L-cut, or authored silence. State the listener's closed-mouth behavior and
-reaction in the Shot. Never cut mid-word or give an off-camera storyteller's words
-to a visible character's mouth.
+reaction in the Shot. Never cut mid-word or give the external narrator's words to
+a visible character's mouth.
 
-In `pure_narration`, every Line uses the same narrator and
+In `narration`, every Line uses the same narrator and
 `mode=external_voiceover`; that narrator uses `Presence=voice_over` and
 `Appearance=not_visible`. All story characters use `Speaks=no`, `Lines=none`, and
 closed-mouth action/reaction performance. Any other delivery mode or speaker is a
 contract violation.
+
+In `non_narration`, every Line belongs to a story character with
+`Narration=dialogue_only` and uses `on_camera_dialogue` or
+`embedded_character_dialogue`. `external_voiceover`, on/off-camera storytelling,
+`Narration=storyteller`, and `Narration=both` are forbidden.
 
 ### Character Staging
 

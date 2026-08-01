@@ -15,6 +15,7 @@ from narrated_fable_drama.contracts.role_scope import (
     role_asset_scope_gate,
     validate_character_performance_map,
 )
+from narrated_fable_drama.core.contract_ids import ROLE_ASSET_SCOPE_GATE_CONTRACT
 
 
 def _validate_command(task_dir: Path) -> dict[str, Any]:
@@ -55,7 +56,7 @@ def main() -> int:
         if args.command == "role-asset-scope":
             failure.update(
                 {
-                    "contract": "role-asset-scope-gate/v2",
+                    "contract": ROLE_ASSET_SCOPE_GATE_CONTRACT,
                     "image_asset_generation": "BLOCKED",
                 }
             )

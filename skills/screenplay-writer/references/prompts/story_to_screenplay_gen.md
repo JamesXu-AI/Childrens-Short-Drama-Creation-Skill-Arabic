@@ -6,11 +6,11 @@ Adapt the complete fixed-format `TASK_DIR/story.md` into one 16:9 dramatic
 production screenplay for its declared target country. Preserve source participants,
 relationships, events, causal logic, climax, consequence, and ending.
 
-Obey the declared `Narration Mode`. In the default `pure_narration` mode, create
+Obey the declared `Narration Mode`. In the default `narration` mode, create
 one invisible external narrator who speaks every line while all story characters
-remain silent and closed-mouth. Only explicit `dramatic_dialogue` mode may use a
-framing conversation, character storyteller, participant narration, embedded
-character dialogue, or a deliberate hybrid.
+remain silent and closed-mouth. Explicit `non_narration` mode uses character
+dialogue only; it forbids an external narrator, character storyteller,
+participant narration, and all storytelling delivery modes.
 
 ## Inputs
 
@@ -38,7 +38,7 @@ the source or user requests that change.
 
 ### Obey the narration mode
 
-For `pure_narration`:
+For `narration`:
 
 - declare exactly one dedicated external narrator with `Narration=storyteller`;
 - set every story character to `Narration=none`, `Speaks=no`, and `Lines=none`;
@@ -51,19 +51,17 @@ For `pure_narration`:
 - make the silent characters communicate through action, gaze, expression, and
   reaction while their mouths remain closed.
 
-For explicit `dramatic_dialogue`, use the full delivery-mode system below and
-infer the most natural speaker/storyteller structure from the Story. Do not add a
-separate announcer when an existing character already owns the storytelling.
+For explicit `non_narration`, give every speaking story character
+`Narration=dialogue_only` and use only `on_camera_dialogue` or
+`embedded_character_dialogue`. Do not create a narrator, assign `storyteller` or
+`both`, or use on/off-camera storytelling or external voiceover.
 
 ### Separate narrative worlds
 
-When the Story begins with a conversation that introduces another story, treat the
-framing scene and embedded story as separate Environments and Scene chains. Preserve
-the framing characters' positions, props, emotion, and ambience for the return.
-
-A storyteller's voice may cross the visual cut. The storyteller's body does not.
-End or split a Scene Unit at a motivated phrase, breath, reaction, or edit point
-when the storyteller becomes off-camera.
+Treat framing and embedded story worlds as separate Environments and Scene chains.
+In `narration`, the same invisible external narrator may continue across the
+visual cut without any narrator body/reference. In `non_narration`, no narrator or
+storytelling voice crosses the cut; character dialogue remains on camera.
 
 ### Author natural speech transitions
 
@@ -80,28 +78,28 @@ Valid delivery modes:
 
 ```text
 on_camera_dialogue
-on_camera_storytelling
-off_camera_storytelling
 external_voiceover
 embedded_character_dialogue
 ```
 
-Use a completed phrase, breath, listener reaction, object look, action result,
-J-cut, L-cut, or meaningful silence to change speakers or storytelling mode. Never
-cut in the middle of a word, reset the same storyteller into announcer delivery, or
-let an unrelated line overlap.
+`narration` uses only `external_voiceover`. `non_narration` uses only
+`on_camera_dialogue` or `embedded_character_dialogue`.
 
-Only the active on-camera speaker receives speaking mouth movement. During
-off-camera storytelling, visible characters perform listening, action, or reaction
-without matching the storyteller's words.
+Use a completed phrase, breath, listener reaction, object look, action result,
+J-cut, L-cut, or meaningful silence to change lines or speakers. Never cut in the
+middle of a word or let unrelated lines overlap.
+
+Only a `non_narration` on-camera speaker receives speaking mouth movement. During
+`narration`, every visible character performs action or reaction with a closed
+mouth.
 
 The Storyboard will later implement these decisions, so write observable behavior:
 
 ```text
-The grandson finishes, closes his mouth, and looks to Grandfather. Grandfather
-meets his gaze, takes one quiet breath, and begins on camera. He completes the
-phrase before an L-cut carries the same voice over the embedded tale. The embedded
-characters do not move their mouths until their own dialogue begins.
+The external narrator begins after the fox settles at the gate. The fox keeps its
+mouth closed, raises its eyes, and reacts to the narration. At the phrase boundary,
+an L-cut carries the same invisible voice into the next world without introducing
+any narrator image.
 ```
 
 ### Build executable drama
@@ -144,8 +142,8 @@ total Scene Unit. Allow time for
 preparation, exact speech, listener reaction, and transition.
 
 Author exact Arabic speech for immediate replacement with mandatory ElevenLabs
-final speech. In `dramatic_dialogue`, on-camera lines also direct Seedance mouth
-performance; in `pure_narration`, every visible character remains closed-mouth.
+final speech. In `non_narration`, character lines also direct Seedance mouth
+performance; in `narration`, every visible character remains closed-mouth.
 Seedance owns all
 ambience and action sound; the complete mixed Seedance track is muted in dialogue
 intervals and preserved unchanged elsewhere
@@ -162,8 +160,8 @@ handoffs and the return from an embedded tale.
 
 Author the complete Character Scene States lifecycle before release. Separate
 physical presence from current frame visibility. Carry a present character through
-later Units until an explicit exit. An off-camera storyteller may remain
-`absent_from_location` in an embedded world while their voice remains authoritative.
+later Units until an explicit exit. In `narration`, the external narrator remains
+`absent_from_location` in every world while its voice remains authoritative.
 
 Keep all `Kind=individual` characters plus all `Kind=anonymous_ensemble` closed
 roster groups within eight visual role types; one ensemble entity counts once
@@ -192,8 +190,8 @@ Release only when:
    `elevenlabs_dubbed` speech are explicit;
 3. every line has one speaker, valid delivery mode, natural transition, exact text,
    listener response, and changed state;
-4. the same character storyteller retains one identity and voice across on/off
-   camera speech;
+4. `narration` keeps one external narrator identity/voice, while
+   `non_narration` contains no narrator/storyteller authority;
 5. framing and embedded worlds are spatially and causally distinct;
 6. no off-camera narration drives a visible character's mouth;
 7. all entrances, exits, gaze, action, sound, duration, and boundaries are
@@ -203,6 +201,6 @@ Release only when:
    dominate, and every wide view carries a concrete position-change exception; and
 10. the full screenplay speech-rate gate passes every Line before release.
 
-In `pure_narration`, additionally require exactly one visually absent narrator,
+In `narration`, additionally require exactly one visually absent narrator,
 only `external_voiceover` Lines from that narrator, and no speaking story
 character or visible mouth performance.

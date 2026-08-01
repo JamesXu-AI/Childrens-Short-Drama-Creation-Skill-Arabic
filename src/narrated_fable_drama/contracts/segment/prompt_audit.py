@@ -16,9 +16,12 @@ from narrated_fable_drama.contracts.segment.common import (
     write_json,
 )
 from narrated_fable_drama.contracts.segment.prompt import parse_segment_script
+from narrated_fable_drama.core.contract_ids import (
+    SEEDANCE_PROMPT_INTERNAL_AUDIT_CONTRACT,
+)
 from narrated_fable_drama.core.project_domain import (
-    ProjectDomainError,
     TARGET_LANGUAGE,
+    ProjectDomainError,
     validate_arabic_dialogue,
 )
 
@@ -33,9 +36,6 @@ PROMPT_AUTHORING_RULESET_RELATIVE = Path(
     "skills/virtual-production/references/"
     "seedance-2-prompt-authoring-contract.md"
 )
-PROMPT_AUDIT_CONTRACT = "seedance-prompt-internal-audit/v3"
-
-
 def prompt_audit_path(task_dir: Path, segment_id: str) -> Path:
     return task_dir / PROMPT_AUDIT_DIR_RELATIVE / f"{segment_id}.json"
 
@@ -84,7 +84,7 @@ def build_prompt_audit_record(
         },
     }
     return {
-        "contract": PROMPT_AUDIT_CONTRACT,
+        "contract": SEEDANCE_PROMPT_INTERNAL_AUDIT_CONTRACT,
         "status": "PASS",
         "segment_id": segment_id,
         "department": "virtual-production",

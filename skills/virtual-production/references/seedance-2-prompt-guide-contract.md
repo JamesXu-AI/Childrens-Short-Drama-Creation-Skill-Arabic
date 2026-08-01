@@ -19,9 +19,9 @@ token use immediately with a readable noun in parentheses. Give each image or
 video a single job: identity, appearance state, location, or recent temporal
 state. Internal asset IDs mean nothing to the provider and are forbidden.
 
-Do not treat a predecessor frame as identity authority. Do not submit a positive
-reference for a storyteller or other role that the current embedded-story Segment
-requires to remain visually absent.
+Do not treat a predecessor frame as identity authority. In `narration`, do not
+submit a positive reference for the external narrator. In `non_narration`, no
+narrator/storyteller reference may exist.
 
 ## Ordered guide-performance shots
 
@@ -45,18 +45,17 @@ Speech uses `{exact words}` and appears exactly once. The prompt must make these
 facts unmistakable:
 
 - speaker identity;
-- visible or off-camera status;
+- absent external-narrator status in `narration`, or visible story-character
+  status in `non_narration`;
 - audible disposable guide-performance owner and closed-mouth listeners;
-- on-camera dialogue, on-camera storytelling, off-camera storytelling, external
-  voiceover, or embedded-character dialogue;
+- `external_voiceover` in `narration`, or on-camera/embedded-character dialogue in
+  `non_narration`;
 - the phrase/breath trigger and J-cut/L-cut or visual handoff;
-- whether the same established ElevenLabs voice ID crosses the cut;
+- the exact ElevenLabs voice binding for the selected mode;
 - how the later dubbed cue bridges the transition.
 
-An on-screen Grandfather who begins a story and continues over an embedded scene
-remains Grandfather. He does not become a generic second narrator. When an
-embedded character begins speaking, Grandfather pauses and only that character's
-mouth moves. Reverse the handoff just as explicitly when narration returns.
+Never mix modes inside a Prompt: narration has one invisible narrator and no
+speaking character; non-narration has visible character dialogue and no narrator.
 
 ## Seedance performance and downstream ElevenLabs dialogue
 

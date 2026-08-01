@@ -1,11 +1,10 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 import sys
 import tempfile
 import unittest
-
+from pathlib import Path
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(
@@ -27,6 +26,9 @@ from production_design.contract import (  # noqa: E402
     validate_generation_prompt_text,
 )
 
+from narrated_fable_drama.core.contract_ids import (  # noqa: E402
+    PRODUCTION_DESIGN_ASSETS_CONTRACT,
+)
 
 WHITE = (
     "Seamless pure-white (#FFFFFF) studio backdrop; no environment, horizon, "
@@ -88,7 +90,7 @@ class AssetReuseAndStyleTests(unittest.TestCase):
             media.parent.mkdir(parents=True)
             media.write_bytes(b"existing-media")
             catalog = {
-                "contract": "production-design-assets",
+                "contract": PRODUCTION_DESIGN_ASSETS_CONTRACT,
                 "path_resolution": "repository_root_relative",
                 "assets": {
                     "old-crown": {
@@ -209,7 +211,7 @@ class AssetReuseAndStyleTests(unittest.TestCase):
             existing.parent.mkdir(parents=True)
             existing.write_bytes(b"existing-injured-elephant")
             catalog = {
-                "contract": "production-design-assets",
+                "contract": PRODUCTION_DESIGN_ASSETS_CONTRACT,
                 "path_resolution": "repository_root_relative",
                 "assets": {},
             }

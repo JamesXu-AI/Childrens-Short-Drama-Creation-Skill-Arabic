@@ -25,6 +25,9 @@ from narrated_fable_drama.contracts.segment.storyboard import (
     storyboard_segment_rows,
 )
 from narrated_fable_drama.contracts.storyboard import STORYBOARD_RELATIVE
+from narrated_fable_drama.core.contract_ids import (
+    SEEDANCE_STORYBOARD_DERIVED_EXECUTION_PLAN_CONTRACT,
+)
 from narrated_fable_drama.core.project_context import load_project_context
 
 
@@ -233,7 +236,7 @@ def load_execution_plan(task_dir: Path, segment_id: str) -> dict[str, Any]:
             f"{wrongly_bound_absent}"
         )
     result = {
-        "contract": "seedance-storyboard-derived-execution-plan-v1",
+        "contract": SEEDANCE_STORYBOARD_DERIVED_EXECUTION_PLAN_CONTRACT,
         "segment_id": segment_id,
         "source_segment_script": parsed["path"].relative_to(root).as_posix(),
         "source_script_sha256": parsed["script_sha256"],

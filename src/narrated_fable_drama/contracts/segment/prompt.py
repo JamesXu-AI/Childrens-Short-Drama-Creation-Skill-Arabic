@@ -12,7 +12,7 @@ from narrated_fable_drama.contracts.segment.common import (
     ARABIC_LETTER_RE,
     ARABIC_OPERATION_BY_ENUM,
     ARABIC_POSITION_CHANGE_EXCEPTION_PREFIX,
-    ARABIC_SEEDANCE_DIALOGUE_REPLACEMENT_DIRECTIVE,
+    ARABIC_SEEDANCE_REPLACEMENT_DIRECTIVES,
     ARABIC_SHOT_AUTHORITY_LABELS,
     ARABIC_SHOT_ELEMENT_LABELS,
     ARABIC_SHOT_SIZE_BY_ENUM,
@@ -22,6 +22,7 @@ from narrated_fable_drama.contracts.segment.common import (
     SCRIPT_RE,
     TOKEN_SCAN_RE,
     SegmentRuntimeError,
+    seedance_audio_directive_for_narration_mode,
     token_sort_key,
 )
 from narrated_fable_drama.contracts.segment.storyboard import (
@@ -328,19 +329,36 @@ def _validate_prompt(text: str, row: dict[str, Any], path: Path) -> str:
             f"{row['segment_id']} Prompt requests generated subtitles or text"
         )
     audio_directive = row["prompt_contract"]["seedance_audio_directive"]
+    narration_mode = str(row.get("narration_mode", "non_narration"))
+    expected_audio_directive = seedance_audio_directive_for_narration_mode(
+        narration_mode
+    )
     if (
-        audio_directive != ARABIC_SEEDANCE_DIALOGUE_REPLACEMENT_DIRECTIVE
-        or ARABIC_SEEDANCE_DIALOGUE_REPLACEMENT_DIRECTIVE.casefold()
-        not in prompt.casefold()
+        audio_directive not in ARABIC_SEEDANCE_REPLACEMENT_DIRECTIVES
+        or audio_directive != expected_audio_directive
+        or audio_directive.casefold() not in prompt.casefold()
     ):
         raise SegmentRuntimeError(
             f"{row['segment_id']} Prompt must include the mandatory native-audio "
-            "dialogue-replacement Seedance directive"
+            "speech-replacement Seedance directive for its Narration Mode"
         )
     _validate_reference_mapping(prompt, row)
     _validate_engineered_structure(prompt, row)
     _validate_visual_doctrine(prompt, row)
     dialogue_blocks = _prompt_dialogue_blocks(prompt)
+    permitted_delivery_modes = (
+        {"external_voiceover"}
+        if narration_mode == "narration"
+        else {"on_camera_dialogue", "embedded_character_dialogue"}
+    )
+    if any(
+        cue["delivery_mode"] not in permitted_delivery_modes
+        for cue in row["dialogue_cues"]
+    ):
+        raise SegmentRuntimeError(
+            f"{row['segment_id']} speech cues conflict with Narration Mode "
+            f"{narration_mode}"
+        )
     for cue in row["dialogue_cues"]:
         exact = cue["exact_text"]
         if dialogue_blocks.count(exact) != 1:
@@ -353,7 +371,6 @@ def _validate_prompt(text: str, row: dict[str, Any], path: Path) -> str:
         ]
         if (
             cue["delivery_mode"] not in {
-                "off_camera_storytelling",
                 "external_voiceover",
             }
             and not re.search(
@@ -369,7 +386,6 @@ def _validate_prompt(text: str, row: dict[str, Any], path: Path) -> str:
                 "performance for mouth motion before ElevenLabs replacement"
             )
         if cue["delivery_mode"] in {
-            "off_camera_storytelling",
             "external_voiceover",
         }:
             if not re.search(

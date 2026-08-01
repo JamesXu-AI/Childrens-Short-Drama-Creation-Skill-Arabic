@@ -89,10 +89,14 @@ another resolution.
 
 The complete Prompt prose must be Arabic and contain no Latin letters except
 inside required `@ImageN`/`@VideoN` tokens. It must use the sole audited
-dialogue-replacement mode, include the exact replacement directive, request
-native ambience/action sound and one guide performance, and state that every
-generated character voice will be removed and replaced by exact ElevenLabs
-Arabic before complete audiovisual review. The immutable provider picture remains
+speech-replacement mode, include the exact directive selected by Narration Mode,
+request native ambience/action sound and one guide performance, and state that
+every generated voice will be removed and replaced by exact ElevenLabs Arabic
+before complete audiovisual review. In `narration`, the guide is the one
+invisible narrator and every visible mouth must remain closed; in
+`non_narration`, visible story-character dialogue follows the Storyboard and no
+narrator/voiceover/storytelling cue is allowed. The
+immutable provider picture remains
 eligible for its separate immediate picture review while that audio work runs.
 Music remains forbidden.
 
@@ -103,7 +107,7 @@ legacy English validation result fails the audit.
 
 ## PASS record
 
-`seedance-prompt-internal-audit/v3` records:
+`seedance-prompt-internal-audit` records:
 
 - exact Prompt SHA-256;
 - source Storyboard SHA-256;

@@ -24,6 +24,12 @@ from narrated_fable_drama.contracts.segment import (  # noqa: E402
 from narrated_fable_drama.core.arabic_pronunciation import (  # noqa: E402
     has_current_arabic_pronunciation_contract,
 )
+from narrated_fable_drama.core.contract_ids import (  # noqa: E402
+    GENERATED_SEGMENT_PRODUCTION_RECORD_CONTRACT,
+    SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT,
+    SEEDANCE_SUBMISSION_CONTRACT,
+    VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONTRACT,
+)
 from narrated_fable_drama.providers import runtime as provider_runtime  # noqa: E402
 from narrated_fable_drama.providers import seedance  # noqa: E402
 
@@ -102,7 +108,7 @@ def recover(
         dubbing = json.loads(embedding_path.read_text(encoding="utf-8"))
         if (
             dubbing.get("contract")
-            != "seedance-original-audio-dialogue-replacement/v2"
+            != SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT
             or not has_current_arabic_pronunciation_contract(dubbing)
             or dubbing.get(
                 "seedance_clean_background_speech_gate", {}
@@ -114,7 +120,7 @@ def recover(
 
     provider_attempt_id = f"{segment_id}__attempt-{attempt_number:04d}"
     record = {
-        "contract": "generated-segment-production-record",
+        "contract": GENERATED_SEGMENT_PRODUCTION_RECORD_CONTRACT,
         "segment_id": segment_id,
         "provider_task_id": provider_task_id,
         "provider_attempt_id": provider_attempt_id,
@@ -139,7 +145,7 @@ def recover(
         "seedance_audio_mode": segment["audio_policy"]["seedance_audio_mode"],
         "dialogue_source": segment["audio_policy"]["dialogue_source"],
         "voice_identity_gate": {
-            "contract": "video-review-voice-identity-gate/v2",
+            "contract": VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONTRACT,
             "segment_id": segment_id,
             "language": "Arabic",
             "language_code": "ar",
@@ -168,7 +174,7 @@ def recover(
         write_json(
             attempt_dir / "submission.json",
             {
-                "contract": "seedance-submission",
+                "contract": SEEDANCE_SUBMISSION_CONTRACT,
                 "generation_task_id": segment_id,
                 "provider_task_id": provider_task_id,
                 "attempt_number": attempt_number,

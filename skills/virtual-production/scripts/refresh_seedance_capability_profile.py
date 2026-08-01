@@ -10,6 +10,10 @@ import os
 from pathlib import Path
 from typing import Any
 
+from narrated_fable_drama.core.contract_ids import (
+    SEEDANCE_CAPABILITY_PROFILE_CONTRACT,
+    SEEDANCE_PROMPT_INTERNAL_AUDIT_CONTRACT,
+)
 from narrated_fable_drama.core.paths import ProjectPaths
 from narrated_fable_drama.providers import seedance
 
@@ -23,7 +27,7 @@ def refresh(task_dir: Path) -> dict[str, Any]:
         raise RuntimeError("Current repository Seedance adapter is missing")
     model_id = seedance.model_id()
     value = {
-        "contract": "seedance-capability-profile",
+        "contract": SEEDANCE_CAPABILITY_PROFILE_CONTRACT,
         "profile_status": "VERIFIED",
         "provider": "seedance",
         "model_id": model_id,
@@ -71,7 +75,7 @@ def refresh(task_dir: Path) -> dict[str, Any]:
             ),
             "prompt_internal_audit_required": True,
             "prompt_internal_audit_contract": (
-                "seedance-prompt-internal-audit/v3"
+                SEEDANCE_PROMPT_INTERNAL_AUDIT_CONTRACT
             ),
             "provider_prompt_must_match_audited_hash": True,
             "camera_policy": "one_dominant_camera_move_per_shot",

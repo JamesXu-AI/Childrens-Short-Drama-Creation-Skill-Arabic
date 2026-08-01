@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 import re
+from pathlib import Path
 from typing import Any
 
-from narrated_fable_drama.core.validation import StoryVideoError
 from narrated_fable_drama.contracts.screenplay import load_screenplay_file
-
+from narrated_fable_drama.core.contract_ids import (
+    CHARACTER_PERFORMANCE_MAP_CONTRACT,
+    ROLE_ASSET_SCOPE_GATE_CONTRACT,
+)
+from narrated_fable_drama.core.validation import StoryVideoError
 
 MAP_RELATIVE_PATH = Path("screenplay-writer/screenplay.md")
 ROOT_KEYS = {
@@ -189,7 +192,7 @@ def validate_character_performance_map(
     """Validate exact screenplay coverage and role-call integrity."""
 
     _exact(value, ROOT_KEYS, "character-performance-map root")
-    if value["contract"] != "character-performance-map":
+    if value["contract"] != CHARACTER_PERFORMANCE_MAP_CONTRACT:
         raise StoryVideoError("character-performance-map fixed fields are invalid")
 
     screenplay = load_screenplay_file(screenplay_path)
@@ -521,7 +524,7 @@ def role_asset_scope_gate(task_dir: Path) -> dict[str, Any]:
         for scene_id in environment["scene_ids_json"]
     }
     return {
-        "contract": "role-asset-scope-gate/v3",
+        "contract": ROLE_ASSET_SCOPE_GATE_CONTRACT,
         "status": "PASS",
         "image_asset_generation": "UNLOCKED",
         "detailed_screenplay_review": "COMPLETED_IN_WRITER_PREFLIGHT",
@@ -607,7 +610,7 @@ def load_character_performance_map(task_dir: Path) -> dict[str, Any]:
             }
         )
     value = {
-        "contract": "character-performance-map",
+        "contract": CHARACTER_PERFORMANCE_MAP_CONTRACT,
         "performance_entities": screenplay["characters"],
         "scene_segment_calls": scene_segment_calls,
     }
@@ -616,4 +619,3 @@ def load_character_performance_map(task_dir: Path) -> dict[str, Any]:
         screenplay_path=path,
     )
     return value
-

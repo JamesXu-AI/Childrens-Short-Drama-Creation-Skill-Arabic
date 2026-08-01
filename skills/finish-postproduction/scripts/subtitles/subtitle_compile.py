@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from narrated_fable_drama.contracts.segment.handoff import load_segment_handoff
+from narrated_fable_drama.core.contract_ids import FINISH_SUBTITLE_CUES_CONTRACT
 from narrated_fable_drama.core.project_context import load_project_context
 
 from .subtitle_alignment import (
@@ -480,7 +481,7 @@ def compile_cues(task_dir: Path, style_path: Path) -> dict[str, Any]:
                 f"Subtitle cues overlap: {previous['cue_id']} and {current['cue_id']}."
             )
     return {
-        "contract": "finish-subtitle-cues-v2",
+        "contract": FINISH_SUBTITLE_CUES_CONTRACT,
         "text_authority": "storyboard_ordered_shot_dialogue_cues",
         "timing_authority": "final_clean_master_word_alignment",
         "alignment_evidence": alignment_evidence,

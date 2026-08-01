@@ -11,6 +11,13 @@ from narrated_fable_drama.contracts.segment import sha256_file, sha256_json
 from narrated_fable_drama.core.arabic_pronunciation import (
     has_current_arabic_pronunciation_contract,
 )
+from narrated_fable_drama.core.contract_ids import (
+    GENERATED_SEGMENT_PRODUCTION_RECORD_CONTRACT,
+    SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT,
+    SEEDANCE_PROMPT_INTERNAL_AUDIT_CONTRACT,
+    SEEDANCE_SUBMISSION_CONTRACT,
+    VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONTRACT,
+)
 from narrated_fable_drama.dubbing import embed_arabic_segment
 from narrated_fable_drama.providers import runtime as provider_runtime
 from narrated_fable_drama.providers import seedance
@@ -134,9 +141,6 @@ def _completed_result(
         if isinstance(attempt_number, int) and attempt_number > 0
         else None
     )
-    expected_dubbing_contract = (
-        "seedance-original-audio-dialogue-replacement/v2"
-    )
     expected_alignment_method = (
         "seedance_detected_or_storyboard_window_natural_phrase_atempo"
     )
@@ -160,7 +164,7 @@ def _completed_result(
         or record.get("operation") != segment["operation"]
         or not isinstance(prompt_audit, dict)
         or prompt_audit.get("contract")
-        != "seedance-prompt-internal-audit/v3"
+        != SEEDANCE_PROMPT_INTERNAL_AUDIT_CONTRACT
         or prompt_audit.get("status") != "PASS"
         or prompt_audit.get("prompt_sha256") != segment["script_sha256"]
         or record.get("quality_reset")
@@ -171,7 +175,8 @@ def _completed_result(
         or not isinstance(dubbing, dict)
         or not has_current_arabic_pronunciation_contract(dubbing)
         or embedding_record != dubbing
-        or dubbing.get("contract") != expected_dubbing_contract
+        or dubbing.get("contract")
+        != SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT
         or dubbing.get("alignment_method") != expected_alignment_method
         or dubbing.get("sound_effects_audio_source")
         != "seedance_native"
@@ -266,7 +271,7 @@ def _finish_picture_generated_attempt(
             "media_probe": media_probe,
             "dubbing": dubbing_record,
             "voice_identity_gate": {
-                "contract": "video-review-voice-identity-gate/v2",
+                "contract": VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONTRACT,
                 "segment_id": segment_id,
                 "language": "Arabic",
                 "language_code": "ar",
@@ -452,7 +457,7 @@ def generate_one(
                 f"{exc}. Automatic retry is disabled; obtain fresh human confirmation."
             ) from exc
         submission = {
-            "contract": "seedance-submission",
+            "contract": SEEDANCE_SUBMISSION_CONTRACT,
             "generation_task_id": segment_id,
             "provider_task_id": task_id,
             "attempt_number": attempt_number,
@@ -551,7 +556,7 @@ def generate_one(
     write_json(
         active_dir / "production-record.json",
         {
-            "contract": "generated-segment-production-record",
+            "contract": GENERATED_SEGMENT_PRODUCTION_RECORD_CONTRACT,
             "segment_id": segment_id,
             "provider_task_id": task_id,
             "provider_attempt_id": provider_attempt_id,
@@ -578,7 +583,7 @@ def generate_one(
             "seedance_audio_mode": segment["audio_policy"]["seedance_audio_mode"],
             "dialogue_source": segment["audio_policy"]["dialogue_source"],
             "voice_identity_gate": {
-                "contract": "video-review-voice-identity-gate/v2",
+                "contract": VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONTRACT,
                 "segment_id": segment_id,
                 "language": "Arabic",
                 "language_code": "ar",

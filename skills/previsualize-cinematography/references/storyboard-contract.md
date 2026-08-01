@@ -56,8 +56,10 @@ value must be a chosen production decision, not a menu, slogan, or generic
 adjective such as `cinematic`, `epic`, or `beautiful`.
 Use exact rows `Target Country`, `Target Language`, `Visual Style`, `Resolution`,
 `Narration Mode`, and `Aspect Ratio`; Aspect Ratio is `16:9`. In
-`pure_narration`, every speech-transition row keeps the same external narrator
-visually absent and directs all visible characters to remain closed-mouth.
+`narration`, every speech-transition row keeps the same external narrator
+visually absent and directs all visible characters to remain closed-mouth. In
+`non_narration`, every speech row is on-camera story-character dialogue and no
+narrator/storytelling row is allowed.
 
 ## Generation Plan
 
@@ -199,13 +201,9 @@ Transition ID | Segment | Line | Speaker and Mode | Trigger and Phrase Boundary 
 Every remaining cell is concrete. State the completed phrase or breath point,
 listener reaction, active and closed mouths, J/L cut or other handoff, visual-world
 change, voice identity, acoustic perspective, ambience crossfade, and music
-behavior. A character storyteller remains the same voice when moving on/off camera.
-
-When a storyteller becomes voice-only over an embedded tale, state that the
-embedded Segment omits the storyteller and listener positive image and audio
-references, retains only the speaker entity ID for later ElevenLabs dubbing, and forbids their body,
-portrait, reflection, silhouette, or duplicate. References are request-wide; Shot
-prose cannot switch them off.
+behavior. In `narration`, every row keeps the one external narrator absent and
+uses no positive narrator image/video reference. In `non_narration`, every row is
+on-camera story-character dialogue and no narrator/storytelling handoff exists.
 
 ## Generation Segment
 
@@ -421,8 +419,8 @@ Accept only when:
   owning Ordered Shot with the same speaker, delivery mode, and exact text;
 - every speaker or delivery-mode switch has a phrase/breath boundary, listener
   response, mouth behavior, edit handoff, and voice/ambience continuity;
-- an off-camera storyteller is visually absent from an embedded-story Segment and
-  has no positive image binding there;
+- the narration-mode narrator stays absent with no positive image binding, while
+  non-narration contains no narrator/storytelling cue;
 - action, blocking, gaze, camera, light, sound, and landing describe one reachable
   event rather than separate checklists;
 - entrances retain trigger, first visibility, path, landing, and witness response;

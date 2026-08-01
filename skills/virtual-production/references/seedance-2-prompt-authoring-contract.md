@@ -56,7 +56,7 @@ Before drafting, confirm all eight elements have Storyboard authority:
 8. exclusions and anti-distortion fallback.
 
 The production doctrine adds visible-character economy, eyeline axis/screen
-direction, close-up dominance, exact Arabic mouth performance, one explicit
+direction, close-up dominance, mode-appropriate Arabic speech/mouth behavior, one explicit
 Seedance audio mode, mandatory post-generation speech replacement when native
 audio is enabled, and the landing/edit state.
 
@@ -78,7 +78,7 @@ audio ownership>
 المرتكزات الثابتة: <العناصر التي يجب الحفاظ عليها>
 الإضاءة والنبرة: <الضوء واللون والجو>
 الهبوط والتحرير: <الحالة النهائية ونقطة القطع>
-<mouth performance, selected audio mode, reaction, landing>
+<mode-appropriate speech and mouth behavior, selected audio mode, reaction, landing>
 
 ...
 
@@ -117,15 +117,18 @@ captions, visible text, or music.
 
 ## Arabic audio ownership
 
-Use only dialogue-replacement mode with `generate_audio=true`. The visible
-speaker performs one audible disposable guide line while Seedance creates native
-ambience/action sound; immediately afterward, virtual production removes every
-generated character voice, preserves the original Seedance audio unchanged
-outside the cut, hard-mutes the complete mixed Seedance track inside the cut, and
-inserts exact
-ElevenLabs Arabic. ElevenLabs generates dialogue only; it never generates
+Use only speech-replacement mode with `generate_audio=true`. In
+`narration`, one invisible narrator performs the disposable guide line and
+every visible character remains closed-mouth. In `non_narration`, the visible
+story-character speaker performs dialogue with authored mouth motion; narrator,
+voiceover, and storytelling cues are forbidden. Immediately afterward,
+virtual production removes every generated voice, preserves the original Seedance
+audio unchanged outside the cut, hard-mutes the complete mixed Seedance track
+inside the cut, and inserts exact ElevenLabs Arabic. ElevenLabs generates speech
+only; it never generates
 ambience, action sound, Foley, animal sounds, or music. Off-camera speech drives
-no visible mouth. Music remains forbidden.
+no visible mouth, and pure narration never drives any visible mouth. Music remains
+forbidden.
 
 Write those instructions in Arabic, including the names `سيدانس` and
 `إليفن لابز`. Do not leave an English instruction, heading, camera term,

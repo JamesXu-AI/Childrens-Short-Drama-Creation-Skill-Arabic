@@ -11,14 +11,22 @@ from narrated_fable_drama.contracts.segment import (
     WHITE_MODEL_RESET_CONTRACT_RELATIVE,
     sha256_file,
 )
+from narrated_fable_drama.core.contract_ids import (
+    SEEDANCE_WHITE_MODEL_QUALITY_RESET_CONTRACT,
+    SEEDANCE_WHITE_MODEL_QUALITY_RESET_RECORD_CONTRACT,
+    SEEDANCE_WHITE_MODEL_QUALITY_RESET_SUBMISSION_CONTRACT,
+)
 from narrated_fable_drama.media.ffmpeg import (
     MediaCommandError,
     require_binary,
+)
+from narrated_fable_drama.media.ffmpeg import (
     run as run_media_command,
 )
 from narrated_fable_drama.media.probe import probe_json
 from narrated_fable_drama.providers import runtime as provider_runtime
 from narrated_fable_drama.providers import seedance
+
 from .common import (
     DEPARTMENT_DIRNAME,
     MAX_WHITE_MODEL_RESET_ATTEMPTS,
@@ -69,7 +77,7 @@ def _white_model_reset_contract() -> tuple[Path, dict[str, Any]]:
     path = REPOSITORY_ROOT / WHITE_MODEL_RESET_CONTRACT_RELATIVE
     value = read_json(path)
     required = {
-        "contract": "seedance-white-model-quality-reset-v1",
+        "contract": SEEDANCE_WHITE_MODEL_QUALITY_RESET_CONTRACT,
         "operation": "video_edit",
         "strategy": "white_model_video_edit",
         "duration": -1,
@@ -188,7 +196,7 @@ def ensure_white_model_predecessor(
     )
     reset_root.mkdir(parents=True, exist_ok=True)
     expected_identity = {
-        "contract": "seedance-white-model-quality-reset-record-v1",
+        "contract": SEEDANCE_WHITE_MODEL_QUALITY_RESET_RECORD_CONTRACT,
         "segment_id": segment["generation_task_id"],
         "source_segment_id": source_segment_id,
         "source_provider_attempt_id": source_provider_attempt_id,
@@ -235,7 +243,7 @@ def ensure_white_model_predecessor(
                 response = seedance.create_video_task(request, timeout=request_timeout)
                 task_id = provider_task_id(response)
                 submission = {
-                    "contract": "seedance-white-model-quality-reset-submission-v1",
+                    "contract": SEEDANCE_WHITE_MODEL_QUALITY_RESET_SUBMISSION_CONTRACT,
                     **expected_identity,
                     "provider_task_id": task_id,
                     "attempt_number": attempt_number,

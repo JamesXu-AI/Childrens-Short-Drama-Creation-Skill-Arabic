@@ -3,14 +3,9 @@
 from __future__ import annotations
 
 import hashlib
-from pathlib import Path
 import re
+from pathlib import Path
 from typing import Any
-
-from narrated_fable_drama.contracts.segment import sha256_json
-from narrated_fable_drama.contracts.segment.handoff import load_segment_handoff
-from narrated_fable_drama.core.json_io import load_json_object, write_json_atomic
-from narrated_fable_drama.media.ffmpeg import MediaCommandError, run
 
 from post_timeline import (
     SegmentRecord,
@@ -18,8 +13,16 @@ from post_timeline import (
     _screenplay_story_plans,
     discover_segments,
 )
-from .plan import BOUNDARY_WINDOW_SECONDS, EVIDENCE_CONTRACT
 
+from narrated_fable_drama.contracts.segment import sha256_json
+from narrated_fable_drama.contracts.segment.handoff import load_segment_handoff
+from narrated_fable_drama.core.contract_ids import (
+    FINISH_POSTPRODUCTION_EVIDENCE_CONTRACT,
+)
+from narrated_fable_drama.core.json_io import load_json_object, write_json_atomic
+from narrated_fable_drama.media.ffmpeg import MediaCommandError, run
+
+from .plan import BOUNDARY_WINDOW_SECONDS
 
 _LOUDNESS_RE = re.compile(r"^\s*I:\s*(-?(?:inf|\d+(?:\.\d+)?))\s+LUFS", re.MULTILINE)
 _LRA_RE = re.compile(r"^\s*LRA:\s*(-?(?:inf|\d+(?:\.\d+)?))\s+LU", re.MULTILINE)
@@ -489,7 +492,7 @@ def generate_evidence(
         )
 
     manifest = {
-        "contract": EVIDENCE_CONTRACT,
+        "contract": FINISH_POSTPRODUCTION_EVIDENCE_CONTRACT,
         "task_dir": str(task_dir),
         "coverage": (
             "preview_prefix"
