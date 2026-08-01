@@ -7,10 +7,10 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from narrated_fable_drama.core.contract_ids import FINISH_SUBTITLE_STYLE_CONTRACT
-from narrated_fable_drama.core.json_io import load_json_object
-from narrated_fable_drama.core.paths import ProjectPaths
-from narrated_fable_drama.core.project_domain import (
+from arabic_short_drama.core.contract_ids import FINISH_SUBTITLE_STYLE_CONTRACT
+from arabic_short_drama.core.json_io import load_json_object
+from arabic_short_drama.core.paths import ProjectPaths
+from arabic_short_drama.core.project_domain import (
     TARGET_LANGUAGE,
     ProjectDomainError,
     validate_arabic_dialogue,

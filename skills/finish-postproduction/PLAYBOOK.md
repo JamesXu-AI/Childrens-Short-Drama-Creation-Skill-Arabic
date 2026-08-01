@@ -1,11 +1,14 @@
 # Finish Postproduction
 
-Read the [Narrated Fable Drama Production Standard](../../references/narrated-fable-drama-production-standard.md),
+Read the [Arabic Short Drama Production Standard](../../references/arabic-short-drama-production-standard.md),
 [Human-in-the-Loop Guided Workflow](../../references/human-in-the-loop-guided-workflow.md),
 [Editor and Restoration Master Decision Prompt](references/editor-restoration-master-prompt.md),
 [Model-Authored Repair Plan Contract](references/repair-plan-contract.md),
 [Finishing Contract](references/finishing-contract.md), and
 [Boundary QC Contract](references/boundary-qc-contract.md).
+
+This department owns `workflow.py`; the central Workflow Engine only loads it
+through the fixed six-stage registry.
 
 Adopt the Editor and Restoration Master role before inspecting or rendering media.
 The model owns every actual edit and repair decision. Treat Python and other scripts
@@ -64,8 +67,9 @@ The model inspects and selects candidates. The tool never ranks them.
 
 - assemble exactly one accepted clip per Storyboard Generation Segment;
 - preserve 16:9 delivery at the screenplay-selected resolution and synchronized
-  ElevenLabs Arabic dialogue plus Seedance-native full-duration ambience and
-  authored action effects on the accepted picture;
+  ElevenLabs Arabic speech; `narration` has no Seedance audio and uses digital
+  silence outside narration, while `non_narration` preserves Seedance-native
+  full-duration ambience and authored action effects on the accepted picture;
 - preserve the single external narrator voice throughout `narration`; in
   `non_narration`, preserve each speaking character's dialogue voice and never
   introduce a narrator;

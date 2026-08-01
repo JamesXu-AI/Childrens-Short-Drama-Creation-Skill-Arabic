@@ -117,18 +117,21 @@ captions, visible text, or music.
 
 ## Arabic audio ownership
 
-Use only speech-replacement mode with `generate_audio=true`. In
-`narration`, one invisible narrator performs the disposable guide line and
-every visible character remains closed-mouth. In `non_narration`, the visible
-story-character speaker performs dialogue with authored mouth motion; narrator,
-voiceover, and storytelling cues are forbidden. Immediately afterward,
+In `narration`, use picture-only mode with `generate_audio=false`; Seedance must
+produce no speech, ambience, effects, music, or other audio, the invisible
+narrator's line is reserved for later ElevenLabs delivery, and every visible
+character remains closed-mouth. In `non_narration`, use speech-replacement mode
+with `generate_audio=true`; the visible story-character speaker performs dialogue
+with authored mouth motion, while narrator, voiceover, and storytelling cues are
+forbidden. Immediately afterward,
 virtual production removes every generated voice, preserves the original Seedance
 audio unchanged outside the cut, hard-mutes the complete mixed Seedance track
 inside the cut, and inserts exact ElevenLabs Arabic. ElevenLabs generates speech
 only; it never generates
-ambience, action sound, Foley, animal sounds, or music. Off-camera speech drives
-no visible mouth, and pure narration never drives any visible mouth. Music remains
-forbidden.
+ambience, action sound, Foley, animal sounds, or music. That replacement procedure
+applies only to `non_narration`; `narration` mixes ElevenLabs over digital silence.
+Off-camera speech drives no visible mouth, and pure narration never drives any
+visible mouth. Music remains forbidden.
 
 Write those instructions in Arabic, including the names `سيدانس` and
 `إليفن لابز`. Do not leave an English instruction, heading, camera term,

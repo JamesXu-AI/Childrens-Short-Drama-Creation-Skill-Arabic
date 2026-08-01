@@ -8,37 +8,38 @@ from typing import Any
 
 import numpy as np
 
-from narrated_fable_drama.contracts.asset_catalog import (
+from arabic_short_drama.contracts.asset_catalog import (
     ASSET_CATALOG_RELATIVE_PATH,
     elevenlabs_voice_map,
     load_asset_catalog,
 )
-from narrated_fable_drama.contracts.segment.handoff import load_segment_handoff
-from narrated_fable_drama.core.arabic_pronunciation import (
+from arabic_short_drama.contracts.segment.handoff import load_segment_handoff
+from arabic_short_drama.contracts.segment.audio import (
+    dubbing_audio_policy_is_current,
+)
+from arabic_short_drama.core.arabic_pronunciation import (
     ACCENT_PROFILE_ID,
     GRAMMATICAL_GENDER_POLICY,
     TTS_MODEL_ID,
     compile_arabic_tts_text,
 )
-from narrated_fable_drama.core.contract_ids import (
+from arabic_short_drama.core.contract_ids import (
     ARABIC_PRONUNCIATION_CONTRACT,
-    SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT,
     VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONFIG_CONTRACT,
     VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONTRACT,
 )
-from narrated_fable_drama.core.json_io import load_json_object
-from narrated_fable_drama.core.paths import ProjectPaths
-from narrated_fable_drama.core.project_context import load_project_context
-from narrated_fable_drama.core.project_domain import (
-    SOUND_EFFECTS_AUDIO_SOURCE,
+from arabic_short_drama.core.json_io import load_json_object
+from arabic_short_drama.core.paths import ProjectPaths
+from arabic_short_drama.core.project_context import load_project_context
+from arabic_short_drama.core.project_domain import (
     SPEECH_AUDIO_SOURCE,
     TARGET_LANGUAGE,
     ProjectDomainError,
     validate_arabic_dialogue,
 )
-from narrated_fable_drama.core.validation import StoryVideoError
-from narrated_fable_drama.media.ffmpeg import MediaCommandError, require_binary, run
-from narrated_fable_drama.media.probe import probe_json
+from arabic_short_drama.core.validation import StoryVideoError
+from arabic_short_drama.media.ffmpeg import MediaCommandError, require_binary, run
+from arabic_short_drama.media.probe import probe_json
 
 REPOSITORY_ROOT = ProjectPaths.resolve(Path(__file__)).repository_root
 DEFAULT_CONFIG = (
@@ -453,12 +454,9 @@ def _arabic_embedding_authority(
     if (
         project.get("target_language") != TARGET_LANGUAGE
         or project.get("speech_audio_source") != SPEECH_AUDIO_SOURCE
-        or project.get("sound_effects_audio_source")
-        != SOUND_EFFECTS_AUDIO_SOURCE
     ):
         raise VoiceIdentityGateError(
-            f"{segment_id} must use ElevenLabs only for Arabic dialogue and "
-            "Seedance native audio for all non-dialogue sound."
+            f"{segment_id} must use ElevenLabs for exact Arabic speech."
         )
     authoritative: list[dict[str, Any]] = []
     try:
@@ -499,22 +497,12 @@ def _arabic_embedding_authority(
         label=f"{segment_id} Arabic embedding record",
         error_type=VoiceIdentityGateError,
     )
-    cleaned_gate = embedding.get("seedance_clean_background_speech_gate")
-    audio_edit = embedding.get("seedance_audio_edit")
-    valid_seedance_audio_policy = (
-        embedding.get("seedance_generate_audio") is True
-        and embedding.get("seedance_audio_in_delivery") is True
-        and embedding.get("seedance_background_audio_retained") is True
-        and embedding.get("seedance_speech_in_delivery") is False
-        and isinstance(cleaned_gate, dict)
-        and cleaned_gate.get("status") == "PASS"
-        and isinstance(audio_edit, dict)
-        and audio_edit.get("status") in {"APPLIED", "NOT_REQUIRED"}
+    valid_seedance_audio_policy = dubbing_audio_policy_is_current(
+        embedding,
+        str(project["narration_mode"]),
     )
     if (
-        embedding.get("contract")
-        != SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT
-        or embedding.get("language") != TARGET_LANGUAGE
+        embedding.get("language") != TARGET_LANGUAGE
         or embedding.get("language_code") != "ar"
         or embedding.get("language_code_sent") is not False
         or embedding.get("tts_model_id") != TTS_MODEL_ID
@@ -524,16 +512,6 @@ def _arabic_embedding_authority(
         or embedding.get("pronunciation_contract")
         != ARABIC_PRONUNCIATION_CONTRACT
         or embedding.get("speech_audio_source") != SPEECH_AUDIO_SOURCE
-        or embedding.get("sound_effects_audio_source")
-        != SOUND_EFFECTS_AUDIO_SOURCE
-        or embedding.get("native_audio_full_duration") is not True
-        or embedding.get("elevenlabs_usage_scope") != "arabic_dialogue_only"
-        or embedding.get("elevenlabs_non_dialogue_request_count") != 0
-        or embedding.get("dialogue_gap_fill_source")
-        not in {
-            "digital_silence",
-            "not_required",
-        }
         or not valid_seedance_audio_policy
         or not isinstance(embedding.get("cues"), list)
     ):
@@ -695,6 +673,65 @@ def _arabic_embedding_authority(
                 )
             expected_target_start = reviewed_start
             expected_target_end = reviewed_end
+        elif timing_source == "model_reviewed_narration_window":
+            reviewed = observed.get("reviewed_timing_adjustment")
+            target_windows = observed.get("alignment_target_windows_seconds")
+            if (
+                str(project["narration_mode"]) != "narration"
+                or embedding.get("seedance_generate_audio") is not False
+                or not isinstance(reviewed, dict)
+                or reviewed.get("authority")
+                != "human_direction_plus_frame_review"
+                or not isinstance(target_windows, list)
+                or target_windows != [[target_start, target_end]]
+            ):
+                raise VoiceIdentityGateError(
+                    f"{segment_id}/{expected['line_id']} lacks valid reviewed "
+                    "narration timing evidence."
+                )
+            try:
+                reviewed_start = float(
+                    reviewed["reviewed_target_start_seconds"]
+                )
+                reviewed_end = float(
+                    reviewed["reviewed_target_end_seconds"]
+                )
+                source_start = float(
+                    reviewed["source_target_start_seconds"]
+                )
+                source_end = float(
+                    reviewed["source_target_end_seconds"]
+                )
+                start_adjustment = float(
+                    reviewed["start_adjustment_seconds"]
+                )
+                end_adjustment = float(
+                    reviewed["end_adjustment_seconds"]
+                )
+                picture_duration = float(embedding["picture_duration_seconds"])
+            except (KeyError, TypeError, ValueError) as exc:
+                raise VoiceIdentityGateError(
+                    f"{segment_id}/{expected['line_id']} reviewed narration "
+                    "timing evidence is invalid."
+                ) from exc
+            if (
+                reviewed_start < 0.0
+                or reviewed_end > picture_duration
+                or reviewed_end <= reviewed_start
+                or abs(reviewed_start - target_start) > 0.001
+                or abs(reviewed_end - target_end) > 0.001
+                or abs(
+                    reviewed_start - source_start - start_adjustment
+                )
+                > 0.001
+                or abs(reviewed_end - source_end - end_adjustment) > 0.001
+            ):
+                raise VoiceIdentityGateError(
+                    f"{segment_id}/{expected['line_id']} reviewed narration "
+                    "timing falls outside the picture duration."
+                )
+            expected_target_start = reviewed_start
+            expected_target_end = reviewed_end
         elif timing_source != "storyboard_window_fallback":
             raise VoiceIdentityGateError(
                 f"{segment_id}/{expected['line_id']} uses unknown Arabic cue "
@@ -702,7 +739,11 @@ def _arabic_embedding_authority(
             )
         if (
             detected_end is not None
-            and timing_source != "model_reviewed_visual_mouth_window"
+            and timing_source
+            not in {
+                "model_reviewed_visual_mouth_window",
+                "model_reviewed_narration_window",
+            }
         ):
             expected_target_end = (
                 detected_end
@@ -774,12 +815,12 @@ def _arabic_embedding_authority(
         "pronunciation_contract": ARABIC_PRONUNCIATION_CONTRACT,
         "arabic_only_no_latin": "PASS",
         "speech_audio_source": SPEECH_AUDIO_SOURCE,
-        "sound_effects_audio_source": SOUND_EFFECTS_AUDIO_SOURCE,
+        "sound_effects_audio_source": embedding["sound_effects_audio_source"],
         "elevenlabs_usage_scope": "arabic_dialogue_only",
         "elevenlabs_non_dialogue_request_count": 0,
         "dialogue_gap_fill_source": embedding["dialogue_gap_fill_source"],
-        "seedance_generate_audio": True,
-        "seedance_audio_in_delivery": True,
+        "seedance_generate_audio": embedding["seedance_generate_audio"],
+        "seedance_audio_in_delivery": embedding["seedance_audio_in_delivery"],
         "seedance_speech_in_delivery": False,
         "embedding_record_path": str(embedding_path),
         "embedding_record_sha256": _sha256(embedding_path),

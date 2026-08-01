@@ -8,18 +8,19 @@ import json
 from pathlib import Path
 from typing import Any
 
-from narrated_fable_drama.contracts.role_scope import (
-    load_character_performance_map,
-)
-from narrated_fable_drama.contracts.screenplay import (
-    load_screenplay_file,
-    screenplay_speech_rate_gate,
-)
-from narrated_fable_drama.contracts.story import (
+from story_contract import (
     load_story_file,
     validate_screenplay_story_requirements,
 )
-from narrated_fable_drama.core.validation import StoryVideoError
+
+from arabic_short_drama.contracts.role_scope import (
+    load_character_performance_map,
+)
+from arabic_short_drama.contracts.screenplay import (
+    load_screenplay_file,
+    screenplay_speech_rate_gate,
+)
+from arabic_short_drama.core.validation import StoryVideoError
 
 ROOT_AUTHORITY_FILES = frozenset({"story.md"})
 IGNORED_ROOT_METADATA_FILES = frozenset({".DS_Store", "Thumbs.db", "desktop.ini"})

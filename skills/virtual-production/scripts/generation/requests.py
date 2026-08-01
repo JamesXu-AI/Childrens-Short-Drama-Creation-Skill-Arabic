@@ -7,7 +7,7 @@ from typing import Any
 
 from validate_segment_scripts import validate_task as validate_segment_scripts
 
-from narrated_fable_drama.contracts.segment import (
+from arabic_short_drama.contracts.segment import (
     SCRIPT_DIR_RELATIVE,
     load_execution_plan,
     require_audited_model_prompt,
@@ -16,13 +16,17 @@ from narrated_fable_drama.contracts.segment import (
     storyboard_segment_rows,
     token_sort_key,
 )
-from narrated_fable_drama.contracts.segment import (
+from arabic_short_drama.contracts.segment import (
     parse_segment_script as parse_local_segment_prompt,
 )
-from narrated_fable_drama.core.project_context import load_project_context
-from narrated_fable_drama.providers import runtime as provider_runtime
-from narrated_fable_drama.providers import seedance
+from arabic_short_drama.core.project_context import load_project_context
+from arabic_short_drama.core.project_domain import (
+    seedance_generate_audio_for_narration_mode,
+    sound_effects_audio_source_for_narration_mode,
+)
+from arabic_short_drama.providers import runtime as provider_runtime
 
+from . import seedance
 from .common import (
     DEPARTMENT_DIRNAME,
     GENERATION_DIRNAME,
@@ -60,6 +64,13 @@ def parse_segment_script(path: Path, *, task_dir: Path | None = None) -> dict[st
     ]
     runtime_media = [item for item in media if item.get("source_kind") != "asset_catalog"]
     shooting = plan["shooting_plan"]
+    narration_mode = str(
+        plan.get("audio_policy", {}).get(
+            "narration_mode",
+            parsed["metadata"].get("narration_mode", "non_narration"),
+        )
+    )
+    generate_audio = seedance_generate_audio_for_narration_mode(narration_mode)
     return {
         "number": parsed["number"],
         "generation_task_id": parsed["segment_id"],
@@ -77,23 +88,32 @@ def parse_segment_script(path: Path, *, task_dir: Path | None = None) -> dict[st
         "planned_wave": shooting["planned_wave"],
         "depends_on_segment_ids": shooting["depends_on_segment_ids"],
         "operation": shooting["operation"],
+        "narration_mode": narration_mode,
         "required_predecessor_evidence": shooting["required_predecessor_evidence"],
         "seedance_parameters": plan["seedance_parameters"],
         "audio_policy": plan.get(
             "audio_policy",
             {
-                "seedance_audio_mode": "original_audio_dialogue_replacement",
+                "narration_mode": narration_mode,
+                "seedance_audio_mode": (
+                    "original_audio_dialogue_replacement"
+                    if generate_audio
+                    else "disabled_for_narration"
+                ),
                 "dialogue_source": "elevenlabs_final",
-                "sound_effects_source": "seedance_native",
+                "sound_effects_source": (
+                    sound_effects_audio_source_for_narration_mode(narration_mode)
+                ),
                 "dialogue_gap_fill_source": (
                     "digital_silence"
                 ),
                 "elevenlabs_usage_scope": "arabic_dialogue_only",
                 "seedance_speech_forbidden": True,
-                "seedance_background_audio_retained": True,
-                "seedance_audio_in_delivery": True,
-                "native_background_audio": True,
-                "seedance_dialogue_replacement_required": True,
+                "seedance_audio_forbidden": not generate_audio,
+                "seedance_background_audio_retained": generate_audio,
+                "seedance_audio_in_delivery": generate_audio,
+                "native_background_audio": generate_audio,
+                "seedance_dialogue_replacement_required": generate_audio,
                 "seedance_background_music": False,
                 "background_music_source": "none",
             },
@@ -101,12 +121,21 @@ def parse_segment_script(path: Path, *, task_dir: Path | None = None) -> dict[st
     }
 
 
-def _task_contract(task_dir: Path) -> dict[str, str]:
+def _task_contract(task_dir: Path) -> dict[str, Any]:
     context = load_project_context(task_dir)
+    generate_audio = seedance_generate_audio_for_narration_mode(
+        str(context["narration_mode"])
+    )
     return {
         "resolution": context["resolution"],
         "ratio": context["aspect_ratio"],
-        "seedance_audio_mode": "original_audio_dialogue_replacement",
+        "narration_mode": context["narration_mode"],
+        "generate_audio": generate_audio,
+        "seedance_audio_mode": (
+            "original_audio_dialogue_replacement"
+            if generate_audio
+            else "disabled_for_narration"
+        ),
         "dialogue_source": "elevenlabs_final",
     }
 
@@ -243,6 +272,15 @@ def request_payload(
     if parameters["resolution"] != resolution or parameters["ratio"] != ratio:
         raise SegmentGenerationError(
             f"{segment['generation_task_id']} task output settings changed after materialization"
+        )
+    expected_generate_audio = seedance_generate_audio_for_narration_mode(
+        str(segment["narration_mode"])
+    )
+    if parameters.get("generate_audio") is not expected_generate_audio:
+        raise SegmentGenerationError(
+            f"{segment['generation_task_id']} Seedance generate_audio must be "
+            f"{str(expected_generate_audio).lower()} for "
+            f"{segment['narration_mode']}"
         )
     media_content: list[dict[str, Any]] = []
     media_content.extend(

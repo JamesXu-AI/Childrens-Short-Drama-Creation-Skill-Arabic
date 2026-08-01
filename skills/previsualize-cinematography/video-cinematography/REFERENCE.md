@@ -2,7 +2,7 @@
 
 本参考只负责电影语言与镜头设计。任何远程 API、凭证、提供方 SDK、
 轮询或对象存储调用都必须经过共享
-`narrated_fable_drama.providers` 包，不得在本目录实现。
+`arabic_short_drama.providers` 包，不得在本目录实现。
 
 ## 核心景别原则：先贴近人物，再决定是否需要全景
 

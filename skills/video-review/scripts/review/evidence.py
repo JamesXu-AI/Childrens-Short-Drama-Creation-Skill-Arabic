@@ -15,7 +15,7 @@ import re
 import sys
 from typing import Any
 
-from narrated_fable_drama.contracts.boundary import (
+from arabic_short_drama.contracts.boundary import (
     BoundaryExecutionError,
     REVIEW_CUT_LIKE_TRANSITION_TYPES,
     REVIEW_DISSOLVE_TRANSITION_TYPES,
@@ -27,12 +27,12 @@ from review.media_evidence import (
     frame_timestamps,
     summarize_signalstats as summarize_signalstats_shared,
 )
-from narrated_fable_drama.media.ffmpeg import (
+from arabic_short_drama.media.ffmpeg import (
     MediaCommandError,
     require_binary,
     run as run_media_command,
 )
-from narrated_fable_drama.media.probe import (
+from arabic_short_drama.media.probe import (
     fraction_as_float,
     probe_json,
     stream_by_type,

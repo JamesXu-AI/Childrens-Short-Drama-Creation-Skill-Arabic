@@ -1,17 +1,23 @@
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import pytest
 
-from narrated_fable_drama.contracts.story import (
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+SCREENPLAY_SCRIPTS = REPOSITORY_ROOT / "skills" / "screenplay-writer" / "scripts"
+sys.path.insert(0, str(SCREENPLAY_SCRIPTS))
+
+from story_contract import (  # noqa: E402
     load_story_file,
     parse_story_markdown,
     render_story_markdown,
     story_screenplay_input,
     validate_screenplay_story_requirements,
 )
-from narrated_fable_drama.core.validation import StoryVideoError
+
+from arabic_short_drama.core.validation import StoryVideoError  # noqa: E402
 
 VALID_STORY = """# The Kind Bees
 

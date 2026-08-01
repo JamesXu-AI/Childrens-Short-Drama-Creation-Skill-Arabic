@@ -7,10 +7,10 @@ import json
 from pathlib import Path
 from typing import Any
 
-from narrated_fable_drama.core.contract_ids import FINISH_FINAL_DELIVERY_CONTRACT
-from narrated_fable_drama.core.json_io import write_json_atomic
-from narrated_fable_drama.core.project_context import load_project_context
-from narrated_fable_drama.core.project_domain import SPEECH_AUDIO_SOURCE
+from arabic_short_drama.core.contract_ids import FINISH_FINAL_DELIVERY_CONTRACT
+from arabic_short_drama.core.json_io import write_json_atomic
+from arabic_short_drama.core.project_context import load_project_context
+from arabic_short_drama.core.project_domain import SPEECH_AUDIO_SOURCE
 
 from .subtitle_alignment import sha256_file
 from .subtitle_compile import compile_cues
@@ -129,7 +129,9 @@ def build(task_dir: Path, style_path: Path, *, render: bool) -> dict[str, Any]:
                 "native_background_audio_source": native_audio_policy[
                     "native_ambience_source"
                 ],
-                "action_sound_effects_source": "seedance_native",
+                "action_sound_effects_source": native_audio_policy[
+                    "action_sound_effects_source"
+                ],
                 "elevenlabs_usage_scope": "arabic_dialogue_only",
                 "seedance_background_music": False,
                 "background_music_source": "none",

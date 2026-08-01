@@ -32,7 +32,7 @@ from subtitles.subtitle_compile import (  # noqa: E402
 )
 from subtitles.subtitle_style import SubtitleBuildError  # noqa: E402
 
-from narrated_fable_drama.core.contract_ids import (  # noqa: E402
+from arabic_short_drama.core.contract_ids import (  # noqa: E402
     FINISH_POSTPRODUCTION_EVIDENCE_CONTRACT,
     POSTPRODUCTION_REPAIR_PLAN_CONTRACT,
 )

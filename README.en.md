@@ -1,4 +1,4 @@
-# Narrated Fable Drama
+# Arabic Short Drama
 
 **English** · [中文](README.md)
 
@@ -303,12 +303,34 @@ editable mode together with runtime, TOS, and development dependencies. It
 resynchronizes only when `pyproject.toml` changes, the checkout moves, or the
 environment is invalid. `doctor` checks packages, RAQM, and FFmpeg/FFprobe. The
 runner keeps Python, pytest, Ruff, pip, model, and temporary caches under the
-repository's single `.cache/` directory.
+repository's single `.cache/` directory. Every run removes `__pycache__` that
+escaped into source directories and metadata for obsolete distribution names.
+When Python paths move, it resets only the disposable `.cache/pycache`; it never
+touches `.venv`, `workspace/`, or provider outputs.
+
+Codex no longer discovers task state or selects departments manually. Creation,
+resume, and recovery always begin in the deterministic Workflow Engine:
+
+```bash
+./scripts/repo.py workflow init --task my-fable
+./scripts/repo.py workflow status --task my-fable
+./scripts/repo.py workflow next --task my-fable
+./scripts/repo.py workflow continue --task my-fable
+```
+
+`next` reads only the direct artifacts and validators declared by the six-stage
+registry, then returns one current stage, Playbook, input set, output set, blocker,
+and work order. `continue` executes safe local actions only. Use `complete` for a
+Codex review result, `approve` / `reject` for human gates, and explicit
+`execute --allow-provider` only for the exact current remote action. The six-stage
+runbook below explains department contracts; it is no longer the runtime router.
 
 ### Creating a Task
 
-Tasks live under `workspace/tasks/`. The task root contains only one non-empty,
-UTF-8 `story.md`; it must follow the fixed title, Production Requirements table,
+Run `workflow init --task TASK` to create the task boundary; its first Codex work
+order authors `story.md`. Tasks live under `workspace/tasks/`. After intake, the
+task root contains only one non-empty, UTF-8 `story.md`; it must follow the fixed
+title, Production Requirements table,
 and Story body in
 [`story-input-contract.md`](skills/screenplay-writer/references/story-input-contract.md).
 Do not create a task form, narration JSON, or parallel creative metadata.
@@ -409,10 +431,11 @@ Production design writes
 `TASK_DIR/direct-production-design/production-design-plan.json`. Shared assets are
 registered once in `workspace/assets/assets.json` and organized under
 `characters/`, `role-groups/`, `locations/`, `props/`, and `costumes/`.
-Every `Kind=individual` character has an individual identity image; only
-`Kind=anonymous_ensemble` uses a group image. Silent roles retain visual identity
-but receive no voice. `narration` creates a voice only for the one external
-narrator; `non_narration` creates voices only for speaking story characters.
+Every `Kind=individual` character has an individual identity image except the
+voice-only external narrator in `narration`, which is cataloged as a visual-free
+`type=voice_identity`. Only `Kind=anonymous_ensemble` uses a group image. Silent
+roles retain visual identity but receive no voice; `non_narration` creates voices
+only for speaking story characters.
 
 Before any Seedream call, inspect semantic reuse and unregistered existing media:
 
@@ -429,7 +452,28 @@ repeatable decision flags:
   --task-dir TASK_DIR --max-workers 4 \
   --codex-reuse-asset TARGET_ASSET_ID=SOURCE_ASSET_ID \
   --codex-regenerate-visual-asset TARGET_ASSET_ID \
-  --codex-accept-generated-visual-asset ASSET_ID=SOURCE_URI
+  --codex-reject-generated-visual-asset ASSET_ID=CLASS:DETAIL \
+  --codex-accept-generated-visual-asset ASSET_ID
+```
+
+The only rejection forms are `visible_defect:REASON`,
+`prompt_mismatch:REASON`, and `verified_exact_count:SUBJECT`, with the last form
+allowed only when `SUBJECT` exactly matches that asset's structured
+`verified_exact_counts` authority. General defect reasons must not infer
+body-part counts or group headcounts, or use quantified completeness, occlusion,
+or hidden anatomy to infer a count or topology. A source-authored Prompt-visible
+feature being obscured remains a valid `prompt_mismatch`.
+
+Initial construction creates visual assets and character catalog rows only; it
+never creates a provisional voice. The Workflow inspects each speaker, generates
+three ElevenLabs previews, and lets Codex listen and select before saving a unique
+Voice ID, authoritative reference WAV, and word-level timing. The script exposes
+the mutually exclusive `--inspect`, `--preview-only`, and `--select-preview`
+actions; it never selects a preview implicitly:
+
+```bash
+./scripts/repo.py run skills/direct-production-design/scripts/generate_elevenlabs_role_voices.py \
+  --task-dir TASK_DIR --inspect
 ```
 
 ```bash
@@ -508,8 +552,8 @@ Preflight the current Segment:
   --segment-script TASK_DIR/.pending/virtual-production/seedance-segment-scripts/segment-NNN.md
 ```
 
-After one explicit confirmation in the current conversation, submit exactly one
-attempt for that Segment:
+After the Workflow Engine records one explicit confirmation for the current
+Prompt digest, submit exactly one attempt for that Segment:
 
 ```bash
 ./scripts/repo.py run skills/virtual-production/scripts/generate_segment_videos.py \
@@ -613,26 +657,35 @@ downstream work and cannot be ignored as a warning.
 JSON may record only asset planning/lookup, current provider attempts, generated
 media, technical QC/repair parameters, and the final delivery manifest. Do not
 create a second screenplay, Storyboard JSON, narration/voice plan, translation
-tracker, Prompt manifest, confirmation receipt, or private creative ledger.
-Accept/redo decisions remain in the current conversation.
+tracker, Prompt manifest, or private creative ledger. The sole exception is
+`.pending/workflow/events.jsonl`: it stores only technical control facts such as
+`action_id`, direct-input digest, execution result, and human decision. It never
+copies story, dialogue, shots, or creative plans, and upstream input changes make
+old decisions inapplicable.
 
 ### Repository and Task Layout
 
 ```text
-create-narrated-fable-drama/
+arabic-short-drama/
 ├── AGENTS.md                         # Locating, search, and editing rules
 ├── README.md / README.en.md          # User guide + developer reference
 ├── SKILL.md                          # Sole entrypoint, stage router, confirmations
 ├── agents/                           # Root Skill interface metadata
 ├── references/                       # Project-wide standards
 ├── scripts/validate_repository.py    # Repository structure validation
-├── src/narrated_fable_drama/         # core, contracts, media, providers, CLI
-├── skills/                           # Six internal departments and Playbooks/scripts/references
+├── src/arabic_short_drama/          # Control kernel, cross-department contracts, shared infrastructure
+├── skills/                           # Six departments with workflow.py, Playbooks, and implementations
 ├── tests/unit/                       # Unit tests
 └── workspace/
     ├── assets/                       # Cross-task shared asset library
     └── tasks/                        # Production tasks
 ```
+
+`src/arabic_short_drama/` contains no department business implementation. The
+central Workflow loads exactly six `skills/<department>/workflow.py` drivers from
+its fixed registry. Single-department capabilities such as dubbing, Seedance, and
+Seedream stay with their owner; shared ElevenLabs, provider transport, media
+utilities, and artifact contracts remain under `src/`.
 
 ```text
 TASK_DIR/
@@ -667,15 +720,16 @@ Providers read only the host process environment and never auto-load a repositor
 | Seedream images | `ARK_BASE_URL`, `SEEDREAM_API_KEY`, `SEEDREAM_MODEL` |
 | Seedance video creation | `ARK_BASE_URL`, `SEEDANCE_API_KEY`, `SEEDANCE_MODEL` |
 | Seedance query/cancel | `ARK_BASE_URL`, `SEEDANCE_API_KEY` |
-| SeedAudio voice | `SEEDAUDIO_API`, `SEEDAUDIO_API_KEY`, `SEEDAUDIO_MODEL` |
 | ElevenLabs Arabic speech | `ELEVENLABS_API_KEY` |
 | TOS persistence | `STORAGE_TOS_REGION`, `STORAGE_TOS_ENDPOINT`, `STORAGE_TOS_BUCKET`, `STORAGE_TOS_ACCESS_KEY_ID`, `STORAGE_TOS_SECRET_ACCESS_KEY`, `STORAGE_TOS_KEY_PREFIX` |
 
-`ARK_BASE_URL` and `SEEDAUDIO_API` must be HTTPS; Seedream accepts only the fixed
-model ID declared in code. Voice ID, provenance, TTS settings, and word timing
-come only from character `voice` records in root `workspace/assets/assets.json`,
-not a task map, environment mapping, or character sidecar. The TTS model is fixed
-to `eleven_multilingual_v2`. Optional `ELEVENLABS_OUTPUT_FORMAT` must be `mp3_*`
+`ARK_BASE_URL` must be HTTPS; Seedream accepts only the fixed model ID declared
+in code. Voice ID, provenance, TTS settings, and word timing
+come only from speaker-asset `voice` records in root
+`workspace/assets/assets.json`: a visible speaker uses `type=character`, while the
+external narrator uses visual-free `type=voice_identity`. They never come from a
+task map, environment mapping, or character sidecar. The TTS model is fixed to
+`eleven_multilingual_v2`. Optional `ELEVENLABS_OUTPUT_FORMAT` must be `mp3_*`
 and defaults to `mp3_44100_128`. A role asset's neutral urban Riyadh Saudi voice
 Prompt constrains Arabic accent; conservative diacritics may be added only to the
 provider TTS rendering without changing authoritative dialogue.
@@ -683,23 +737,24 @@ provider TTS rendering without changing authoritative dialogue.
 Inspect configuration without printing secrets:
 
 ```bash
-./scripts/repo.py module narrated_fable_drama.providers.seedream --pretty config
-./scripts/repo.py module narrated_fable_drama.providers.seedance --pretty config
-./scripts/repo.py module narrated_fable_drama.providers.seedaudio --pretty config
-./scripts/repo.py module narrated_fable_drama.providers.elevenlabs --pretty config
+./scripts/repo.py run skills/direct-production-design/scripts/production_design/providers/seedream.py --pretty config
+./scripts/repo.py run skills/virtual-production/scripts/generation/seedance.py --pretty config
+./scripts/repo.py module arabic_short_drama.providers.elevenlabs --pretty config
 ```
 
-Remote access is allowed only through `src/narrated_fable_drama/providers/`. To
-move the repository or workspace, set `NARRATED_FABLE_DRAMA_ROOT` or
-`NARRATED_FABLE_DRAMA_WORKSPACE`; a custom root must contain `pyproject.toml` and
-`SKILL.md`.
+Remote access is allowed only through shared provider modules or department-owned
+provider adapters. Every adapter must reuse
+`src/arabic_short_drama/providers/runtime.py`; business scripts may not duplicate
+authentication, HTTP, upload, or persistence logic. To move the repository or
+workspace, set `ARABIC_SHORT_DRAMA_ROOT` or `ARABIC_SHORT_DRAMA_WORKSPACE`; a
+custom root must contain `pyproject.toml` and `SKILL.md`.
 
 ### Common Blockers
 
 | Symptom | Cause and handling |
 | --- | --- |
 | Stops before screenplay authorship | `story.md` is missing or violates fixed Production Requirements; repair and revalidate it |
-| `Cannot find the narrated-fable repository` | Run inside the repository, or set a valid `NARRATED_FABLE_DRAMA_ROOT` |
+| `Cannot find the Arabic short-drama repository` | Run inside the repository, or set a valid `ARABIC_SHORT_DRAMA_ROOT` |
 | Cannot import the shared package | Run `./scripts/repo.py bootstrap --force` to repair the editable install |
 | `speech_rate_gate` fails | Shorten the exact line or add speaking time to its Shot/Segment |
 | Role/asset scope fails | Check `Kind`, role definitions, and the eight-visual-type limit |
@@ -735,11 +790,11 @@ large `workspace/` by default.
 
 - [`SKILL.md`](SKILL.md): sole public entrypoint, authority chain, stage router,
   and human-confirmation classes;
-- [`references/narrated-fable-drama-production-standard.md`](references/narrated-fable-drama-production-standard.md):
+- [`references/arabic-short-drama-production-standard.md`](references/arabic-short-drama-production-standard.md):
   project-wide production standard;
 - [`references/human-in-the-loop-guided-workflow.md`](references/human-in-the-loop-guided-workflow.md):
   conversational directorial control and per-Segment authorization;
-- [`src/narrated_fable_drama/providers/README.md`](src/narrated_fable_drama/providers/README.md):
-  unified remote-provider boundary;
+- [`src/arabic_short_drama/providers/README.md`](src/arabic_short_drama/providers/README.md):
+  shared provider infrastructure and department-adapter boundary;
 - `skills/<department>/PLAYBOOK.md`: current-stage inputs, outputs,
   responsibilities, and hard rules.

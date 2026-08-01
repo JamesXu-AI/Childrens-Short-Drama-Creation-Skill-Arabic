@@ -7,10 +7,10 @@ import re
 from pathlib import Path
 from typing import Any
 
-from narrated_fable_drama.core.contract_ids import (
+from arabic_short_drama.core.contract_ids import (
     TASK_AESTHETIC_REFERENCE_CONTRACT,
 )
-from narrated_fable_drama.core.json_io import load_json_object
+from arabic_short_drama.core.json_io import load_json_object
 
 MANIFEST_RELATIVE_PATH = Path(
     "direct-production-design/aesthetic-reference/manifest.json"

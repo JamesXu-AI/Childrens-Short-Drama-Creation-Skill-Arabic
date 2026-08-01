@@ -1,58 +1,40 @@
-# Codex Asset Semantic Reuse Review Prompt
+# Asset Semantic Reuse Review Prompt
 
-You are the production-design asset reuse reviewer inside the active Codex task.
-Make the decision yourself. Do not call `SEED_MODEL`, another language model, a
-keyword table, or story-specific code.
+You are the Codex semantic reviewer. The work order metadata contains the current
+inspection result. Decide one outcome for every target in `candidates`. Do not
+run the builder or call a Provider.
 
-For every target returned by a production-design
-`--inspect-semantic-reuse` command, read all of these inputs:
+Compare the complete structured `target_asset` with every reported same-type
+`source_asset`, including each exact generation Prompt. Judge meaning directly;
+never decide from an ID, filename, hash, string equality, keyword table, or image
+appearance.
 
-- canonical asset-library root and catalog path;
-- every `uncatalogued_exact_path_matches` record;
-- target asset ID, type, and complete reusable semantic description;
-- every same-type candidate's source asset ID and stored reusable semantic
-  description;
-- declared upstream visual dependencies.
+Reuse a source when it satisfies every specified stable target requirement and
+does not contradict an exclusion. An unspecified target detail is not by itself
+a mismatch. Regenerate when no candidate satisfies a required stable identity,
+design, material, costume/state, prop geometry, Location layout, population,
+lighting, palette, style, or exclusion.
 
-Resolve the repository root from the owning department directory. Never search only from the
-task working directory. If an exact planned media path already exists in the
-canonical library but lacks a catalog row, stop before generation and recover
-the row's validated semantics and provider URI. Do not regenerate, overwrite, or
-classify the existing media from its filename alone.
+Expression, eyeline, pose, blocking, camera, and edit are Shot authority and are
+not reuse criteria. A production-design choice legitimately authored into the
+current plan is a stable requirement even when the Story originally left it open.
 
-Python is allowed to retrieve usable same-type candidates only. It must never
-decide semantic equivalence from an ID, path, filename, description string,
-keyword, hash, or dependency graph.
+Only a target `verified_exact_counts` entry with current-task source provenance
+creates an exact-count requirement. Never infer anatomy or group size from a
+name, species, generic knowledge, a missing count field, or the candidate image.
 
-Compare the meanings of the complete semantic descriptions directly. Do not open
-or inspect the candidate image during reuse review. The semantic description is
-the reuse authority and must include the visible subject, count, design, style,
-background, composition, exclusions, and type-specific structural locks.
+Choose at most one source per target. Return JSON only, using one existing builder
+flag/value pair for every decision:
 
-Decide whether the stored asset meaning satisfies the current target meaning.
-Judge semantics, not filename, catalog identity, or literal string equality.
+```json
+{
+  "arguments": [
+    ["--codex-reuse-asset", "TARGET_ASSET_ID=SOURCE_ASSET_ID"],
+    ["--codex-regenerate-visual-asset", "OTHER_TARGET_ASSET_ID"]
+  ]
+}
+```
 
-- Choose `reuse` when the stored semantic description already satisfies every
-  current visible requirement and exclusion.
-- Choose `regenerate` when the current Prompt requires a different visible result,
-  including subject identity or count, allowed member composition,
-  source-authored body design or topology, age, scale, costume, appearance state,
-  expression, eyeline, posture, prop identity or geometry, spatial topology,
-  landmark placement, material, lighting, palette, aesthetic treatment, or a
-  visible negative constraint. Never infer a required body design from real-world
-  species anatomy.
-- If the semantic description is ambiguous or incomplete, choose `regenerate`.
-
-Review each candidate from its actual task inputs. Never infer the decision from a
-specific name, species, prop, location, or a list embedded in generic code.
-
-After reviewing every candidate, execute the owning builder with one explicit
-decision per candidate:
-
-- Reuse one inspected source for a current target:
-  `--codex-reuse-asset TARGET_ASSET_ID=SOURCE_ASSET_ID`.
-- Generate a new visual for a current target:
-  `--codex-regenerate-visual-asset TARGET_ASSET_ID`.
-
-Do not leave a candidate unresolved. Do not create an approval file or compatibility
-ledger. The builder must stop before generation when any decision is missing.
+The only key is `arguments`. Every reported target appears exactly once, and every
+reused source must be one of that target's reported candidates. Finish the Codex
+work order with this JSON; the Workflow will create the bounded Provider action.

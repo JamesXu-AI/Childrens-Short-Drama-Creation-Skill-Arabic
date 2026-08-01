@@ -42,7 +42,9 @@ For every Storyboard speech cue:
   surviving Seedance speech.
 
 For `narration`, every cue belongs to the same invisible narrator, every
-visible mouth remains closed, and no narrator image/video reference is bound. For
+visible mouth remains closed, no narrator image/video reference is bound, and
+Seedance generates no audio. The exact line remains in the Prompt solely as
+later ElevenLabs narration authority. For
 `non_narration`, use only the authored visible story-character speaker and mouth
 motion; narrator, voiceover, and storytelling cues are forbidden.
 
@@ -62,13 +64,11 @@ ElevenLabs voice. ElevenLabs generates dialogue only.
 
 ```text
 On the invisible narrator's soft phrase boundary, cut into the moonlit fable
-world. Preserve the external voiceover cue for temporary audible delivery and
-later ElevenLabs replacement:
+world. Preserve the external voiceover cue for later ElevenLabs delivery:
 {منذ زمن بعيد، كان ثعلب يحرس آخر شعلة.}
 No mouth in the fable scene moves for this narration; the fox only reacts to the
-wind. Seedance generates native forest ambience and wind plus disposable
-off-camera guide speech. Remove that speech and insert the exact mapped
-ElevenLabs narration immediately after generation.
+wind. Seedance generates picture only with no audio stream. Add the exact mapped
+ElevenLabs narration over digital silence immediately after generation.
 ```
 
 ```text

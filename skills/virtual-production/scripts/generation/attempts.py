@@ -7,21 +7,23 @@ from typing import Any
 
 from preflight_segment import preflight_segment
 
-from narrated_fable_drama.contracts.segment import sha256_file, sha256_json
-from narrated_fable_drama.core.arabic_pronunciation import (
+from arabic_short_drama.contracts.segment import (
+    dubbing_audio_policy_is_current,
+    sha256_file,
+    sha256_json,
+)
+from arabic_short_drama.core.arabic_pronunciation import (
     has_current_arabic_pronunciation_contract,
 )
-from narrated_fable_drama.core.contract_ids import (
+from arabic_short_drama.core.contract_ids import (
     GENERATED_SEGMENT_PRODUCTION_RECORD_CONTRACT,
-    SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT,
     SEEDANCE_PROMPT_INTERNAL_AUDIT_CONTRACT,
     SEEDANCE_SUBMISSION_CONTRACT,
     VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONTRACT,
 )
-from narrated_fable_drama.dubbing import embed_arabic_segment
-from narrated_fable_drama.providers import runtime as provider_runtime
-from narrated_fable_drama.providers import seedance
+from arabic_short_drama.providers import runtime as provider_runtime
 
+from . import seedance
 from .common import (
     ACTIVE_ATTEMPT_DIRNAME,
     DEPARTMENT_DIRNAME,
@@ -35,6 +37,7 @@ from .common import (
     read_json,
     write_json,
 )
+from .dubbing import embed_arabic_segment
 from .provider_tasks import (
     provider_task_id,
     wait_for_task,
@@ -141,19 +144,6 @@ def _completed_result(
         if isinstance(attempt_number, int) and attempt_number > 0
         else None
     )
-    expected_alignment_method = (
-        "seedance_detected_or_storyboard_window_natural_phrase_atempo"
-    )
-    cleaned_background_gate = (
-        dubbing.get("seedance_clean_background_speech_gate")
-        if isinstance(dubbing, dict)
-        else None
-    )
-    seedance_audio_edit = (
-        dubbing.get("seedance_audio_edit")
-        if isinstance(dubbing, dict)
-        else None
-    )
     if (
         record.get("status") != "GENERATED"
         or record.get("segment_id") != segment["generation_task_id"]
@@ -175,29 +165,10 @@ def _completed_result(
         or not isinstance(dubbing, dict)
         or not has_current_arabic_pronunciation_contract(dubbing)
         or embedding_record != dubbing
-        or dubbing.get("contract")
-        != SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT
-        or dubbing.get("alignment_method") != expected_alignment_method
-        or dubbing.get("sound_effects_audio_source")
-        != "seedance_native"
-        or dubbing.get("native_audio_full_duration") is not True
-        or dubbing.get("elevenlabs_usage_scope") != "arabic_dialogue_only"
-        or dubbing.get("elevenlabs_non_dialogue_request_count") != 0
-        or dubbing.get("dialogue_gap_fill_source")
-        not in {
-            "digital_silence",
-            "not_required",
-        }
-        or dubbing.get("seedance_generate_audio") is not True
-        or dubbing.get("seedance_audio_in_delivery") is not True
-        or dubbing.get("seedance_background_audio_retained") is not True
-        or dubbing.get("seedance_speech_forbidden") is not True
-        or dubbing.get("seedance_speech_in_delivery") is not False
-        or not isinstance(cleaned_background_gate, dict)
-        or cleaned_background_gate.get("status") != "PASS"
-        or not isinstance(seedance_audio_edit, dict)
-        or seedance_audio_edit.get("status") not in {"APPLIED", "NOT_REQUIRED"}
-        or dubbing.get("picture_frames_retimed") is not False
+        or not dubbing_audio_policy_is_current(
+            dubbing,
+            str(segment["narration_mode"]),
+        )
         or (directory / "seedance-picture.mp4").exists()
     ):
         raise SegmentGenerationError(
@@ -536,8 +507,17 @@ def generate_one(
         seedance_background_media_probe = _probe_media(
             background_video_path,
             timeout=min(request_timeout, 60),
-            require_audio=True,
+            require_audio=bool(
+                segment["seedance_parameters"]["generate_audio"]
+            ),
         )
+        if (
+            not segment["seedance_parameters"]["generate_audio"]
+            and seedance_background_media_probe.get("has_audio_stream") is True
+        ):
+            raise SegmentGenerationError(
+                f"{segment_id} narration result unexpectedly contains Seedance audio."
+            )
     except Exception as exc:
         current_attempt = int(submission["attempt_number"])
         _archive_failed_attempt(
@@ -580,6 +560,7 @@ def generate_one(
             "last_frame_bytes": last_frame_path.stat().st_size,
             "seedance_background_media_probe": seedance_background_media_probe,
             "generate_audio": segment["seedance_parameters"]["generate_audio"],
+            "narration_mode": segment["narration_mode"],
             "seedance_audio_mode": segment["audio_policy"]["seedance_audio_mode"],
             "dialogue_source": segment["audio_policy"]["dialogue_source"],
             "voice_identity_gate": {

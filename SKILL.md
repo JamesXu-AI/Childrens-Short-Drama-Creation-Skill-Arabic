@@ -1,14 +1,14 @@
 ---
-name: create-narrated-fable-drama
-description: Orchestrate the repository-local workflow when a user wants to turn a Story into an Arabic 16:9 narrated drama or fable, or resume its screenplay, asset, storyboard, generation, review, or postproduction stages.
+name: create-arabic-short-drama
+description: Create or resume an Arabic 16:9 short drama through the repository's deterministic screenplay, asset, storyboard, generation, review, and postproduction workflow.
 ---
 
-# Narrated Fable Drama
+# Arabic Short Drama
 
-Use this root Skill as the sole public entrypoint. Treat the conversation as the
-director's control surface. Route each action to one current internal Playbook;
-never invoke departments or their resources as parallel entries. Use
-`narrated_fable_drama.providers` for remote access.
+Use this root Skill as the sole public entrypoint. The workflow engine owns task
+selection, stage state, routing, and resumable decisions. Codex executes only its
+current work order; never infer a stage or search for another department. Use
+`arabic_short_drama.providers` for remote access.
 
 ## Authority
 
@@ -26,15 +26,15 @@ TASK_DIR/story.md
 
 Update upstream authority before repairing affected downstream work. Runtime JSON
 may record technical state only; never create a second creative ledger. Consult
-the [Production Standard](references/narrated-fable-drama-production-standard.md)
+the [Production Standard](references/arabic-short-drama-production-standard.md)
 only for authority or release disputes, and the
 [Human Workflow](references/human-in-the-loop-guided-workflow.md) only for pause
 decisions. Do not load either document wholesale at startup.
 
 ## Stage router
 
-Proceed in order. Load exactly the current Playbook, then only references it
-explicitly requires:
+For every create, resume, or status request, run `workflow next` first. Load only
+the returned Playbook and declared inputs, then execute exactly that work order:
 
 | Stage | Internal Playbook | Release condition |
 | --- | --- | --- |
@@ -49,16 +49,19 @@ Do not read downstream Playbooks early or bypass an upstream release condition.
 
 ## Command entry
 
-Run every Python command, validator, test, provider adapter, and media operation
-through `./scripts/repo.py`:
+Run every operation through `./scripts/repo.py`. Start or resume only through the
+control plane:
 
 ```bash
 ./scripts/repo.py bootstrap
-./scripts/repo.py doctor
-./scripts/repo.py run path/to/script.py ARGS
+./scripts/repo.py workflow init --task TASK
+./scripts/repo.py workflow next --task TASK
+./scripts/repo.py workflow continue --task TASK
 ```
 
-Never use bare Python or call a remote provider outside the repository adapters.
+`continue` executes safe local actions only. Use `execute --allow-provider` only
+for the exact returned provider action. Record Codex review with `complete` and
+human gates with `approve` or `reject`. Never use bare Python.
 
 ## Human confirmation
 

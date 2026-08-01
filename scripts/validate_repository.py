@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run local structural checks for the narrated fable drama monorepo."""
+"""Run local structural checks for the Arabic short-drama monorepo."""
 
 from __future__ import annotations
 
@@ -16,10 +16,10 @@ SOURCE_ROOT = REPOSITORY_ROOT / "src"
 if str(SOURCE_ROOT) not in sys.path:
     sys.path.insert(0, str(SOURCE_ROOT))
 
-from narrated_fable_drama.core.contract_ids import (  # noqa: E402
+from arabic_short_drama.core.contract_ids import (  # noqa: E402
     INTERNAL_CONTRACT_IDS,
 )
-from narrated_fable_drama.core.paths import ProjectPaths  # noqa: E402
+from arabic_short_drama.core.paths import ProjectPaths  # noqa: E402
 
 DEPARTMENTS = (
     "screenplay-writer",
@@ -48,6 +48,8 @@ ROOT_SKILL_REQUIRED_MARKERS = (
     "Seedance video generation",
     "release decision",
     "Never retry automatically",
+    "workflow next",
+    "current work order",
 )
 ROOT_SKILL_FORBIDDEN_DETAILS = (
     "ECU/CU/MCU",
@@ -79,7 +81,7 @@ VERSIONED_INTERNAL_CONTRACT_RE = re.compile(
 )
 VERSION_FIELD_RE = re.compile(r'''["']version["']\s*:''')
 CONTRACT_REGISTRY_RELATIVE = Path(
-    "src/narrated_fable_drama/core/contract_ids.py"
+    "src/arabic_short_drama/core/contract_ids.py"
 )
 README_REQUIRED_SECTIONS = {
     "README.md": (
@@ -103,12 +105,41 @@ README_REQUIRED_SECTIONS = {
 }
 README_REQUIRED_MARKERS = (
     "./scripts/repo.py",
+    "workflow next",
     "skills/screenplay-writer/PLAYBOOK.md",
     "skills/direct-production-design/PLAYBOOK.md",
     "skills/previsualize-cinematography/PLAYBOOK.md",
     "skills/virtual-production/PLAYBOOK.md",
     "skills/video-review/PLAYBOOK.md",
     "skills/finish-postproduction/PLAYBOOK.md",
+)
+WORKFLOW_REQUIRED_FILES = (
+    "src/arabic_short_drama/workflow/model.py",
+    "src/arabic_short_drama/workflow/registry.py",
+    "src/arabic_short_drama/workflow/engine.py",
+    "src/arabic_short_drama/workflow/decisions.py",
+    "src/arabic_short_drama/workflow/cli.py",
+    "src/arabic_short_drama/workflow/stage.py",
+    "skills/screenplay-writer/workflow.py",
+    "skills/direct-production-design/workflow.py",
+    "skills/previsualize-cinematography/workflow.py",
+    "skills/virtual-production/workflow.py",
+    "skills/video-review/workflow.py",
+    "skills/finish-postproduction/workflow.py",
+)
+DEPARTMENT_OWNED_REQUIRED_FILES = (
+    "skills/screenplay-writer/scripts/story_contract.py",
+    "skills/direct-production-design/scripts/production_design/providers/seedream.py",
+    "skills/virtual-production/scripts/generation/seedance.py",
+    "skills/virtual-production/scripts/generation/dubbing/arabic_segment.py",
+    "skills/virtual-production/scripts/generation/dubbing/seedance_speech_gate.py",
+)
+FORBIDDEN_SHARED_DEPARTMENT_PATHS = (
+    "src/arabic_short_drama/contracts/story.py",
+    "src/arabic_short_drama/dubbing",
+    "src/arabic_short_drama/providers/seedance.py",
+    "src/arabic_short_drama/providers/seedream.py",
+    "src/arabic_short_drama/workflow/stages",
 )
 README_FORBIDDEN_MARKERS = (
     "docs/",
@@ -374,6 +405,64 @@ def skill_entry_policy_violations(repository_root: Path) -> list[str]:
     return violations
 
 
+def workflow_control_plane_violations(repository_root: Path) -> list[str]:
+    """Require one executable control plane instead of model-inferred routing."""
+
+    violations = [
+        f"missing workflow control-plane file: {relative}"
+        for relative in WORKFLOW_REQUIRED_FILES
+        if not (repository_root / relative).is_file()
+    ]
+    violations.extend(
+        f"missing department-owned workflow implementation: {relative}"
+        for relative in DEPARTMENT_OWNED_REQUIRED_FILES
+        if not (repository_root / relative).is_file()
+    )
+    violations.extend(
+        f"department implementation must not live in the shared package: {relative}"
+        for relative in FORBIDDEN_SHARED_DEPARTMENT_PATHS
+        if (repository_root / relative).exists()
+    )
+    for relative in (*WORKFLOW_REQUIRED_FILES, *DEPARTMENT_OWNED_REQUIRED_FILES):
+        path = repository_root / relative
+        if path.suffix != ".py" or not path.is_file():
+            continue
+        try:
+            ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        except (OSError, SyntaxError, UnicodeDecodeError) as exc:
+            violations.append(f"invalid workflow implementation {relative}: {exc}")
+    entry = repository_root / "scripts/repo.py"
+    try:
+        entry_text = entry.read_text(encoding="utf-8")
+    except OSError as exc:
+        violations.append(f"cannot read scripts/repo.py: {exc}")
+        entry_text = ""
+    for marker in (
+        '"workflow"',
+        '"arabic_short_drama.workflow.cli"',
+    ):
+        if marker not in entry_text:
+            violations.append(
+                f"scripts/repo.py does not route the workflow control plane: {marker}"
+            )
+    pyproject = repository_root / "pyproject.toml"
+    try:
+        project_text = pyproject.read_text(encoding="utf-8")
+    except OSError as exc:
+        violations.append(f"cannot read pyproject.toml: {exc}")
+        project_text = ""
+    for marker in (
+        'name = "arabic-short-drama"',
+        'arabic-short-drama = "arabic_short_drama.cli:main"',
+    ):
+        if marker not in project_text:
+            violations.append(f"pyproject.toml lacks canonical identity: {marker}")
+    legacy_package = repository_root / "src" / ("narrated_" + "fable_drama")
+    if legacy_package.exists():
+        violations.append("legacy Python package directory is forbidden")
+    return violations
+
+
 def main() -> int:
     paths = ProjectPaths.resolve(Path(__file__))
     documentation_violations = documentation_layout_violations(
@@ -388,6 +477,12 @@ def main() -> int:
     if skill_entry_violations:
         raise SystemExit(
             "Skill entry policy failed:\n" + "\n".join(skill_entry_violations)
+        )
+    workflow_violations = workflow_control_plane_violations(paths.repository_root)
+    if workflow_violations:
+        raise SystemExit(
+            "Workflow control-plane policy failed:\n"
+            + "\n".join(workflow_violations)
         )
     if configured_egg_info_base(paths.repository_root) != ".cache":
         raise SystemExit("setup.cfg must route egg-info to .cache")

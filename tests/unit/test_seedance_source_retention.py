@@ -16,7 +16,7 @@ sys.path.insert(0, str(VIRTUAL_PRODUCTION_SCRIPTS))
 from generation.attempts import _completed_result  # noqa: E402
 from generation.common import SegmentGenerationError  # noqa: E402
 
-from narrated_fable_drama.core.contract_ids import (  # noqa: E402
+from arabic_short_drama.core.contract_ids import (  # noqa: E402
     ARABIC_PRONUNCIATION_CONTRACT,
     SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT,
     SEEDANCE_PROMPT_INTERNAL_AUDIT_CONTRACT,
@@ -33,6 +33,7 @@ class SeedanceSourceRetentionTests(unittest.TestCase):
         (directory / "last-frame.png").write_bytes(b"final frame")
         dubbing = {
             "contract": SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT,
+            "narration_mode": "non_narration",
             "language_code": "ar",
             "language_code_sent": False,
             "tts_model_id": "eleven_multilingual_v2",
@@ -52,6 +53,7 @@ class SeedanceSourceRetentionTests(unittest.TestCase):
                 "digital_silence"
             ),
             "seedance_generate_audio": True,
+            "seedance_audio_forbidden": False,
             "seedance_audio_in_delivery": True,
             "seedance_background_audio_retained": True,
             "seedance_speech_forbidden": True,
@@ -93,6 +95,7 @@ class SeedanceSourceRetentionTests(unittest.TestCase):
             "script_sha256": "prompt-sha",
             "execution_plan_sha256": "execution-sha",
             "operation": "multimodal_reference",
+            "narration_mode": "non_narration",
             "execution_plan": {"quality_reset": None},
         }
         submission = {

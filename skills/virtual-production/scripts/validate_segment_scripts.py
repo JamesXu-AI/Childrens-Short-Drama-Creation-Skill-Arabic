@@ -8,8 +8,8 @@ import json
 from pathlib import Path
 from typing import Any
 
-from narrated_fable_drama.contracts.asset_catalog import load_asset_catalog
-from narrated_fable_drama.contracts.segment import (
+from arabic_short_drama.contracts.asset_catalog import load_asset_catalog
+from arabic_short_drama.contracts.segment import (
     CAPABILITY_PROFILE_RELATIVE,
     SCRIPT_DIR_RELATIVE,
     SegmentRuntimeError,
@@ -21,8 +21,11 @@ from narrated_fable_drama.contracts.segment import (
     token_sort_key,
     validate_source_identity,
 )
-from narrated_fable_drama.contracts.segment.handoff import load_segment_handoff
-from narrated_fable_drama.core.project_context import load_project_context
+from arabic_short_drama.contracts.segment.handoff import load_segment_handoff
+from arabic_short_drama.core.project_context import load_project_context
+from arabic_short_drama.core.project_domain import (
+    seedance_generate_audio_for_narration_mode,
+)
 
 
 def materialize(
@@ -174,6 +177,9 @@ def validate_task(
     script_root = task_dir / SCRIPT_DIR_RELATIVE
     catalog = load_asset_catalog(task_dir)
     project_context = load_project_context(task_dir)
+    generate_audio = seedance_generate_audio_for_narration_mode(
+        str(project_context["narration_mode"])
+    )
     capability_profile = read_json(
         task_dir / CAPABILITY_PROFILE_RELATIVE,
         label="Seedance capability profile",
@@ -288,8 +294,13 @@ def validate_task(
         "status": "PASS",
         "segment_count": len(selected),
         "segments": selected,
-        "generate_audio": True,
-        "seedance_audio_mode": "original_audio_dialogue_replacement",
+        "narration_mode": project_context["narration_mode"],
+        "generate_audio": generate_audio,
+        "seedance_audio_mode": (
+            "original_audio_dialogue_replacement"
+            if generate_audio
+            else "disabled_for_narration"
+        ),
         "script_root": str(script_root),
         "execution_plan_storage": "in_memory_only",
         "first_full_prompt_gate": "PASS" if segment_ids is None else "PARTIAL_CHECK",

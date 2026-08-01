@@ -47,7 +47,9 @@ facts unmistakable:
 - speaker identity;
 - absent external-narrator status in `narration`, or visible story-character
   status in `non_narration`;
-- audible disposable guide-performance owner and closed-mouth listeners;
+- in `narration`, no Seedance audio and later ElevenLabs narration ownership; in
+  `non_narration`, audible disposable guide-performance ownership and closed-mouth
+  listeners;
 - `external_voiceover` in `narration`, or on-camera/embedded-character dialogue in
   `non_narration`;
 - the phrase/breath trigger and J-cut/L-cut or visual handoff;
@@ -59,14 +61,15 @@ speaking character; non-narration has visible character dialogue and no narrator
 
 ## Seedance performance and downstream ElevenLabs dialogue
 
-The audited Prompt uses only dialogue-replacement mode and runs with
-`generate_audio=true`: on-camera speakers perform the exact Arabic
-guide line while Seedance creates original ambience/action sound. Immediately
-afterward, virtual production cuts every generated character voice, verifies the
-cleaned native background, hard-mutes the complete mixed Seedance track inside
-the dialogue cut, preserves it unchanged outside the cut, and inserts the
-mapped ElevenLabs voice without retiming
-picture. ElevenLabs generates dialogue only. The provider picture is immediately
+For `narration`, the audited Prompt runs with `generate_audio=false`; Seedance
+produces picture only and exact ElevenLabs narration is added later over digital
+silence. For `non_narration`, it runs with `generate_audio=true`: on-camera
+speakers perform the exact Arabic guide line while Seedance creates original
+ambience/action sound. Virtual production then cuts every generated character
+voice, verifies the cleaned native background, hard-mutes the complete mixed
+Seedance track inside the dialogue cut, preserves it unchanged outside the cut,
+and inserts the mapped ElevenLabs voice without retiming picture. ElevenLabs
+generates speech only. The provider picture is immediately
 reviewable on its independent picture track, but the Segment is not
 audiovisually reviewable or acceptable before dubbing and the audio gates
 complete. Generated captions are forbidden.

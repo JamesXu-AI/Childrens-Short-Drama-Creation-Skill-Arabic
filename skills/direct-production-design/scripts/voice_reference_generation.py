@@ -1,41 +1,30 @@
-"""Generate dialogue-identity voice references at their natural authored duration."""
+"""Validate and normalize ElevenLabs voice-reference authority."""
 
 from __future__ import annotations
 
-import argparse
-import json
 import re
-import shutil
 import struct
-import tempfile
 import wave
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from narrated_fable_drama.contracts.asset_catalog import (
+from arabic_short_drama.contracts.asset_catalog import (
     ASSET_CATALOG_RELATIVE_PATH,
     load_asset_catalog,
 )
-from narrated_fable_drama.core.contract_ids import (
+from arabic_short_drama.core.contract_ids import (
     VOICE_GENERATION_AUTHORITY_CONTRACT,
 )
-from narrated_fable_drama.core.json_io import (
-    load_optional_json_object,
-)
-from narrated_fable_drama.core.paths import ProjectPaths
-from narrated_fable_drama.core.validation import StoryVideoError
-from narrated_fable_drama.media.ffmpeg import (
+from arabic_short_drama.core.paths import ProjectPaths
+from arabic_short_drama.core.validation import StoryVideoError
+from arabic_short_drama.media.ffmpeg import (
     MediaCommandError,
 )
-from narrated_fable_drama.media.ffmpeg import (
+from arabic_short_drama.media.ffmpeg import (
     run as run_media_command,
 )
-from narrated_fable_drama.providers import runtime as provider_runtime
-from narrated_fable_drama.providers import seedaudio
 
 REPOSITORY_ROOT = ProjectPaths.resolve(Path(__file__)).repository_root
-ASSET_MEDIA_RELATIVE_PATH = Path("workspace/assets")
 
 
 VOICE_SAMPLE_RATE_HZ = 48000
@@ -48,25 +37,8 @@ VOICE_DURATION_TOLERANCE_SECONDS = 0.02
 VOICE_DURATION_POLICY = "natural_duration_from_exact_sample_text"
 
 
-class VoiceReferenceGenerationError(RuntimeError):
-    pass
-
-
 class VoiceAuthorityError(StoryVideoError):
     """Raised when repository-owned voice evidence is missing or inconsistent."""
-
-
-def _existing_catalog_voice(
-    repository_root: Path,
-    entity_id: str,
-) -> dict[str, Any] | None:
-    catalog = load_optional_json_object(
-        repository_root / ASSET_CATALOG_RELATIVE_PATH
-    )
-    assets = catalog.get("assets") if isinstance(catalog, dict) else None
-    asset = assets.get(entity_id) if isinstance(assets, dict) else None
-    voice = asset.get("voice") if isinstance(asset, dict) else None
-    return voice if isinstance(voice, dict) else None
 
 
 def _wav_evidence(path: Path) -> dict[str, Any] | None:
@@ -88,87 +60,12 @@ def _wav_evidence(path: Path) -> dict[str, Any] | None:
         return None
 
 
-def _existing_voice_is_current(
-    path: Path,
-    brief: dict[str, Any] | None,
-    *,
-    expected_brief: dict[str, Any],
-) -> bool:
-    wav_evidence = _wav_evidence(path)
-    if wav_evidence is None or not isinstance(brief, dict):
-        return False
-    authority = {key: value for key, value in brief.items() if key != "evidence"}
-    if authority != expected_brief:
-        return False
-    evidence = brief.get("evidence")
-    if (
-        not isinstance(evidence, dict)
-        or set(evidence) != {"uri", "words"}
-        or not isinstance(evidence.get("uri"), str)
-        or not evidence["uri"].strip()
-    ):
-        return False
-    words = evidence.get("words")
-    if not isinstance(words, list) or not words:
-        return False
-    actual_words = [
-        "".join(
-            character.casefold()
-            for character in word.get("text", "")
-            if character.isalnum()
-        )
-        for word in words
-        if isinstance(word, dict)
-    ]
-    if actual_words != _expected_words(expected_brief["sample_text_en"]):
-        return False
-    previous_start = 0.0
-    previous_end = 0.0
-    for index, word in enumerate(words):
-        if not isinstance(word, dict) or set(word) != {
-            "text",
-            "start_seconds",
-            "end_seconds",
-        }:
-            return False
-        start = word.get("start_seconds")
-        end = word.get("end_seconds")
-        if (
-            isinstance(start, bool)
-            or isinstance(end, bool)
-            or not isinstance(start, (int, float))
-            or not isinstance(end, (int, float))
-            or start < 0
-            or end <= start
-            or end > wav_evidence["duration_seconds"] + VOICE_DURATION_TOLERANCE_SECONDS
-            or (index and start < previous_start)
-            or (index and end < previous_end)
-            or (
-                index
-                and start - previous_end
-                > _allowed_word_gap_seconds(
-                    expected_brief["sample_text_en"],
-                    index,
-                )
-            )
-        ):
-            return False
-        previous_start = float(start)
-        previous_end = float(end)
-    return (
-        float(words[0]["start_seconds"]) <= VOICE_MAX_EDGE_SILENCE_SECONDS
-        and wav_evidence["duration_seconds"] - previous_end
-        <= VOICE_MAX_EDGE_SILENCE_SECONDS
-    )
-
-
 def _brief(character: dict[str, Any]) -> dict[str, Any]:
     return {
         "contract": VOICE_GENERATION_AUTHORITY_CONTRACT,
         "entity_id": character["entity_id"],
         "voice_description_en": character["voice_description_en"],
         "sample_text_en": character["voice_sample_text_en"],
-        "speech_rate": character["voice_speech_rate"],
         "generation_prompt": character["voice_generation_prompt"],
         "output": {
             "sample_rate_hz": VOICE_SAMPLE_RATE_HZ,
@@ -208,129 +105,6 @@ def _allowed_word_gap_seconds(text: str, word_index: int) -> float:
     return VOICE_MAX_INTERNAL_WORD_GAP_SECONDS
 
 
-def _subtitle_word_timing(
-    subtitle: Any, *, expected_text: str, provider_duration_seconds: float
-) -> list[dict[str, Any]]:
-    """Validate exact spoken words against the provider audio's own duration."""
-
-    if provider_duration_seconds <= 0:
-        raise VoiceReferenceGenerationError("Seed Audio returned empty audio")
-
-    if not isinstance(subtitle, dict) or not isinstance(
-        subtitle.get("sentences"), list
-    ):
-        raise VoiceReferenceGenerationError(
-            "Seed Audio returned no word-timing subtitle authority"
-        )
-    words: list[dict[str, Any]] = []
-    for sentence in subtitle["sentences"]:
-        if not isinstance(sentence, dict) or not isinstance(
-            sentence.get("words"), list
-        ):
-            raise VoiceReferenceGenerationError(
-                "Seed Audio returned invalid word-timing subtitle authority"
-            )
-        for raw in sentence["words"]:
-            if not isinstance(raw, dict) or not isinstance(raw.get("text"), str):
-                raise VoiceReferenceGenerationError(
-                    "Seed Audio returned an invalid subtitle word"
-                )
-            normalized = "".join(
-                character.casefold() for character in raw["text"] if character.isalnum()
-            )
-            if not normalized:
-                continue
-            start_ms = raw.get("start_time")
-            end_ms = raw.get("end_time")
-            if (
-                isinstance(start_ms, bool)
-                or isinstance(end_ms, bool)
-                or not isinstance(start_ms, (int, float))
-                or not isinstance(end_ms, (int, float))
-                or start_ms < 0
-                or end_ms <= start_ms
-            ):
-                raise VoiceReferenceGenerationError(
-                    "Seed Audio returned an invalid subtitle word interval"
-                )
-            words.append(
-                {
-                    "text": raw["text"],
-                    "normalized": normalized,
-                    "provider_start_seconds": float(start_ms) / 1000.0,
-                    "provider_end_seconds": float(end_ms) / 1000.0,
-                }
-            )
-    expected_words = _expected_words(expected_text)
-    actual_words = [word["normalized"] for word in words]
-    if not expected_words or actual_words != expected_words:
-        raise VoiceReferenceGenerationError(
-            "Seed Audio subtitle words differ from the exact sample text: "
-            f"expected={expected_words}, actual={actual_words}"
-        )
-    for index, word in enumerate(words):
-        if word["provider_end_seconds"] > (
-            provider_duration_seconds + VOICE_DURATION_TOLERANCE_SECONDS
-        ):
-            raise VoiceReferenceGenerationError(
-                "Seed Audio word timing exceeds the generated audio duration: "
-                f"word={word['text']!r}, end={word['provider_end_seconds']:.3f}s, "
-                f"audio={provider_duration_seconds:.3f}s"
-            )
-        if index and (
-            word["provider_start_seconds"] < words[index - 1]["provider_start_seconds"]
-            or word["provider_end_seconds"] < words[index - 1]["provider_end_seconds"]
-        ):
-            raise VoiceReferenceGenerationError(
-                "Seed Audio returned non-monotonic word timing"
-            )
-    for index in range(1, len(words)):
-        gap = max(
-            0.0,
-            words[index]["provider_start_seconds"]
-            - words[index - 1]["provider_end_seconds"],
-        )
-        allowed = _allowed_word_gap_seconds(expected_text, index)
-        if gap > allowed:
-            raise VoiceReferenceGenerationError(
-                "Seed Audio inserted an overlong pause between sample words: "
-                f"gap={gap:.3f}s, allowed={allowed:.3f}s, "
-                f"word={words[index]['text']!r}"
-            )
-    first_word_start = words[0]["provider_start_seconds"]
-    last_word_end = words[-1]["provider_end_seconds"]
-    trailing_silence = max(0.0, provider_duration_seconds - last_word_end)
-    if first_word_start > VOICE_MAX_EDGE_SILENCE_SECONDS:
-        raise VoiceReferenceGenerationError(
-            "Seed Audio inserted an overlong lead-in before the sample text: "
-            f"lead_in={first_word_start:.3f}s"
-        )
-    if trailing_silence > VOICE_MAX_EDGE_SILENCE_SECONDS:
-        raise VoiceReferenceGenerationError(
-            "Seed Audio inserted an overlong tail after the sample text: "
-            f"trailing_silence={trailing_silence:.3f}s"
-        )
-    timed_words = [
-        {
-            "text": word["text"],
-            "start_seconds": round(word["provider_start_seconds"], 6),
-            "end_seconds": round(word["provider_end_seconds"], 6),
-        }
-        for word in words
-    ]
-    return timed_words
-
-
-def _duration(path: Path) -> float:
-    try:
-        with wave.open(str(path), "rb") as source:
-            return source.getnframes() / float(source.getframerate())
-    except (OSError, wave.Error) as exc:
-        raise VoiceReferenceGenerationError(
-            f"Cannot inspect generated voice WAV {path}: {exc}"
-        ) from exc
-
-
 def _normalize_to_contract(source: Path, target: Path) -> float:
     """Normalize only the PCM transport format; preserve the authored timeline."""
 
@@ -356,183 +130,17 @@ def _normalize_to_contract(source: Path, target: Path) -> float:
         run_media_command(command, context="Voice PCM normalization")
         evidence = _wav_evidence(temporary)
         if evidence is None:
-            raise VoiceReferenceGenerationError(
+            raise VoiceAuthorityError(
                 f"Normalized voice does not meet the PCM transport contract: {target}"
             )
         temporary.replace(target)
         return evidence["duration_seconds"]
     except MediaCommandError as exc:
-        raise VoiceReferenceGenerationError(
+        raise VoiceAuthorityError(
             f"Could not normalize voice transport: {target}"
         ) from exc
     finally:
         temporary.unlink(missing_ok=True)
-
-
-def _provider_prompt(character: dict[str, Any]) -> str:
-    """Serialize the exact model-authored voice Prompt without added prose."""
-
-    return json.dumps(
-        character["voice_generation_prompt"], ensure_ascii=False, indent=2
-    )
-
-
-def _generate_one(
-    repository_root: Path,
-    character: dict[str, Any],
-    timeout: int,
-    *,
-    force_regenerate: bool,
-) -> tuple[str, dict[str, Any]]:
-    entity_id = character["entity_id"]
-    folder = repository_root / ASSET_MEDIA_RELATIVE_PATH / "characters" / entity_id
-    target = folder / "voice.wav"
-    expected_brief = _brief(character)
-    existing_voice = _existing_catalog_voice(repository_root, entity_id)
-    existing_brief = (
-        existing_voice.get("generation")
-        if isinstance(existing_voice, dict)
-        else None
-    )
-    if (
-        not force_regenerate
-        and _existing_voice_is_current(
-            target,
-            existing_brief,
-            expected_brief=expected_brief,
-        )
-        and isinstance(existing_brief, dict)
-        and isinstance(existing_brief.get("evidence"), dict)
-    ):
-        return entity_id, {
-            "description_en": character["voice_description_en"],
-            "reference": {
-                "path": target.relative_to(repository_root).as_posix(),
-                "uri": existing_brief["evidence"]["uri"],
-            },
-            "generation": existing_brief,
-        }
-
-    provider_prompt = _provider_prompt(character)
-
-    with tempfile.TemporaryDirectory(prefix=f"voice-{entity_id}-") as temporary_dir:
-        args = argparse.Namespace(
-            prompt=provider_prompt,
-            audio_ref=[],
-            image_ref=None,
-            output_format="wav",
-            sample_rate=VOICE_SAMPLE_RATE_HZ,
-            speech_rate=character["voice_speech_rate"],
-            loudness_rate=None,
-            pitch_rate=None,
-            enable_subtitle=True,
-            extra_json=None,
-            save_dir=temporary_dir,
-            store=False,
-            timeout=timeout,
-        )
-        try:
-            result = seedaudio.command_generate(args)
-            artifacts = result.get("artifacts")
-            if not isinstance(artifacts, list) or len(artifacts) != 1:
-                raise VoiceReferenceGenerationError(
-                    "Seed Audio returned no unique artifact"
-                )
-            source = Path(artifacts[0]["local_path"])
-            provider_duration = _duration(source)
-            word_timing = _subtitle_word_timing(
-                result.get("subtitle"),
-                expected_text=character["voice_sample_text_en"],
-                provider_duration_seconds=provider_duration,
-            )
-            staged_target = Path(temporary_dir) / "final" / "voice.wav"
-            final_duration = _normalize_to_contract(source, staged_target)
-            if (
-                abs(final_duration - provider_duration)
-                > VOICE_DURATION_TOLERANCE_SECONDS
-            ):
-                raise VoiceReferenceGenerationError(
-                    "Technical PCM conversion changed the authored duration: "
-                    f"provider={provider_duration:.6f}s, final={final_duration:.6f}s"
-                )
-            stored = provider_runtime.tos_upload_path(
-                staged_target, kind="inputs/audio"
-            )
-            uri = stored["public_url"]
-            folder.mkdir(parents=True, exist_ok=True)
-            ready = target.with_name(f".{target.name}.ready")
-            ready.unlink(missing_ok=True)
-            shutil.copyfile(staged_target, ready)
-            ready.replace(target)
-        except Exception as exc:
-            if "ready" in locals():
-                ready.unlink(missing_ok=True)
-            raise VoiceReferenceGenerationError(
-                f"Voice generation failed for {entity_id}: {exc}. Automatic retry "
-                "is disabled; obtain fresh human confirmation."
-            ) from exc
-    final_brief = {
-        **expected_brief,
-        "evidence": {
-            "uri": uri,
-            "words": word_timing,
-        },
-    }
-    return entity_id, {
-        "description_en": character["voice_description_en"],
-        "reference": {
-            "path": target.relative_to(repository_root).as_posix(),
-            "uri": uri,
-        },
-        "generation": final_brief,
-    }
-
-
-def ensure_voice_references(
-    characters: list[dict[str, Any]],
-    *,
-    repository_root: Path = REPOSITORY_ROOT,
-    timeout: int,
-    max_workers: int,
-    force_regenerate: set[str] | None = None,
-) -> dict[str, dict[str, Any]]:
-    """Generate/reuse natural-duration voice samples in deterministic plan order."""
-
-    if not characters:
-        return {}
-    results: dict[str, dict[str, Any]] = {}
-    failures: list[str] = []
-    with ThreadPoolExecutor(
-        max_workers=min(max_workers, len(characters)),
-        thread_name_prefix="voice-reference",
-    ) as executor:
-        forced = set(force_regenerate or set())
-        futures = {
-            executor.submit(
-                _generate_one,
-                repository_root.expanduser().resolve(),
-                character,
-                timeout,
-                force_regenerate=character["entity_id"] in forced,
-            ): character["entity_id"]
-            for character in characters
-        }
-        for future in as_completed(futures):
-            entity_id = futures[future]
-            try:
-                _, voice = future.result()
-                results[entity_id] = voice
-            except Exception as exc:
-                failures.append(f"{entity_id}: {exc}")
-    if failures:
-        raise VoiceReferenceGenerationError(
-            "Voice reference generation failed: " + " | ".join(sorted(failures))
-        )
-    return {
-        character["entity_id"]: results[character["entity_id"]]
-        for character in characters
-    }
-
 
 def _catalog_reference_file(repository_root: Path, raw_path: Any, label: str) -> Path:
     if not isinstance(raw_path, str) or not raw_path:
@@ -705,7 +313,7 @@ def validate_voice_authority(
 
     validated: list[dict[str, Any]] = []
     for asset_id, asset in sorted(catalog["assets"].items()):
-        if asset.get("type") != "character" or "voice" not in asset:
+        if asset.get("type") not in {"character", "voice_identity"} or "voice" not in asset:
             continue
         reference = asset["voice"]["reference"]
         audio_path = _catalog_reference_file(

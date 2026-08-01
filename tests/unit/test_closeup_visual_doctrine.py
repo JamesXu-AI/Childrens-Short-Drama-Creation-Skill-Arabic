@@ -16,18 +16,18 @@ from validate_storyboard import (  # noqa: E402
     _validate_shot_size_authority,
 )
 
-from narrated_fable_drama.contracts.screenplay.boundaries import (  # noqa: E402
+from arabic_short_drama.contracts.screenplay.boundaries import (  # noqa: E402
     _validate_shot_scale_grammar,
 )
-from narrated_fable_drama.contracts.segment.common import (  # noqa: E402
+from arabic_short_drama.contracts.segment.common import (  # noqa: E402
     ARABIC_SEEDANCE_DIALOGUE_REPLACEMENT_DIRECTIVE,
     ARABIC_SEEDANCE_NARRATION_REPLACEMENT_DIRECTIVE,
     SegmentRuntimeError,
 )
-from narrated_fable_drama.contracts.segment.prompt import (  # noqa: E402
+from arabic_short_drama.contracts.segment.prompt import (  # noqa: E402
     _validate_prompt,
 )
-from narrated_fable_drama.core.validation import StoryVideoError  # noqa: E402
+from arabic_short_drama.core.validation import StoryVideoError  # noqa: E402
 
 
 def _shot(
@@ -315,7 +315,8 @@ class CloseupVisualDoctrineTests(unittest.TestCase):
 
         validated = _validate_prompt(prompt, row, Path("segment-001.md"))
 
-        self.assertIn("من دون حركة فم لأي شخصية مرئية", validated)
+        self.assertIn("صوت سيدانس: ممنوع", validated)
+        self.assertIn("أفواه جميع الشخصيات المرئية مغلقة", validated)
 
     def test_segment_prompt_rejects_dialogue_directive_in_narration_mode(self) -> None:
         row = _prompt_row()

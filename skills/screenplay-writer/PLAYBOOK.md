@@ -1,10 +1,13 @@
-# Narrated Fable Drama Screenplay Writer
+# Arabic Short Drama Screenplay Writer
 
 Use only repository-local references, scripts, providers, and ordinary tools.
 Follow
-[Narrated Fable Drama Production Standard](../../references/narrated-fable-drama-production-standard.md)
+[Arabic Short Drama Production Standard](../../references/arabic-short-drama-production-standard.md)
 and
 [Human-in-the-Loop Guided Workflow](../../references/human-in-the-loop-guided-workflow.md).
+
+This department owns `workflow.py` and the internal `scripts/story_contract.py`;
+the shared package must not duplicate either implementation.
 
 ## Input and output
 

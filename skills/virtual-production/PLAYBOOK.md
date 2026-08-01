@@ -1,6 +1,10 @@
 # Virtual Production
 
-Read the repository [Narrated Fable Drama Production Standard](../../references/narrated-fable-drama-production-standard.md), the [Storyboard Contract](../previsualize-cinematography/references/storyboard-contract.md), the generation-time [Seedance 2.0 Prompt Authoring Contract](references/seedance-2-prompt-authoring-contract.md), [Engineered Prompt Guidance](references/natural-language-seedance-prompt.md), [Seedance Prompting Contract](references/seedance-2-prompt-guide-contract.md), the department's separate internal [Prompt Audit Contract](references/seedance-2-prompt-audit-contract.md), and the internal [ElevenLabs Segment Audio Contract](references/elevenlabs-segment-audio-contract.md).
+Read the repository [Arabic Short Drama Production Standard](../../references/arabic-short-drama-production-standard.md), the [Storyboard Contract](../previsualize-cinematography/references/storyboard-contract.md), the generation-time [Seedance 2.0 Prompt Authoring Contract](references/seedance-2-prompt-authoring-contract.md), [Engineered Prompt Guidance](references/natural-language-seedance-prompt.md), [Seedance Prompting Contract](references/seedance-2-prompt-guide-contract.md), the department's separate internal [Prompt Audit Contract](references/seedance-2-prompt-audit-contract.md), and the internal [ElevenLabs Segment Audio Contract](references/elevenlabs-segment-audio-contract.md).
+
+This department owns `workflow.py`, `scripts/generation/seedance.py`, and
+`scripts/generation/dubbing/`. They may depend on shared contracts, Provider
+transport, and ElevenLabs; the shared package must not contain their algorithms.
 
 ## Authority
 
@@ -54,11 +58,11 @@ provider's required `@ImageN` and `@VideoN` reference tokens. It must:
   `المكان والبيئة:`, and `الإضاءة والنبرة:` field in every Shot;
   select only one dominant camera family;
 - name the exact speaker for each line and put the exact Arabic words once in
-  `{braces}`; in `narration`, require the one invisible narrator's disposable
-  guide voice while every visible mouth remains closed; in `non_narration`,
-  require an on-camera story-character speaker's disposable guide performance to
-  drive authored mouth motion and forbid narrator/voiceover cues; remove every
-  generated voice after generation;
+  `{braces}`; in `narration`, forbid all Seedance audio, reserve the invisible
+  narrator's line for later ElevenLabs delivery, and keep every visible mouth
+  closed; in `non_narration`, require an on-camera story-character speaker's
+  disposable guide performance to drive authored mouth motion and forbid
+  narrator/voiceover cues; remove every generated voice after generation;
 - state whether the speaker is the absent external narrator in `narration` or a
   visible story character articulating dialogue in `non_narration`;
 - carry the Storyboard transition trigger: phrase or breath boundary, listener
@@ -68,7 +72,7 @@ provider's required `@ImageN` and `@VideoN` reference tokens. It must:
   image/video; in `non_narration`, include no narrator or storytelling transition;
 - preserve exact 16:9 composition and use the exact mode-selected audio directive:
   - `narration`:
-    `صوت سيدانس: ينشئ المسار الصوتي الأصلي الكامل للأجواء والحركة، ويؤدي راوٍ غير مرئي التعليق العربي المؤقت من دون حركة فم لأي شخصية مرئية؛ بعد التوليد يُحذف كل كلام مولد ويُستبدل بالتعليق العربي الدقيق من إليفن لابز، وتُمنع الموسيقى والترجمات.`
+    `صوت سيدانس: ممنوع؛ يولّد سيدانس الصورة فقط من دون أي مسار صوتي أو كلام أو أجواء أو مؤثرات أو موسيقى؛ يُضاف التعليق العربي الدقيق لاحقًا من إليفن لابز مع بقاء أفواه جميع الشخصيات المرئية مغلقة، وتُمنع الترجمات.`
   - `non_narration`:
     `صوت سيدانس: ينشئ المسار الصوتي الأصلي الكامل للأجواء والحركة، وتنطق الشخصية المرئية الحوار العربي لتوجيه حركة الفم؛ بعد التوليد يُحذف كل صوت شخصيات ويُستبدل بالحوار العربي الدقيق من إليفن لابز، وتُمنع الموسيقى والترجمات.`;
 - state the screenplay's exact approved Visual Style; resolution is supplied as
@@ -132,8 +136,10 @@ generate after the human approves that exact Segment Prompt:
   --task-dir TASK_DIR --segments segment-NNN
 ```
 
-Generate one Segment per approval. Require the audited replacement directive and
-submit `generate_audio=true`. Require the native audio stream,
+Generate one Segment per approval. Require the audited mode-selected directive.
+For `narration`, submit `generate_audio=false`, require a video-only Seedance
+source, and reject any returned Seedance audio stream. For `non_narration`, submit
+`generate_audio=true` and require the native audio stream.
 retain the untouched provider result as `seedance-source.mp4` in the published
 Segment directory,
 and publish `PICTURE_GENERATED` as soon as that source plus its provider last
@@ -144,8 +150,10 @@ Segment process may submit the reviewed successor while the current Segment
 continues its ElevenLabs build and audio gates. Use Segment-scoped execution
 locks; never run two provider or audio jobs for the same Segment.
 
-For the current Segment,
-remove only detected generated-speech intervals with bounded edge padding,
+For a `narration` Segment, add exact ElevenLabs narration over digital silence
+without inventing ambience, action effects, Foley, or music. For a
+`non_narration` Segment, remove only detected generated-speech intervals with
+bounded edge padding,
 verify the cleaned background contains no speech, preserve the original Seedance audio
 unchanged outside the cuts, hard-mute the complete mixed Seedance track inside
 every cut with short boundary fades, and

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from narrated_fable_drama.core.speech_rate import (
+from arabic_short_drama.core.speech_rate import (
     SpeechRateError,
     analyze_speech,
 )

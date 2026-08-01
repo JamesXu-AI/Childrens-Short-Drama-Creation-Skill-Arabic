@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from narrated_fable_drama.core.json_io import write_json_atomic
+from arabic_short_drama.core.json_io import write_json_atomic
 from .subtitle_style import (
     _format_srt,
     _format_vtt,

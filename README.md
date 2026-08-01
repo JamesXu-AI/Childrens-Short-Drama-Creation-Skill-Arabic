@@ -1,4 +1,4 @@
-# Narrated Fable Drama · 阿语寓言解说剧
+# Arabic Short Drama · 阿语寓言解说剧
 
 [English](README.en.md) · **中文**
 
@@ -251,11 +251,31 @@ story.md（故事 + 国家 + 分辨率 + 画面风格 + 叙事模式）
 `bootstrap` 创建或修复 `.venv`，以 editable 方式安装当前 checkout、运行依赖、
 TOS 依赖和开发工具；仅在 `pyproject.toml` 变化、仓库移动或环境损坏时重新同步。
 `doctor` 检查 Python 包、RAQM、FFmpeg/FFprobe。运行器把 Python、pytest、Ruff、
-pip、模型下载和临时缓存统一放在仓库根目录 `.cache/`。
+pip、模型下载和临时缓存统一放在仓库根目录 `.cache/`。每次运行会删除逃逸到源码
+目录的 `__pycache__` 和旧分发名 metadata；Python 文件路径发生移动时，只重置
+可再生的 `.cache/pycache`，不会碰 `.venv`、`workspace/` 或 Provider 产物。
+
+制作任务不再由 Codex 搜索目录并手工选择部门。所有创建、继续和恢复都先进入确定性
+Workflow Engine：
+
+```bash
+./scripts/repo.py workflow init --task my-fable
+./scripts/repo.py workflow status --task my-fable
+./scripts/repo.py workflow next --task my-fable
+./scripts/repo.py workflow continue --task my-fable
+```
+
+`next` 只读取六阶段注册表声明的直接产物和校验器，返回唯一当前阶段、Playbook、
+输入、输出、阻塞原因和下一工单。`continue` 只自动执行标记为安全的本地动作；
+Codex 工单用 `complete` 报告审查结果，人工停点用 `approve` / `reject`，远程动作只有
+在工单精确匹配后才能用 `execute --allow-provider` 显式执行。下面的六阶段手册解释
+部门契约，不再承担运行时路由。
 
 ### 创建任务
 
-任务位于 `workspace/tasks/`。任务根目录只放一个 UTF-8、非空的 `story.md`；它必须
+先用 `workflow init --task TASK` 创建唯一任务边界；返回的首张 Codex 工单负责写入
+`story.md`。任务位于 `workspace/tasks/`。完成接收后，任务根目录只放一个 UTF-8、
+非空的 `story.md`；它必须
 遵守 [`story-input-contract.md`](skills/screenplay-writer/references/story-input-contract.md)
 中的固定标题、Production Requirements 表和 Story 正文。不要创建任务表单、旁白
 JSON 或其他平行创作元数据。
@@ -349,9 +369,10 @@ delivery=<performance>; text="<exact target-language words>"
 
 生产设计写入 `TASK_DIR/direct-production-design/production-design-plan.json`；共享
 资产统一登记在 `workspace/assets/assets.json`，并按 `characters/`、`role-groups/`、
-`locations/`、`props/`、`costumes/` 分类。`Kind=individual` 必须有独立身份图，只有
-`Kind=anonymous_ensemble` 使用群组图。沉默角色保留视觉身份但不创建声音；
-`narration` 只给唯一外部旁白创建声音，`non_narration` 只给开口角色创建声音。
+`locations/`、`props/`、`costumes/` 分类。除 `narration` 的纯声音外部旁白外，
+`Kind=individual` 必须有独立身份图；外部旁白只登记为无视觉字段的
+`type=voice_identity`。只有 `Kind=anonymous_ensemble` 使用群组图。沉默角色保留视觉
+身份但不创建声音；`non_narration` 只给开口角色创建声音。
 
 任何 Seedream 调用前先检查语义复用和未登记文件：
 
@@ -367,7 +388,24 @@ delivery=<performance>; text="<exact target-language words>"
   --task-dir TASK_DIR --max-workers 4 \
   --codex-reuse-asset TARGET_ASSET_ID=SOURCE_ASSET_ID \
   --codex-regenerate-visual-asset TARGET_ASSET_ID \
-  --codex-accept-generated-visual-asset ASSET_ID=SOURCE_URI
+  --codex-reject-generated-visual-asset ASSET_ID=CLASS:DETAIL \
+  --codex-accept-generated-visual-asset ASSET_ID
+```
+
+拒绝语法只有三种：`visible_defect:REASON`、`prompt_mismatch:REASON`，以及仅在
+`SUBJECT` 精确匹配该资产结构化 `verified_exact_counts` 权威时使用的
+`verified_exact_count:SUBJECT`。普通缺陷理由不得推断身体部位数量或群组人数，也
+不得用量化的“全部可见”、遮挡或隐藏解剖去反推数量/拓扑；来源 Prompt 明确要求的
+可见特征被遮住，仍可作为 `prompt_mismatch`。
+
+初始构建只创建视觉资产和角色目录，不生成临时声音。Workflow 逐个检查说话角色，
+为缺失角色生成三个 ElevenLabs 预览，由 Codex 听取并选择后才保存唯一 Voice ID、
+正式参考 WAV 和字级时间证据。对应脚本使用 `--inspect`、`--preview-only` 和
+`--select-preview` 三个互斥动作；不要无参数自动选择：
+
+```bash
+./scripts/repo.py run skills/direct-production-design/scripts/generate_elevenlabs_role_voices.py \
+  --task-dir TASK_DIR --inspect
 ```
 
 ```bash
@@ -435,7 +473,7 @@ Prompt 自包含镜头顺序、动作、表演、精确阿语、嘴部状态、�
   --segment-script TASK_DIR/.pending/virtual-production/seedance-segment-scripts/segment-NNN.md
 ```
 
-在当前对话取得该段的一次明确确认后，只提交这一段的一次尝试：
+Workflow Engine 为当前 Prompt 摘要记录一次明确确认后，只提交这一段的一次尝试：
 
 ```bash
 ./scripts/repo.py run skills/virtual-production/scripts/generate_segment_videos.py \
@@ -524,25 +562,32 @@ master 必须等长并保留同步 ElevenLabs 阿语。最终放行需要两份 
 
 JSON 只能记录资产规划/查找、provider 当前尝试、生成媒体、技术 QC/修复参数和最终
 交付清单。禁止创建第二份剧本、Storyboard JSON、旁白/声音计划、翻译追踪、Prompt
-manifest、人工确认收据或私有创作账本；接受/重做决定留在当前对话中。
+manifest 或私有创作账本。`.pending/workflow/events.jsonl` 是唯一例外：它只保存
+`action_id`、直接输入摘要、执行结果和人工决定等技术控制事实，不得复制故事、对白、
+镜头或创作计划；输入变化后旧决定自动失效。
 
 ### 仓库与任务目录
 
 ```text
-create-narrated-fable-drama/
+arabic-short-drama/
 ├── AGENTS.md                         # 定位、检索和修改规则
 ├── README.md / README.en.md          # 用户指南 + 开发者参考
 ├── SKILL.md                          # 唯一入口、阶段路由和人工确认分类
 ├── agents/                           # 根 Skill 的界面元数据
 ├── references/                       # 全项目规范
 ├── scripts/validate_repository.py    # 仓库结构校验
-├── src/narrated_fable_drama/         # core、contracts、media、providers、CLI
-├── skills/                           # 六个内部部门及其 Playbook/脚本/引用
+├── src/arabic_short_drama/          # 控制内核、跨部门契约和共享基础设施
+├── skills/                           # 六个部门及其 workflow.py、Playbook 和实现
 ├── tests/unit/                       # 单元测试
 └── workspace/
     ├── assets/                       # 跨任务共享资产库
     └── tasks/                        # 制作任务
 ```
+
+`src/arabic_short_drama/` 不包含部门业务实现。中央 Workflow 只按固定注册表加载六个
+`skills/<department>/workflow.py`；配音、Seedance 和 Seedream 等单部门能力留在所属
+部门。跨部门共享的 ElevenLabs、Provider transport、媒体工具和产物契约保留在
+`src/`。
 
 ```text
 TASK_DIR/
@@ -576,14 +621,14 @@ Provider 只读取宿主进程环境，不自动加载仓库 `.env`；不要提�
 | Seedream 图片 | `ARK_BASE_URL`、`SEEDREAM_API_KEY`、`SEEDREAM_MODEL` |
 | Seedance 视频创建 | `ARK_BASE_URL`、`SEEDANCE_API_KEY`、`SEEDANCE_MODEL` |
 | Seedance 查询/取消 | `ARK_BASE_URL`、`SEEDANCE_API_KEY` |
-| SeedAudio 声音 | `SEEDAUDIO_API`、`SEEDAUDIO_API_KEY`、`SEEDAUDIO_MODEL` |
 | ElevenLabs 阿语语音 | `ELEVENLABS_API_KEY` |
 | TOS 持久化 | `STORAGE_TOS_REGION`、`STORAGE_TOS_ENDPOINT`、`STORAGE_TOS_BUCKET`、`STORAGE_TOS_ACCESS_KEY_ID`、`STORAGE_TOS_SECRET_ACCESS_KEY`、`STORAGE_TOS_KEY_PREFIX` |
 
-`ARK_BASE_URL` 与 `SEEDAUDIO_API` 必须是 HTTPS；Seedream 只接受代码声明的固定模型
-ID。Voice ID、来源、TTS 设置和字级时间只读根
-`workspace/assets/assets.json` 的角色 `voice` 记录，不使用任务映射、环境映射或角色
-sidecar。TTS 模型固定为 `eleven_multilingual_v2`；可选
+`ARK_BASE_URL` 必须是 HTTPS；Seedream 只接受代码声明的固定模型 ID。Voice ID、
+来源、TTS 设置和字级时间只读根
+`workspace/assets/assets.json` 的说话者资产 `voice` 记录：可视角色使用
+`type=character`，外部旁白使用无视觉字段的 `type=voice_identity`。不使用任务映射、
+环境映射或角色 sidecar。TTS 模型固定为 `eleven_multilingual_v2`；可选
 `ELEVENLABS_OUTPUT_FORMAT` 必须为 `mp3_*`，缺省 `mp3_44100_128`。阿语口音由角色
 资产中的中性城市利雅得沙特音色 Prompt 约束；仅 provider TTS 渲染可增加保守注音，
 不改变权威台词。
@@ -591,22 +636,23 @@ sidecar。TTS 模型固定为 `eleven_multilingual_v2`；可选
 安全检查配置状态而不打印密钥：
 
 ```bash
-./scripts/repo.py module narrated_fable_drama.providers.seedream --pretty config
-./scripts/repo.py module narrated_fable_drama.providers.seedance --pretty config
-./scripts/repo.py module narrated_fable_drama.providers.seedaudio --pretty config
-./scripts/repo.py module narrated_fable_drama.providers.elevenlabs --pretty config
+./scripts/repo.py run skills/direct-production-design/scripts/production_design/providers/seedream.py --pretty config
+./scripts/repo.py run skills/virtual-production/scripts/generation/seedance.py --pretty config
+./scripts/repo.py module arabic_short_drama.providers.elevenlabs --pretty config
 ```
 
-远程访问只能通过 `src/narrated_fable_drama/providers/`。如需移动仓库或 workspace，
-使用 `NARRATED_FABLE_DRAMA_ROOT`、`NARRATED_FABLE_DRAMA_WORKSPACE`；自定义根目录必须
-包含 `pyproject.toml` 和 `SKILL.md`。
+远程访问只能通过共享 Provider 模块或部门自有 Provider 适配器；所有适配器必须
+复用 `src/arabic_short_drama/providers/runtime.py`，不得在业务脚本复制认证、HTTP、
+上传或持久化逻辑。如需移动仓库或 workspace，使用 `ARABIC_SHORT_DRAMA_ROOT`、
+`ARABIC_SHORT_DRAMA_WORKSPACE`；自定义根目录必须包含 `pyproject.toml` 和
+`SKILL.md`。
 
 ### 常见阻断
 
 | 现象 | 原因与处理 |
 | --- | --- |
 | 写剧本前停止 | `story.md` 缺失或违反固定 Production Requirements；修复后重新验证 |
-| `Cannot find the narrated-fable repository` | 从仓库内运行，或设置有效的 `NARRATED_FABLE_DRAMA_ROOT` |
+| `Cannot find the Arabic short-drama repository` | 从仓库内运行，或设置有效的 `ARABIC_SHORT_DRAMA_ROOT` |
 | 无法导入共享包 | 运行 `./scripts/repo.py bootstrap --force` 修复 editable 安装 |
 | `speech_rate_gate` 失败 | 缩短精确台词，或增加所属 Shot/Segment 的说话时间 |
 | 角色/资产范围失败 | 检查 `Kind`、角色定义和最多 8 种视觉类型限制 |
@@ -640,7 +686,7 @@ sidecar。TTS 模型固定为 `eleven_multilingual_v2`；可选
 ### 进一步阅读
 
 - [`SKILL.md`](SKILL.md)：唯一公共入口、权威链、阶段路由和人工确认分类；
-- [`references/narrated-fable-drama-production-standard.md`](references/narrated-fable-drama-production-standard.md)：全项目制作标准；
+- [`references/arabic-short-drama-production-standard.md`](references/arabic-short-drama-production-standard.md)：全项目制作标准；
 - [`references/human-in-the-loop-guided-workflow.md`](references/human-in-the-loop-guided-workflow.md)：对话式导演控制和逐段授权；
-- [`src/narrated_fable_drama/providers/README.md`](src/narrated_fable_drama/providers/README.md)：统一远程 Provider 边界；
+- [`src/arabic_short_drama/providers/README.md`](src/arabic_short_drama/providers/README.md)：共享 Provider 基础设施与部门适配器边界；
 - `skills/<department>/PLAYBOOK.md`：当前阶段的部门输入、输出、职责和硬规则。

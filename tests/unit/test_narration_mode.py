@@ -2,16 +2,25 @@ from __future__ import annotations
 
 import pytest
 
-from narrated_fable_drama.contracts.screenplay.validation import (
+from arabic_short_drama.contracts.screenplay.validation import (
     _validate_narration_mode,
 )
-from narrated_fable_drama.contracts.segment.common import (
+from arabic_short_drama.contracts.segment.common import (
     ARABIC_SEEDANCE_DIALOGUE_REPLACEMENT_DIRECTIVE,
     ARABIC_SEEDANCE_NARRATION_REPLACEMENT_DIRECTIVE,
     SegmentRuntimeError,
     seedance_audio_directive_for_narration_mode,
 )
-from narrated_fable_drama.core.validation import StoryVideoError
+from arabic_short_drama.contracts.segment.audio import (
+    dubbing_audio_policy_is_current,
+)
+from arabic_short_drama.core.contract_ids import (
+    SEEDANCE_SILENT_PICTURE_NARRATION_CONTRACT,
+)
+from arabic_short_drama.core.validation import StoryVideoError
+from arabic_short_drama.core.project_domain import (
+    seedance_generate_audio_for_narration_mode,
+)
 
 
 def _screenplay(
@@ -167,14 +176,44 @@ def test_non_narration_rejects_narrator_or_storytelling_modes(
         _validate_narration_mode(_non_narration_screenplay(**changes))
 
 
-def test_seedance_audio_directive_keeps_narration_mouths_closed() -> None:
+def test_seedance_audio_directive_disables_narration_audio() -> None:
     directive = seedance_audio_directive_for_narration_mode("narration")
 
     assert directive == ARABIC_SEEDANCE_NARRATION_REPLACEMENT_DIRECTIVE
-    assert "من دون حركة فم لأي شخصية مرئية" in directive
+    assert "صوت سيدانس: ممنوع" in directive
+    assert "من دون أي مسار صوتي" in directive
+    assert "أفواه جميع الشخصيات المرئية مغلقة" in directive
+    assert seedance_generate_audio_for_narration_mode("narration") is False
+    assert seedance_generate_audio_for_narration_mode("non_narration") is True
     assert (
         seedance_audio_directive_for_narration_mode("non_narration")
         == ARABIC_SEEDANCE_DIALOGUE_REPLACEMENT_DIRECTIVE
     )
     with pytest.raises(SegmentRuntimeError, match="Unsupported narration mode"):
         seedance_audio_directive_for_narration_mode("unknown")
+
+
+def test_narration_dubbing_record_forbids_seedance_audio() -> None:
+    record = {
+        "contract": SEEDANCE_SILENT_PICTURE_NARRATION_CONTRACT,
+        "narration_mode": "narration",
+        "alignment_method": "storyboard_window_natural_phrase_atempo",
+        "sound_effects_audio_source": "none",
+        "native_audio_full_duration": False,
+        "elevenlabs_usage_scope": "arabic_dialogue_only",
+        "elevenlabs_non_dialogue_request_count": 0,
+        "dialogue_gap_fill_source": "digital_silence",
+        "seedance_generate_audio": False,
+        "seedance_audio_forbidden": True,
+        "seedance_audio_in_delivery": False,
+        "seedance_background_audio_retained": False,
+        "seedance_speech_forbidden": True,
+        "seedance_speech_in_delivery": False,
+        "seedance_clean_background_speech_gate": {"status": "NOT_APPLICABLE"},
+        "seedance_audio_edit": {"status": "NOT_APPLICABLE"},
+        "picture_frames_retimed": False,
+    }
+
+    assert dubbing_audio_policy_is_current(record, "narration") is True
+    record["seedance_generate_audio"] = True
+    assert dubbing_audio_policy_is_current(record, "narration") is False

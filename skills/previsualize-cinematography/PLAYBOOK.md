@@ -1,11 +1,14 @@
-# Narrated Fable Drama Previsualization
+# Arabic Short Drama Previsualization
 
 Follow
-[Narrated Fable Drama Production Standard](../../references/narrated-fable-drama-production-standard.md)
+[Arabic Short Drama Production Standard](../../references/arabic-short-drama-production-standard.md)
 and
 [Human-in-the-Loop Guided Workflow](../../references/human-in-the-loop-guided-workflow.md).
 Read [Video Cinematography Reference](video-cinematography/REFERENCE.md) only when
 choosing shot size or camera movement.
+
+This department owns `workflow.py`; the central Workflow Engine only loads it
+through the fixed six-stage registry.
 
 ## Inputs and output
 

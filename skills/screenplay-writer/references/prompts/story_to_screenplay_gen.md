@@ -1,4 +1,4 @@
-# AI-Narrated Fable Screenplay Prompt
+# Arabic Short Drama Screenplay Prompt
 
 ## Task
 
@@ -143,14 +143,15 @@ preparation, exact speech, listener reaction, and transition.
 
 Author exact Arabic speech for immediate replacement with mandatory ElevenLabs
 final speech. In `non_narration`, character lines also direct Seedance mouth
-performance; in `narration`, every visible character remains closed-mouth.
-Seedance owns all
-ambience and action sound; the complete mixed Seedance track is muted in dialogue
-intervals and preserved unchanged elsewhere
-cuts.
+performance, Seedance owns ambience and action sound, and the mixed track is
+muted in dialogue intervals and preserved elsewhere. In `narration`, every
+visible character remains closed-mouth, Seedance generates no audio, `Sound
+Effects Audio Source` is `none`, and exact ElevenLabs narration plays over digital
+silence.
 Every spoken line must contain Arabic
-script and no Latin letters. Author one continuous Seedance-native ambience
-design and every story-motivated native action effect. In replacement mode,
+script and no Latin letters. Only for `non_narration`, author one continuous
+Seedance-native ambience design and every story-motivated native action effect. In
+replacement mode,
 Seedance guide speech is disposable and must be removed; ElevenLabs generates
 dialogue only and music remains forbidden.
 Continuity Boundary `Audio Handoff` cells own cross-Segment ElevenLabs voice

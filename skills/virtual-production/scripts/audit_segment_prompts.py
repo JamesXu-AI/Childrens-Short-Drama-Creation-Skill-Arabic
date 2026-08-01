@@ -7,14 +7,14 @@ import argparse
 import json
 from pathlib import Path
 
-from narrated_fable_drama.contracts.segment import (
+from arabic_short_drama.contracts.segment import (
     SegmentRuntimeError,
     build_prompt_audit_record,
     prompt_audit_path,
     storyboard_segment_rows,
     write_json,
 )
-from narrated_fable_drama.core.contract_ids import (
+from arabic_short_drama.core.contract_ids import (
     SEEDANCE_PROMPT_INTERNAL_AUDIT_RUN_CONTRACT,
 )
 

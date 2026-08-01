@@ -7,7 +7,7 @@ import math
 from pathlib import Path
 from typing import Any
 
-from narrated_fable_drama.media.ffmpeg import require_binary, run
+from arabic_short_drama.media.ffmpeg import require_binary, run
 
 
 def frame_timestamps(video: Path) -> list[float]:

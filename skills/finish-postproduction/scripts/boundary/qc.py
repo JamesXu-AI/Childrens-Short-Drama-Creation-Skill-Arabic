@@ -10,9 +10,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from narrated_fable_drama.core.contract_ids import FINISH_BOUNDARY_QC_CONTRACT
-from narrated_fable_drama.media.ffmpeg import MediaCommandError
-from narrated_fable_drama.media.probe import probe_json, stream_by_type
+from arabic_short_drama.core.contract_ids import FINISH_BOUNDARY_QC_CONTRACT
+from arabic_short_drama.media.ffmpeg import MediaCommandError
+from arabic_short_drama.media.probe import probe_json, stream_by_type
 
 from .qc_evidence import (
     _boundary_directory,

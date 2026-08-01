@@ -7,8 +7,8 @@ import os
 import unittest
 from unittest import mock
 
-from narrated_fable_drama.providers import elevenlabs
-from narrated_fable_drama.providers.runtime import SeedMediaError
+from arabic_short_drama.providers import elevenlabs
+from arabic_short_drama.providers.runtime import SeedMediaError
 
 VOICE_SETTINGS = {
     "stability": 0.72,
@@ -93,7 +93,7 @@ class ElevenLabsEnvironmentTests(unittest.TestCase):
                 clear=True,
             ),
             mock.patch(
-                "narrated_fable_drama.providers.elevenlabs.urllib.request.urlopen",
+                "arabic_short_drama.providers.elevenlabs.urllib.request.urlopen",
                 return_value=_Response(),
             ),
         ):

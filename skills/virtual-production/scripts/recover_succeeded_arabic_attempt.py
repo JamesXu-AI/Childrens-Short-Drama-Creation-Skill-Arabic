@@ -7,25 +7,28 @@ import argparse
 import json
 from pathlib import Path
 
+from generation import seedance
 from generation.attempts import _completed_result
 from generation.common import SegmentGenerationError, read_json, write_json
+from generation.dubbing import embed_arabic_segment
 from generation.requests import discover_segments, request_payload
 from generation.reset import _probe_media
 
-from narrated_fable_drama.contracts.segment import sha256_file, sha256_json
-from narrated_fable_drama.core.arabic_pronunciation import (
+from arabic_short_drama.contracts.segment import (
+    dubbing_audio_policy_is_current,
+    sha256_file,
+    sha256_json,
+)
+from arabic_short_drama.core.arabic_pronunciation import (
     has_current_arabic_pronunciation_contract,
 )
-from narrated_fable_drama.core.contract_ids import (
+from arabic_short_drama.core.contract_ids import (
     GENERATED_SEGMENT_PRODUCTION_RECORD_CONTRACT,
-    SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT,
     VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONTRACT,
 )
-from narrated_fable_drama.core.project_context import load_project_context
-from narrated_fable_drama.core.project_domain import SPEECH_AUDIO_SOURCE
-from narrated_fable_drama.dubbing import embed_arabic_segment
-from narrated_fable_drama.providers import runtime as provider_runtime
-from narrated_fable_drama.providers import seedance
+from arabic_short_drama.core.project_context import load_project_context
+from arabic_short_drama.core.project_domain import SPEECH_AUDIO_SOURCE
+from arabic_short_drama.providers import runtime as provider_runtime
 
 
 def recover(
@@ -55,6 +58,11 @@ def recover(
         provider_task_id,
         timeout=request_timeout,
     )
+    legacy_narration_picture_recovery = (
+        str(segment["narration_mode"]) == "narration"
+        and request.get("generate_audio") is False
+        and result.get("generate_audio") is True
+    )
     if (
         result.get("status") != "succeeded"
         or result.get("id") != provider_task_id
@@ -62,7 +70,10 @@ def recover(
         or result.get("duration") != request.get("duration")
         or result.get("resolution") != request.get("resolution")
         or result.get("ratio") != request.get("ratio")
-        or result.get("generate_audio") != request.get("generate_audio")
+        or (
+            result.get("generate_audio") != request.get("generate_audio")
+            and not legacy_narration_picture_recovery
+        )
     ):
         raise SegmentGenerationError(
             f"{segment_id} provider task is not the succeeded authored request."
@@ -108,8 +119,15 @@ def recover(
     picture_probe = _probe_media(
         picture_path,
         timeout=min(request_timeout, 60),
-        require_audio=True,
+        require_audio=bool(segment["seedance_parameters"]["generate_audio"]),
     )
+    if (
+        not segment["seedance_parameters"]["generate_audio"]
+        and picture_probe.get("has_audio_stream") is True
+    ):
+        raise SegmentGenerationError(
+            f"{segment_id} narration recovery source contains forbidden Seedance audio."
+        )
     if (
         video_path.is_file()
         and video_path.stat().st_size > 0
@@ -126,36 +144,19 @@ def recover(
             request_timeout=request_timeout,
         )
         write_json(embedding_path, dubbing)
-    cleaned_gate = dubbing.get("seedance_clean_background_speech_gate")
-    audio_edit = dubbing.get("seedance_audio_edit")
     if (
-        dubbing.get("contract")
-        != SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT
-        or not has_current_arabic_pronunciation_contract(dubbing)
+        not has_current_arabic_pronunciation_contract(dubbing)
         or dubbing.get("language") != "Arabic"
         or dubbing.get("language_code") != "ar"
         or dubbing.get("speech_audio_source") != SPEECH_AUDIO_SOURCE
-        or dubbing.get("sound_effects_audio_source")
-        != "seedance_native"
-        or dubbing.get("native_audio_full_duration") is not True
-        or dubbing.get("elevenlabs_usage_scope") != "arabic_dialogue_only"
-        or dubbing.get("elevenlabs_non_dialogue_request_count") != 0
-        or dubbing.get("dialogue_gap_fill_source")
-        not in {
-            "digital_silence",
-            "not_required",
-        }
-        or dubbing.get("seedance_generate_audio") is not True
-        or dubbing.get("seedance_audio_in_delivery") is not True
-        or dubbing.get("seedance_background_audio_retained") is not True
-        or not isinstance(cleaned_gate, dict)
-        or cleaned_gate.get("status") != "PASS"
-        or not isinstance(audio_edit, dict)
-        or audio_edit.get("status") not in {"APPLIED", "NOT_REQUIRED"}
+        or not dubbing_audio_policy_is_current(
+            dubbing,
+            str(segment["narration_mode"]),
+        )
     ):
         raise SegmentGenerationError(
-            f"{segment_id} recovery requires a valid Seedance-native plus "
-            "ElevenLabs-dialogue audio build record."
+            f"{segment_id} recovery requires a valid mode-specific "
+            "ElevenLabs audio build record."
         )
     media_probe = _probe_media(
         video_path,
@@ -196,6 +197,7 @@ def recover(
         "seedance_background_media_probe": picture_probe,
         "dubbing": dubbing,
         "generate_audio": segment["seedance_parameters"]["generate_audio"],
+        "narration_mode": segment["narration_mode"],
         "seedance_audio_mode": segment["audio_policy"][
             "seedance_audio_mode"
         ],

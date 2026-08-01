@@ -5,9 +5,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from narrated_fable_drama.contracts.segment.handoff import load_segment_handoff
-from narrated_fable_drama.core.contract_ids import FINISH_SUBTITLE_CUES_CONTRACT
-from narrated_fable_drama.core.project_context import load_project_context
+from arabic_short_drama.contracts.segment.handoff import load_segment_handoff
+from arabic_short_drama.core.contract_ids import FINISH_SUBTITLE_CUES_CONTRACT
+from arabic_short_drama.core.project_context import load_project_context
 
 from .subtitle_alignment import (
     align_authoritative_cues,

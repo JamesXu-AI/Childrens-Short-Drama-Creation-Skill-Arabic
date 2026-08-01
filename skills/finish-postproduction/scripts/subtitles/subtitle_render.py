@@ -8,9 +8,9 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from narrated_fable_drama.media.ffmpeg import MediaCommandError
-from narrated_fable_drama.media.ffmpeg import run as run_media_command
-from narrated_fable_drama.media.probe import probe_json, stream_by_type
+from arabic_short_drama.media.ffmpeg import MediaCommandError
+from arabic_short_drama.media.ffmpeg import run as run_media_command
+from arabic_short_drama.media.probe import probe_json, stream_by_type
 
 from .subtitle_style import (
     SKILL_ROOT,

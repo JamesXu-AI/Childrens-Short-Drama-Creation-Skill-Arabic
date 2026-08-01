@@ -51,14 +51,24 @@
     "prompt_internal_audit_contract": "seedance-prompt-internal-audit",
     "provider_prompt_must_match_audited_hash": true,
     "camera_policy": "one_dominant_camera_move_per_shot",
-    "seedance_generate_audio": true,
-    "seedance_audio_mode": "original_audio_dialogue_replacement",
-    "seedance_audio_use": "retain_non_dialogue_original_audio_and_replace_all_character_speech",
+    "seedance_audio_by_narration_mode": {
+      "narration": {
+        "generate_audio": false,
+        "mode": "disabled_for_narration",
+        "use": "picture_only_elevenlabs_narration_added_later",
+        "sound_effects_source": "none"
+      },
+      "non_narration": {
+        "generate_audio": true,
+        "mode": "original_audio_dialogue_replacement",
+        "use": "retain_non_dialogue_original_audio_and_replace_all_character_speech",
+        "sound_effects_source": "seedance_native"
+      }
+    },
     "seedance_speech_forbidden": true,
     "seedance_background_audio_retained": "outside_dialogue_replacement_intervals",
     "seedance_audio_in_delivery": "non_dialogue_original_audio_only",
     "dialogue_source": "elevenlabs_final",
-    "sound_effects_source": "seedance_native",
     "dialogue_gap_fill_source": "digital_silence",
     "elevenlabs_usage_scope": "arabic_dialogue_only",
     "target_language": "Arabic",
@@ -82,5 +92,5 @@
       "medium_close_up"
     ]
   },
-  "provider_adapter_path": "src/narrated_fable_drama/providers/seedance.py"
+  "provider_adapter_path": "skills/virtual-production/scripts/generation/seedance.py"
 }

@@ -3,9 +3,9 @@ requires = ["setuptools>=69"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "create-narrated-fable-drama"
+name = "arabic-short-drama"
 version = "1.0.0"
-description = "Repository-local production workflow for 16:9 narrated fable dramas."
+description = "Deterministic production workflow for 16:9 Arabic short dramas."
 requires-python = ">=3.11"
 dependencies = [
   "faster-whisper>=1.2,<2",
@@ -23,7 +23,7 @@ dev = [
 ]
 
 [project.scripts]
-narrated-fable-drama = "narrated_fable_drama.cli:main"
+arabic-short-drama = "arabic_short_drama.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

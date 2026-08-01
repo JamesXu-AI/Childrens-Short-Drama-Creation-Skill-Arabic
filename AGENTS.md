@@ -4,6 +4,27 @@
 始终围绕当前交付物工作，同时避免把源码、长篇规范和近 1 GB 的 `workspace/`
 反复装入上下文。
 
+## 制作任务的强制控制入口
+
+当用户要求创建、继续、恢复、检查或推进一部短剧时，不得先搜索仓库、列出任务产物
+或自行判断阶段。第一条项目命令必须是：
+
+```bash
+./scripts/repo.py workflow next [--task TASK]
+```
+
+- 新任务先运行 `./scripts/repo.py workflow init --task TASK`，再按返回工单创作
+  `story.md`。
+- 只读取返回工单的 `playbook` 和 `inputs`，只写它声明的 `outputs`。
+- 完成 Codex 工单后重新运行 `workflow next`；安全本地动作交给 `workflow continue`。
+- 人工停点使用返回的精确 `action_id` 执行 `workflow approve` 或
+  `workflow reject`；Provider 动作只能以同一 `action_id` 显式执行。
+- `.pending/workflow/events.jsonl` 只保存带输入摘要的技术决定，不得保存故事、对白、
+  镜头或另一份创作计划。
+
+下面的检索流程只适用于源码、规范和测试修改；制作运行状态只能由 Workflow Engine
+判断，Codex 不得充当总控程序。
+
 ## 首要规则：始终守住当前任务
 
 任何时刻只维护一个“当前任务状态”，至少明确以下六项：
@@ -125,19 +146,23 @@ rg -n 'PATTERN' . \
 | 要找的内容 | 首选位置 | 常见相邻位置 |
 | --- | --- | --- |
 | 唯一入口、阶段路由、人工确认分类 | `SKILL.md` | `README.md`、`references/` |
-| 路径、项目上下文、JSON、通用校验、语速 | `src/narrated_fable_drama/core/` | `tests/unit/` |
-| 剧本 schema、解析、对白/表演契约 | `src/narrated_fable_drama/contracts/screenplay/` | `skills/screenplay-writer/` |
-| Storyboard 契约 | `src/narrated_fable_drama/contracts/storyboard.py`、`src/narrated_fable_drama/contracts/segment/storyboard.py` | `skills/previsualize-cinematography/` |
-| Segment prompt、handoff、execution、media 契约 | `src/narrated_fable_drama/contracts/segment/` | `skills/virtual-production/` |
-| 资产目录、角色范围 | `src/narrated_fable_drama/contracts/asset_catalog.py`、`src/narrated_fable_drama/contracts/role_scope.py` | `skills/direct-production-design/` |
-| Seedance、Seedream、SeedAudio 适配 | `src/narrated_fable_drama/providers/` | `src/narrated_fable_drama/providers/README.md` |
+| Workflow 内核、固定部门注册 | `src/arabic_short_drama/workflow/` | `skills/<department>/workflow.py` |
+| 路径、项目上下文、JSON、通用校验、语速 | `src/arabic_short_drama/core/` | `tests/unit/` |
+| `story.md` 输入契约 | `skills/screenplay-writer/scripts/story_contract.py` | `skills/screenplay-writer/scripts/task_input.py` |
+| 剧本 schema、解析、对白/表演契约 | `src/arabic_short_drama/contracts/screenplay/` | `skills/screenplay-writer/` |
+| Storyboard 契约 | `src/arabic_short_drama/contracts/storyboard.py`、`src/arabic_short_drama/contracts/segment/storyboard.py` | `skills/previsualize-cinematography/` |
+| Segment prompt、handoff、execution、media 契约 | `src/arabic_short_drama/contracts/segment/` | `skills/virtual-production/` |
+| 资产目录、角色范围 | `src/arabic_short_drama/contracts/asset_catalog.py`、`src/arabic_short_drama/contracts/role_scope.py` | `skills/direct-production-design/` |
+| ElevenLabs、共享 Provider transport | `src/arabic_short_drama/providers/` | `src/arabic_short_drama/providers/README.md` |
+| Seedream 适配 | `skills/direct-production-design/scripts/production_design/providers/` | `generate_visual_asset.py` |
+| Seedance、阿语配音 | `skills/virtual-production/scripts/generation/` | `generation/dubbing/` |
 | 剧本生成与校验 | `skills/screenplay-writer/scripts/` | 对应 `references/` |
 | 生产设计、图片和声音资产 | `skills/direct-production-design/scripts/` | 对应 `references/` |
 | 分镜与摄影预演 | `skills/previsualize-cinematography/scripts/` | 对应 `references/` |
 | 视频生成、尝试记录、边界预检 | `skills/virtual-production/scripts/` | 对应 `references/` |
 | 视频审查证据 | `skills/video-review/scripts/` | `skills/video-review/PLAYBOOK.md` |
 | 装配、字幕、修复、最终 QC | `skills/finish-postproduction/scripts/` | 对应 `references/`、`assets/` |
-| CLI 入口 | `src/narrated_fable_drama/cli.py` | `pyproject.toml` |
+| CLI 入口 | `src/arabic_short_drama/cli.py` | `pyproject.toml` |
 | 仓库结构校验 | `scripts/validate_repository.py` | `pyproject.toml` |
 | 回归测试 | `tests/unit/` | 与测试名对应的 `src/` 或 `skills/` 文件 |
 

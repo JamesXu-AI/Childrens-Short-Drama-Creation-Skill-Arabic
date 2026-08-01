@@ -13,7 +13,7 @@ from typing import Any
 
 from validate_segment_scripts import validate_task as validate_segment_scripts
 
-from narrated_fable_drama.contracts.segment import (
+from arabic_short_drama.contracts.segment import (
     CAPABILITY_PROFILE_RELATIVE,
     SCRIPT_DIR_RELATIVE,
     WHITE_MODEL_RESET_CONTRACT_RELATIVE,
@@ -26,9 +26,12 @@ from narrated_fable_drama.contracts.segment import (
     sha256_file,
     storyboard_segment_rows,
 )
-from narrated_fable_drama.contracts.segment.common import REPOSITORY_ROOT
-from narrated_fable_drama.core.contract_ids import (
+from arabic_short_drama.contracts.segment.common import REPOSITORY_ROOT
+from arabic_short_drama.core.contract_ids import (
     SEEDANCE_PROMPT_INTERNAL_AUDIT_CONTRACT,
+)
+from arabic_short_drama.core.project_domain import (
+    seedance_generate_audio_for_narration_mode,
 )
 
 PRODUCTION_DESIGN_VALIDATOR = (
@@ -569,18 +572,36 @@ def preflight_segment(
             "Seedance project policy must white-model every extension and allow "
             "only one consecutive predecessor-media handoff"
         )
+    narration_mode = str(parsed["metadata"]["narration_mode"])
+    expected_generate_audio = seedance_generate_audio_for_narration_mode(
+        narration_mode
+    )
+    expected_audio_mode = (
+        "original_audio_dialogue_replacement"
+        if expected_generate_audio
+        else "disabled_for_narration"
+    )
+    mode_policy = project_policy.get("seedance_audio_by_narration_mode", {}).get(
+        narration_mode,
+        {},
+    )
     if (
         parameters.get("model") != profile.get("model_id")
         or parameters.get("duration") != parsed["duration"]
         or parameters.get("generate_audio") is not parsed["generate_audio"]
-        or parameters.get("generate_audio") is not True
-        or parsed["generate_audio"] is not True
-        or parsed["seedance_audio_mode"]
-        != "original_audio_dialogue_replacement"
-        or project_policy.get("seedance_generate_audio") is not True
-        or project_policy.get("seedance_audio_mode")
-        != "original_audio_dialogue_replacement"
-        or capabilities.get("native_audio_generation") is not True
+        or parameters.get("generate_audio") is not expected_generate_audio
+        or parsed["generate_audio"] is not expected_generate_audio
+        or parsed["seedance_audio_mode"] != expected_audio_mode
+        or plan.get("audio_policy", {}).get("seedance_audio_mode")
+        != expected_audio_mode
+        or mode_policy.get("generate_audio") is not expected_generate_audio
+        or mode_policy.get("mode") != expected_audio_mode
+        or mode_policy.get("sound_effects_source")
+        != plan.get("audio_policy", {}).get("sound_effects_source")
+        or (
+            expected_generate_audio
+            and capabilities.get("native_audio_generation") is not True
+        )
     ):
         raise SegmentRuntimeError(
             f"{segment_id} is incompatible with the verified model"
@@ -700,9 +721,10 @@ def preflight_segment(
             ],
         },
         "quality_reset": expected_reset["strategy"],
-        "generate_audio": True,
+        "narration_mode": narration_mode,
+        "generate_audio": parameters["generate_audio"],
         "seedance_audio_mode": plan["audio_policy"]["seedance_audio_mode"],
-        "sound_effects_source": "seedance_native",
+        "sound_effects_source": plan["audio_policy"]["sound_effects_source"],
         "dialogue_gap_fill_source": (
             "digital_silence"
         ),

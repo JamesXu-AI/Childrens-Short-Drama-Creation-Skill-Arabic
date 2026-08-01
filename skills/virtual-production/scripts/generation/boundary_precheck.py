@@ -10,16 +10,16 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from narrated_fable_drama.contracts.boundary import (
+from arabic_short_drama.contracts.boundary import (
     NON_CUT_REVIEW_TRANSITION_CLASSES,
 )
-from narrated_fable_drama.core.contract_ids import (
+from arabic_short_drama.core.contract_ids import (
     GENERATED_SEGMENT_PRODUCTION_RECORD_CONTRACT,
     VIRTUAL_PRODUCTION_INCREMENTAL_BOUNDARY_PRECHECK_CONFIG_CONTRACT,
     VIRTUAL_PRODUCTION_INCREMENTAL_BOUNDARY_PRECHECK_CONTRACT,
 )
-from narrated_fable_drama.core.json_io import load_json_object
-from narrated_fable_drama.core.paths import ProjectPaths
+from arabic_short_drama.core.json_io import load_json_object
+from arabic_short_drama.core.paths import ProjectPaths
 
 REPOSITORY_ROOT = ProjectPaths.resolve(Path(__file__)).repository_root
 DEFAULT_CONFIG = (

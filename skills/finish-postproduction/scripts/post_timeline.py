@@ -10,31 +10,32 @@ from typing import Any
 
 from finishing.plan import materialize_kept_ranges
 
-from narrated_fable_drama.contracts.boundary import classify_boundary
-from narrated_fable_drama.contracts.screenplay import load_screenplay_file
-from narrated_fable_drama.contracts.segment import (
+from arabic_short_drama.contracts.boundary import classify_boundary
+from arabic_short_drama.contracts.screenplay import load_screenplay_file
+from arabic_short_drama.contracts.segment import (
+    dubbing_audio_policy_is_current,
     load_execution_plan,
     parse_segment_script,
     sha256_json,
     storyboard_segment_rows,
 )
-from narrated_fable_drama.core.arabic_pronunciation import (
+from arabic_short_drama.core.arabic_pronunciation import (
     has_current_arabic_pronunciation_contract,
 )
-from narrated_fable_drama.core.contract_ids import (
+from arabic_short_drama.core.contract_ids import (
     FINISH_DUBBED_AUDIO_TIMELINE_CONTRACT,
     FINISH_PICTURE_AUDIO_EDL_CONTRACT,
     GENERATED_SEGMENT_PRODUCTION_RECORD_CONTRACT,
-    SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT,
 )
-from narrated_fable_drama.core.json_io import load_json_object, write_json_atomic
-from narrated_fable_drama.core.project_context import load_project_context
-from narrated_fable_drama.core.project_domain import (
-    SOUND_EFFECTS_AUDIO_SOURCE,
+from arabic_short_drama.core.json_io import load_json_object, write_json_atomic
+from arabic_short_drama.core.project_context import load_project_context
+from arabic_short_drama.core.project_domain import (
     SPEECH_AUDIO_SOURCE,
+    seedance_generate_audio_for_narration_mode,
+    sound_effects_audio_source_for_narration_mode,
 )
-from narrated_fable_drama.media.ffmpeg import MediaCommandError
-from narrated_fable_drama.media.probe import (
+from arabic_short_drama.media.ffmpeg import MediaCommandError
+from arabic_short_drama.media.probe import (
     fraction_as_float,
     probe_json,
     stream_by_type,
@@ -126,38 +127,13 @@ def _validate_project_audio(task_dir: Path) -> dict[str, Any]:
     return context
 
 
-def _valid_segment_dubbing(dubbing: Any) -> bool:
+def _valid_segment_dubbing(dubbing: Any, narration_mode: str) -> bool:
     if not isinstance(dubbing, dict):
         return False
-    cleaned_gate = dubbing.get("seedance_clean_background_speech_gate")
-    audio_edit = dubbing.get("seedance_audio_edit")
     return (
-        dubbing.get("contract")
-        == SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT
-        and has_current_arabic_pronunciation_contract(dubbing)
+        has_current_arabic_pronunciation_contract(dubbing)
         and dubbing.get("speech_audio_source") == SPEECH_AUDIO_SOURCE
-        and dubbing.get("sound_effects_audio_source")
-        == SOUND_EFFECTS_AUDIO_SOURCE
-        and dubbing.get("native_audio_full_duration") is True
-        and dubbing.get("elevenlabs_usage_scope") == "arabic_dialogue_only"
-        and dubbing.get("elevenlabs_non_dialogue_request_count") == 0
-        and dubbing.get("dialogue_gap_fill_source")
-        in {
-            "digital_silence",
-            "not_required",
-        }
-        and dubbing.get("seedance_speech_forbidden") is True
-        and dubbing.get("seedance_speech_in_delivery") is False
-        and dubbing.get("picture_frames_retimed") is False
-        and dubbing.get("alignment_method")
-        == "seedance_detected_or_storyboard_window_natural_phrase_atempo"
-        and dubbing.get("seedance_generate_audio") is True
-        and dubbing.get("seedance_audio_in_delivery") is True
-        and dubbing.get("seedance_background_audio_retained") is True
-        and isinstance(cleaned_gate, dict)
-        and cleaned_gate.get("status") == "PASS"
-        and isinstance(audio_edit, dict)
-        and audio_edit.get("status") in {"APPLIED", "NOT_REQUIRED"}
+        and dubbing_audio_policy_is_current(dubbing, narration_mode)
     )
 
 
@@ -179,7 +155,7 @@ def discover_segments(
         raise TimelineError(
             "Stale-source inspection is allowed only for an explicit preview prefix"
         )
-    _validate_project_audio(task_dir)
+    project = _validate_project_audio(task_dir)
     story_plans, _ = _screenplay_story_plans(task_dir)
     if validation_through_segment_id is not None:
         story_ids = [str(item["segment_id"]) for item in story_plans]
@@ -239,7 +215,10 @@ def discover_segments(
         ):
             raise TimelineError(f"{segment_name} is not a completed generated Segment")
         dubbing = production_record.get("dubbing")
-        if not _valid_segment_dubbing(dubbing):
+        if not _valid_segment_dubbing(
+            dubbing,
+            str(project["narration_mode"]),
+        ):
             raise TimelineError(
                 f"{segment_name} lacks completed phrase-aligned ElevenLabs "
                 "Arabic embedding"
@@ -308,6 +287,14 @@ def compile_timelines(
     runtime_limit_seconds: float = MAX_FINAL_RUNTIME_SECONDS,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     task_dir = task_dir.expanduser().resolve()
+    project = load_project_context(task_dir)
+    narration_mode = str(project["narration_mode"])
+    seedance_generate_audio = seedance_generate_audio_for_narration_mode(
+        narration_mode
+    )
+    sound_effects_source = sound_effects_audio_source_for_narration_mode(
+        narration_mode
+    )
     records = records if records is not None else discover_segments(task_dir)
     if not records:
         raise TimelineError("No generated Segment media found")
@@ -404,14 +391,18 @@ def compile_timelines(
                 "purpose": (
                     "elevenlabs_exact_arabic_dialogue_with_seedance_original_"
                     "nondialogue_audio_and_seedance_native_gap_fill"
+                    if seedance_generate_audio
+                    else "elevenlabs_exact_arabic_narration_over_silence"
                 ),
                 "has_source_audio": True,
                 "voice_audio_source": "elevenlabs_voice_id",
                 "dialogue_source": "elevenlabs",
                 "native_ambience_source": (
                     "seedance_original_nondialogue_plus_native_gap_fill"
+                    if seedance_generate_audio
+                    else "none"
                 ),
-                "action_sound_effects_source": "seedance_native",
+                "action_sound_effects_source": sound_effects_source,
                 "background_music_source": "none",
                 "seedance_background_music": False,
                 "preserve_lip_sync": True,
@@ -526,23 +517,32 @@ def compile_timelines(
         "picture_events": picture_events,
         "boundaries": boundaries,
     }
-    replacement_segment_ids = [record.segment_name for record in records]
+    replacement_segment_ids = (
+        [record.segment_name for record in records]
+        if seedance_generate_audio
+        else []
+    )
     audio_timeline = {
         "contract": FINISH_DUBBED_AUDIO_TIMELINE_CONTRACT,
         "duration_seconds": round(cursor, 6),
         "native_audio_policy": {
-            "seedance_generate_audio": True,
+            "narration_mode": narration_mode,
+            "seedance_generate_audio": seedance_generate_audio,
             "seedance_audio_use": (
                 "non_dialogue_original_audio_after_character_speech_replacement"
+                if seedance_generate_audio
+                else "none_seedance_audio_disabled_for_narration"
             ),
-            "seedance_audio_in_delivery": True,
+            "seedance_audio_in_delivery": seedance_generate_audio,
             "seedance_speech_in_delivery": False,
             "voice_audio_source": "elevenlabs_voice_id",
             "dialogue_source": "elevenlabs",
             "native_ambience_source": (
                 "seedance_original_nondialogue_and_native_gap_fill"
+                if seedance_generate_audio
+                else "none"
             ),
-            "action_sound_effects_source": "seedance_native",
+            "action_sound_effects_source": sound_effects_source,
             "elevenlabs_usage_scope": "arabic_dialogue_only",
             "seedance_background_music": False,
             "background_music_source": "none",

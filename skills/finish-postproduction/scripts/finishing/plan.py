@@ -11,11 +11,11 @@ import hashlib
 from pathlib import Path
 from typing import Any
 
-from narrated_fable_drama.core.contract_ids import (
+from arabic_short_drama.core.contract_ids import (
     FINISH_POSTPRODUCTION_EVIDENCE_CONTRACT,
     POSTPRODUCTION_REPAIR_PLAN_CONTRACT,
 )
-from narrated_fable_drama.core.json_io import load_json_object
+from arabic_short_drama.core.json_io import load_json_object
 
 DECISION_AUTHORITY = "editor-restoration-master-model"
 BOUNDARY_WINDOW_SECONDS = 3.0

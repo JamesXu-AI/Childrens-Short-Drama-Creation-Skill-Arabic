@@ -9,8 +9,8 @@ from pathlib import Path
 
 from assemble_segment_videos import render_picture_lock
 from finishing.plan import RepairPlanError, ensure_renderable, load_repair_plan
-from narrated_fable_drama.core.project_context import load_project_context
-from narrated_fable_drama.media.ffmpeg import MediaCommandError
+from arabic_short_drama.core.project_context import load_project_context
+from arabic_short_drama.media.ffmpeg import MediaCommandError
 from post_timeline import TimelineError, compile_timelines, discover_segments
 
 

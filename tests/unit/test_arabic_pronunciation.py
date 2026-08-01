@@ -3,10 +3,20 @@ from __future__ import annotations
 import base64
 import json
 import os
+import sys
 import unittest
+from pathlib import Path
 from unittest import mock
 
-from narrated_fable_drama.core.arabic_pronunciation import (
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+VIRTUAL_PRODUCTION_SCRIPTS = (
+    REPOSITORY_ROOT / "skills" / "virtual-production" / "scripts"
+)
+sys.path.insert(0, str(VIRTUAL_PRODUCTION_SCRIPTS))
+
+from generation.dubbing.arabic_segment import _source_word_spans  # noqa: E402
+
+from arabic_short_drama.core.arabic_pronunciation import (  # noqa: E402
     ACCENT_PROFILE_ID,
     ArabicPronunciationError,
     compile_arabic_tts_text,
@@ -14,8 +24,7 @@ from narrated_fable_drama.core.arabic_pronunciation import (
     strip_arabic_diacritics,
     validate_arabic_tts_text,
 )
-from narrated_fable_drama.dubbing.arabic_segment import _source_word_spans
-from narrated_fable_drama.providers import elevenlabs
+from arabic_short_drama.providers import elevenlabs  # noqa: E402
 
 
 class ArabicPronunciationTests(unittest.TestCase):
@@ -110,7 +119,7 @@ class ArabicPronunciationTests(unittest.TestCase):
                 clear=True,
             ),
             mock.patch(
-                "narrated_fable_drama.providers.elevenlabs.urllib.request.urlopen",
+                "arabic_short_drama.providers.elevenlabs.urllib.request.urlopen",
                 return_value=_Response(),
             ) as urlopen,
         ):

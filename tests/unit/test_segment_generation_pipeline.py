@@ -30,10 +30,10 @@ from preflight_segment import (  # noqa: E402
     _require_current_asset_department_gate,
 )
 
-from narrated_fable_drama.contracts.segment import (  # noqa: E402
+from arabic_short_drama.contracts.segment import (  # noqa: E402
     SegmentRuntimeError,
 )
-from narrated_fable_drama.core.contract_ids import (  # noqa: E402
+from arabic_short_drama.core.contract_ids import (  # noqa: E402
     ARABIC_PRONUNCIATION_CONTRACT,
     SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT,
     SEEDANCE_PROMPT_INTERNAL_AUDIT_CONTRACT,
@@ -43,6 +43,7 @@ from narrated_fable_drama.core.contract_ids import (  # noqa: E402
 def _dubbing_record() -> dict[str, object]:
     return {
         "contract": SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT,
+        "narration_mode": "non_narration",
         "language_code": "ar",
         "language_code_sent": False,
         "tts_model_id": "eleven_multilingual_v2",
@@ -60,6 +61,7 @@ def _dubbing_record() -> dict[str, object]:
         "elevenlabs_non_dialogue_request_count": 0,
         "dialogue_gap_fill_source": "digital_silence",
         "seedance_generate_audio": True,
+        "seedance_audio_forbidden": False,
         "seedance_audio_in_delivery": True,
         "seedance_background_audio_retained": True,
         "seedance_speech_forbidden": True,
@@ -182,6 +184,7 @@ class SegmentGenerationPipelineTests(unittest.TestCase):
                 "segment_prompt_sha256": "prompt-sha",
                 "seedance_execution_plan_sha256": "execution-sha",
                 "operation": "multimodal_reference",
+                "narration_mode": "non_narration",
                 "prompt_audit": {
                     "contract": SEEDANCE_PROMPT_INTERNAL_AUDIT_CONTRACT,
                     "status": "PASS",
@@ -201,6 +204,7 @@ class SegmentGenerationPipelineTests(unittest.TestCase):
             )
             segment = {
                 "generation_task_id": "segment-001",
+                "narration_mode": "non_narration",
                 "script_sha256": "prompt-sha",
                 "execution_plan_sha256": "execution-sha",
                 "operation": "multimodal_reference",

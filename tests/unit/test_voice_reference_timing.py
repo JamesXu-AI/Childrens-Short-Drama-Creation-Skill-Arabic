@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -12,10 +13,10 @@ sys.path.insert(
 )
 
 from generate_elevenlabs_role_voices import (  # noqa: E402
-    RoleVoiceGenerationError,
-    _resolved_preview_seed,
     _speaking_characters,
     _voice_design_prompt,
+    _voice_name,
+    inspect_role_voices,
 )
 from voice_reference_generation import (  # noqa: E402
     VOICE_MAX_INTERNAL_WORD_GAP_SECONDS,
@@ -27,6 +28,34 @@ from voice_reference_generation import (  # noqa: E402
 
 
 class VoiceReferenceTimingTests(unittest.TestCase):
+    def test_inspection_requests_previews_for_the_first_missing_voice(self) -> None:
+        with (
+            tempfile.TemporaryDirectory() as temporary_dir,
+            patch(
+                "generate_elevenlabs_role_voices.load_project_context",
+                return_value={
+                    "target_language": "Arabic",
+                    "speech_audio_source": "elevenlabs_dubbed",
+                },
+            ),
+            patch(
+                "generate_elevenlabs_role_voices._speaking_characters",
+                return_value=[{"entity_id": "narrator"}],
+            ),
+            patch(
+                "generate_elevenlabs_role_voices._load_catalog_voice_bindings",
+                return_value={},
+            ),
+        ):
+            self.assertEqual(
+                inspect_role_voices(Path(temporary_dir)),
+                {
+                    "status": "PREVIEW_REQUIRED",
+                    "entity_id": "narrator",
+                    "reason": "missing role voice",
+                },
+            )
+
     def test_voice_gender_is_authored_per_story_not_pronunciation_policy(
         self,
     ) -> None:
@@ -38,7 +67,6 @@ class VoiceReferenceTimingTests(unittest.TestCase):
                 )
                 character = {
                     "entity_id": "narrator",
-                    "speaks": True,
                     "voice_description_en": description,
                     "voice_sample_text_en": (
                         "في صباح هادئ فوق الوادي، حملت النحلتان الصغيرتان جرة "
@@ -56,30 +84,26 @@ class VoiceReferenceTimingTests(unittest.TestCase):
 
                 with patch(
                     "generate_elevenlabs_role_voices._load_plan",
-                    return_value={"characters": [character]},
+                    return_value={"characters": [], "voice_identities": [character]},
                 ):
                     self.assertEqual(
                         _speaking_characters(Path("/task")),
-                        [character],
+                        [{**character, "_catalog_asset_type": "voice_identity"}],
                     )
                 self.assertIn(
                     f"adult {gender} Saudi Arabic voice",
                     _voice_design_prompt(character),
                 )
 
-    def test_voice_design_preview_uses_fresh_traceable_seed(self) -> None:
-        with patch(
-            "generate_elevenlabs_role_voices.secrets.randbelow",
-            return_value=991827,
-        ) as randbelow:
-            self.assertEqual(
-                _resolved_preview_seed(None),
-                (991827, "fresh_random"),
-            )
-        randbelow.assert_called_once_with(2147483648)
-        self.assertEqual(_resolved_preview_seed(17), (17, "explicit"))
-        with self.assertRaises(RoleVoiceGenerationError):
-            _resolved_preview_seed(2147483648)
+    def test_voice_name_supports_any_screenplay_speaker(self) -> None:
+        self.assertEqual(
+            _voice_name("narrator"),
+            "Arabic Short Drama Narrator",
+        )
+        self.assertEqual(
+            _voice_name("kind-night-bird"),
+            "Arabic Short Drama Kind Night Bird",
+        )
 
     def test_arabic_punctuation_allows_a_natural_phrase_pause(self) -> None:
         self.assertEqual(

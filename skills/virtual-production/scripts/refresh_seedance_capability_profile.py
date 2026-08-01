@@ -10,19 +10,23 @@ import os
 from pathlib import Path
 from typing import Any
 
-from narrated_fable_drama.core.contract_ids import (
+from generation import seedance
+
+from arabic_short_drama.core.contract_ids import (
     SEEDANCE_CAPABILITY_PROFILE_CONTRACT,
     SEEDANCE_PROMPT_INTERNAL_AUDIT_CONTRACT,
 )
-from narrated_fable_drama.core.paths import ProjectPaths
-from narrated_fable_drama.providers import seedance
+from arabic_short_drama.core.paths import ProjectPaths
 
 REPOSITORY_ROOT = ProjectPaths.resolve(Path(__file__)).repository_root
 
 
 def refresh(task_dir: Path) -> dict[str, Any]:
     task_dir = task_dir.expanduser().resolve(strict=True)
-    adapter_path = REPOSITORY_ROOT / "src/narrated_fable_drama/providers/seedance.py"
+    adapter_path = (
+        REPOSITORY_ROOT
+        / "skills/virtual-production/scripts/generation/seedance.py"
+    )
     if not adapter_path.is_file():
         raise RuntimeError("Current repository Seedance adapter is missing")
     model_id = seedance.model_id()
@@ -79,18 +83,29 @@ def refresh(task_dir: Path) -> dict[str, Any]:
             ),
             "provider_prompt_must_match_audited_hash": True,
             "camera_policy": "one_dominant_camera_move_per_shot",
-            "seedance_generate_audio": True,
-            "seedance_audio_mode": "original_audio_dialogue_replacement",
-            "seedance_audio_use": (
-                "retain_non_dialogue_original_audio_and_replace_all_character_speech"
-            ),
+            "seedance_audio_by_narration_mode": {
+                "narration": {
+                    "generate_audio": False,
+                    "mode": "disabled_for_narration",
+                    "use": "picture_only_elevenlabs_narration_added_later",
+                    "sound_effects_source": "none",
+                },
+                "non_narration": {
+                    "generate_audio": True,
+                    "mode": "original_audio_dialogue_replacement",
+                    "use": (
+                        "retain_non_dialogue_original_audio_and_replace_all_"
+                        "character_speech"
+                    ),
+                    "sound_effects_source": "seedance_native",
+                },
+            },
             "seedance_speech_forbidden": True,
             "seedance_background_audio_retained": (
                 "outside_dialogue_replacement_intervals"
             ),
             "seedance_audio_in_delivery": "non_dialogue_original_audio_only",
             "dialogue_source": "elevenlabs_final",
-            "sound_effects_source": "seedance_native",
             "dialogue_gap_fill_source": (
                 "digital_silence"
             ),

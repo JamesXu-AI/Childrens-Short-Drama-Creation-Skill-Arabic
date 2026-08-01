@@ -13,16 +13,17 @@ SOURCE_ROOT = REPOSITORY_ROOT / "src"
 if str(SOURCE_ROOT) not in sys.path:
     sys.path.insert(0, str(SOURCE_ROOT))
 
-from narrated_fable_drama.core.contract_ids import (  # noqa: E402
-    VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONTRACT,
-)
-from narrated_fable_drama.core.json_io import (  # noqa: E402
-    load_json_object,
-    write_json_atomic,
-)
-from narrated_fable_drama.dubbing import (  # noqa: E402
+from generation.dubbing import (  # noqa: E402
     ArabicSegmentEmbeddingError,
     embed_arabic_segment,
+)
+
+from arabic_short_drama.core.contract_ids import (  # noqa: E402
+    VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONTRACT,
+)
+from arabic_short_drama.core.json_io import (  # noqa: E402
+    load_json_object,
+    write_json_atomic,
 )
 
 

@@ -14,7 +14,7 @@ from review.voice_identity import (
     prepare_segment_voice_identity_gate,
 )
 
-from narrated_fable_drama.core.json_io import (
+from arabic_short_drama.core.json_io import (
     load_json_object,
     write_json_atomic,
 )

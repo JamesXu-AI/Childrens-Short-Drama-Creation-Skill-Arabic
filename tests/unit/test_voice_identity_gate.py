@@ -29,7 +29,7 @@ from review.voice_identity import (  # noqa: E402
     load_config,
 )
 
-from narrated_fable_drama.core.contract_ids import (  # noqa: E402
+from arabic_short_drama.core.contract_ids import (  # noqa: E402
     ARABIC_PRONUNCIATION_CONTRACT,
     GENERATED_SEGMENT_PRODUCTION_RECORD_CONTRACT,
     SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT,
@@ -213,6 +213,7 @@ class VoiceIdentityGateTests(unittest.TestCase):
             record = json.loads(record_path.read_text(encoding="utf-8"))
             record["dubbing"] = {
                 "contract": SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT,
+                "narration_mode": "non_narration",
                 "language_code": "ar",
                 "language_code_sent": False,
                 "tts_model_id": "eleven_multilingual_v2",
@@ -231,7 +232,11 @@ class VoiceIdentityGateTests(unittest.TestCase):
                 "dialogue_gap_fill_source": (
                     "digital_silence"
                 ),
+                "alignment_method": (
+                    "seedance_detected_or_storyboard_window_natural_phrase_atempo"
+                ),
                 "seedance_generate_audio": True,
+                "seedance_audio_forbidden": False,
                 "seedance_audio_in_delivery": True,
                 "seedance_background_audio_retained": True,
                 "seedance_speech_forbidden": True,
@@ -242,6 +247,7 @@ class VoiceIdentityGateTests(unittest.TestCase):
                 "seedance_audio_edit": {
                     "status": "APPLIED",
                 },
+                "picture_frames_retimed": False,
             }
             record_path.write_text(json.dumps(record), encoding="utf-8")
             record["voice_identity_gate"] = {

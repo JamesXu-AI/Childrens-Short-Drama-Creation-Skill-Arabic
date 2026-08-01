@@ -1,4 +1,4 @@
-# AI-Narrated Fable Production Script Contract
+# Arabic Short Drama Production Script Contract
 
 This file owns the exact `screenplay.md` table syntax. Creative decisions belong
 to `references/prompts/story_to_screenplay_gen.md`.
@@ -63,10 +63,11 @@ Opening Event
 Ending Event and Obligation
 ```
 
-`Production Type` is `ai_narrated_fable_drama`; `Aspect Ratio` is `16:9`;
+`Production Type` is `arabic_short_drama`; `Aspect Ratio` is `16:9`;
 `Target Language` is exactly `Arabic`; and `Speech Audio Source` is
-`elevenlabs_dubbed`. `Sound Effects Audio Source` is exactly
-`seedance_native`. ElevenLabs generates Arabic dialogue only. `Visual Style`,
+`elevenlabs_dubbed`. `Sound Effects Audio Source` is `none` for `narration` and
+`seedance_native` for `non_narration`. ElevenLabs generates Arabic speech only.
+`Visual Style`,
 `Resolution`, `Target Country`, and `Narration Mode` copy the exact validated
 values from `story.md`. `Narration Mode` is `narration` or
 `non_narration`; `narration` is the intake default. `Resolution` is one

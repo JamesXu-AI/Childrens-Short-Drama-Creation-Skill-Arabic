@@ -28,9 +28,9 @@ from finishing.plan import (
     ensure_renderable,
     load_repair_plan,
 )
-from narrated_fable_drama.core.project_context import load_project_context
-from narrated_fable_drama.core.json_io import write_json_atomic
-from narrated_fable_drama.media.ffmpeg import (
+from arabic_short_drama.core.project_context import load_project_context
+from arabic_short_drama.core.json_io import write_json_atomic
+from arabic_short_drama.media.ffmpeg import (
     MediaCommandError,
     run as run_media_command,
 )

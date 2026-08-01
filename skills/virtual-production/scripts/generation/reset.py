@@ -7,26 +7,26 @@ import json
 from pathlib import Path
 from typing import Any
 
-from narrated_fable_drama.contracts.segment import (
+from arabic_short_drama.contracts.segment import (
     WHITE_MODEL_RESET_CONTRACT_RELATIVE,
     sha256_file,
 )
-from narrated_fable_drama.core.contract_ids import (
+from arabic_short_drama.core.contract_ids import (
     SEEDANCE_WHITE_MODEL_QUALITY_RESET_CONTRACT,
     SEEDANCE_WHITE_MODEL_QUALITY_RESET_RECORD_CONTRACT,
     SEEDANCE_WHITE_MODEL_QUALITY_RESET_SUBMISSION_CONTRACT,
 )
-from narrated_fable_drama.media.ffmpeg import (
+from arabic_short_drama.media.ffmpeg import (
     MediaCommandError,
     require_binary,
 )
-from narrated_fable_drama.media.ffmpeg import (
+from arabic_short_drama.media.ffmpeg import (
     run as run_media_command,
 )
-from narrated_fable_drama.media.probe import probe_json
-from narrated_fable_drama.providers import runtime as provider_runtime
-from narrated_fable_drama.providers import seedance
+from arabic_short_drama.media.probe import probe_json
+from arabic_short_drama.providers import runtime as provider_runtime
 
+from . import seedance
 from .common import (
     DEPARTMENT_DIRNAME,
     MAX_WHITE_MODEL_RESET_ATTEMPTS,

@@ -8,23 +8,27 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from narrated_fable_drama.contracts.segment.common import (
+from arabic_short_drama.contracts.segment.common import (
     SCRIPT_DIR_RELATIVE,
     sha256_file,
 )
-from narrated_fable_drama.core.arabic_pronunciation import (
+from arabic_short_drama.contracts.segment.audio import (
+    dubbing_audio_policy_is_current,
+)
+from arabic_short_drama.core.arabic_pronunciation import (
     ACCENT_PROFILE_ID,
     GRAMMATICAL_GENDER_POLICY,
     TTS_MODEL_ID,
 )
-from narrated_fable_drama.core.contract_ids import (
+from arabic_short_drama.core.contract_ids import (
     ARABIC_PRONUNCIATION_CONTRACT,
     GENERATED_SEGMENT_PRODUCTION_RECORD_CONTRACT,
-    SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT,
     VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONTRACT,
 )
-from narrated_fable_drama.core.paths import ProjectPaths
-from narrated_fable_drama.core.project_domain import SPEECH_AUDIO_SOURCE
+from arabic_short_drama.core.paths import ProjectPaths
+from arabic_short_drama.core.project_context import load_project_context
+from arabic_short_drama.core.project_domain import SPEECH_AUDIO_SOURCE
+from arabic_short_drama.core.project_domain import NARRATION_MODES, ProjectDomainError
 
 from .common import (
     DEPARTMENT_DIRNAME,
@@ -55,15 +59,11 @@ def _segment_directory(task_dir: Path, segment_id: str) -> Path:
     )
 
 
-def _valid_current_audio_build(dubbing: Any) -> bool:
+def _valid_current_audio_build(dubbing: Any, narration_mode: str) -> bool:
     if not isinstance(dubbing, dict):
         return False
-    cleaned_gate = dubbing.get("seedance_clean_background_speech_gate")
-    audio_edit = dubbing.get("seedance_audio_edit")
     return (
-        dubbing.get("contract")
-        == SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT
-        and dubbing.get("language_code_sent") is False
+        dubbing.get("language_code_sent") is False
         and dubbing.get("tts_model_id") == TTS_MODEL_ID
         and dubbing.get("accent_profile_id") == ACCENT_PROFILE_ID
         and dubbing.get("grammatical_gender_policy")
@@ -71,25 +71,7 @@ def _valid_current_audio_build(dubbing: Any) -> bool:
         and dubbing.get("pronunciation_contract")
         == ARABIC_PRONUNCIATION_CONTRACT
         and dubbing.get("speech_audio_source") == SPEECH_AUDIO_SOURCE
-        and dubbing.get("sound_effects_audio_source")
-        == "seedance_native"
-        and dubbing.get("native_audio_full_duration") is True
-        and dubbing.get("elevenlabs_usage_scope") == "arabic_dialogue_only"
-        and dubbing.get("elevenlabs_non_dialogue_request_count") == 0
-        and dubbing.get("dialogue_gap_fill_source")
-        in {
-            "digital_silence",
-            "not_required",
-        }
-        and dubbing.get("seedance_speech_forbidden") is True
-        and dubbing.get("seedance_speech_in_delivery") is False
-        and dubbing.get("seedance_generate_audio") is True
-        and dubbing.get("seedance_audio_in_delivery") is True
-        and dubbing.get("seedance_background_audio_retained") is True
-        and isinstance(cleaned_gate, dict)
-        and cleaned_gate.get("status") == "PASS"
-        and isinstance(audio_edit, dict)
-        and audio_edit.get("status") in {"APPLIED", "NOT_REQUIRED"}
+        and dubbing_audio_policy_is_current(dubbing, narration_mode)
     )
 
 
@@ -108,6 +90,7 @@ def prepare_voice_identity_precheck(
             f"{segment_id} lacks media required for voice-identity review."
         )
     record = read_json(record_path)
+    narration_mode = str(load_project_context(task_dir)["narration_mode"])
     current_prompt_path = (
         task_dir / SCRIPT_DIR_RELATIVE / f"{segment_id}.md"
     )
@@ -119,11 +102,11 @@ def prepare_voice_identity_precheck(
         or not current_prompt_path.is_file()
         or record.get("segment_prompt_sha256")
         != sha256_file(current_prompt_path)
-        or not _valid_current_audio_build(dubbing)
+        or not _valid_current_audio_build(dubbing, narration_mode)
     ):
         raise SegmentGenerationError(
-            f"{segment_id} has a stale Prompt hash or no valid Seedance-native "
-            "plus ElevenLabs-dialogue audio build."
+            f"{segment_id} has a stale Prompt hash or no valid mode-specific "
+            "ElevenLabs audio build."
         )
     if not VOICE_GATE_HELPER.is_file():
         raise SegmentGenerationError(
@@ -183,7 +166,7 @@ def recorded_voice_gate_allows_downstream(
     task_dir: Path,
     segment_id: str,
 ) -> bool:
-    """Require Seedance-native sound, ElevenLabs dialogue, and voice identity."""
+    """Require the current mode-specific audio build and voice identity."""
 
     record_path = _segment_directory(task_dir, segment_id) / "production-record.json"
     if not record_path.is_file():
@@ -198,7 +181,15 @@ def recorded_voice_gate_allows_downstream(
         == sha256_file(current_prompt_path)
     )
     dubbing = record.get("dubbing")
-    current_audio_build = _valid_current_audio_build(dubbing)
+    try:
+        narration_mode = str(load_project_context(task_dir)["narration_mode"])
+    except ProjectDomainError:
+        narration_mode = str(
+            dubbing.get("narration_mode") if isinstance(dubbing, dict) else ""
+        )
+        if narration_mode not in NARRATION_MODES:
+            return False
+    current_audio_build = _valid_current_audio_build(dubbing, narration_mode)
     if not (current_audio_build and current_prompt_matches):
         return False
     gate = record.get("voice_identity_gate")

@@ -13,25 +13,25 @@ SOURCE_ROOT = REPOSITORY_ROOT / "src"
 if str(SOURCE_ROOT) not in sys.path:
     sys.path.insert(0, str(SOURCE_ROOT))
 
+from generation import seedance  # noqa: E402
 from generation.common import write_json  # noqa: E402
 from generation.requests import discover_segments, request_payload  # noqa: E402
 from generation.reset import _probe_media  # noqa: E402
 
-from narrated_fable_drama.contracts.segment import (  # noqa: E402
+from arabic_short_drama.contracts.segment import (  # noqa: E402
+    dubbing_audio_policy_is_current,
     sha256_file,
     sha256_json,
 )
-from narrated_fable_drama.core.arabic_pronunciation import (  # noqa: E402
+from arabic_short_drama.core.arabic_pronunciation import (  # noqa: E402
     has_current_arabic_pronunciation_contract,
 )
-from narrated_fable_drama.core.contract_ids import (  # noqa: E402
+from arabic_short_drama.core.contract_ids import (  # noqa: E402
     GENERATED_SEGMENT_PRODUCTION_RECORD_CONTRACT,
-    SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT,
     SEEDANCE_SUBMISSION_CONTRACT,
     VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONTRACT,
 )
-from narrated_fable_drama.providers import runtime as provider_runtime  # noqa: E402
-from narrated_fable_drama.providers import seedance  # noqa: E402
+from arabic_short_drama.providers import runtime as provider_runtime  # noqa: E402
 
 
 def recover(
@@ -64,7 +64,8 @@ def recover(
         provider_result.get("duration") != segment["duration"]
         or provider_result.get("resolution") != parameters["resolution"]
         or provider_result.get("ratio") != parameters["ratio"]
-        or provider_result.get("generate_audio") is not True
+        or provider_result.get("generate_audio")
+        != parameters["generate_audio"]
     ):
         raise RuntimeError(
             "The provider result differs from the current Segment contract"
@@ -87,8 +88,15 @@ def recover(
     background_probe = _probe_media(
         seedance_source,
         timeout=min(request_timeout, 60),
-        require_audio=True,
+        require_audio=bool(parameters["generate_audio"]),
     )
+    if (
+        not parameters["generate_audio"]
+        and background_probe.get("has_audio_stream") is True
+    ):
+        raise RuntimeError(
+            "Narration recovery source contains forbidden Seedance audio"
+        )
     has_video = video_path.is_file() and video_path.stat().st_size > 0
     has_embedding = (
         embedding_path.is_file() and embedding_path.stat().st_size > 0
@@ -107,14 +115,11 @@ def recover(
         )
         dubbing = json.loads(embedding_path.read_text(encoding="utf-8"))
         if (
-            dubbing.get("contract")
-            != SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT
-            or not has_current_arabic_pronunciation_contract(dubbing)
-            or dubbing.get(
-                "seedance_clean_background_speech_gate", {}
-            ).get("status")
-            != "PASS"
-            or dubbing.get("seedance_speech_in_delivery") is not False
+            not has_current_arabic_pronunciation_contract(dubbing)
+            or not dubbing_audio_policy_is_current(
+                dubbing,
+                str(segment["narration_mode"]),
+            )
         ):
             raise RuntimeError("Arabic embedding record is incomplete or failed")
 
@@ -141,7 +146,8 @@ def recover(
         "last_frame_source_url": provider_runtime.persistent_tos_url(last_frame_url),
         "last_frame_bytes": last_frame_path.stat().st_size,
         "seedance_background_media_probe": background_probe,
-        "generate_audio": True,
+        "generate_audio": parameters["generate_audio"],
+        "narration_mode": segment["narration_mode"],
         "seedance_audio_mode": segment["audio_policy"]["seedance_audio_mode"],
         "dialogue_source": segment["audio_policy"]["dialogue_source"],
         "voice_identity_gate": {
@@ -184,7 +190,7 @@ def recover(
                     "execution_plan_sha256"
                 ],
                 "request_sha256": sha256_json(request),
-                "generate_audio": True,
+                "generate_audio": parameters["generate_audio"],
                 "seedance_audio_mode": segment["audio_policy"][
                     "seedance_audio_mode"
                 ],

@@ -5,16 +5,16 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from narrated_fable_drama.contracts.segment.common import SegmentRuntimeError
-from narrated_fable_drama.contracts.segment.prompt import (
+from arabic_short_drama.contracts.segment.common import SegmentRuntimeError
+from arabic_short_drama.contracts.segment.prompt import (
     _prompt_dialogue_blocks,
 )
-from narrated_fable_drama.contracts.segment.prompt_audit import (
+from arabic_short_drama.contracts.segment.prompt_audit import (
     require_audited_model_prompt,
     require_prompt_audit,
     write_prompt_audit_record,
 )
-from narrated_fable_drama.core.contract_ids import (
+from arabic_short_drama.core.contract_ids import (
     SEEDANCE_PROMPT_INTERNAL_AUDIT_CONTRACT,
 )
 
@@ -58,7 +58,7 @@ class SeedancePromptAuditTests(unittest.TestCase):
             task_dir = Path(temporary)
             parsed = _parsed()
             with mock.patch(
-                "narrated_fable_drama.contracts.segment.prompt_audit."
+                "arabic_short_drama.contracts.segment.prompt_audit."
                 "parse_segment_script",
                 return_value=parsed,
             ):
@@ -91,14 +91,14 @@ class SeedancePromptAuditTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             task_dir = Path(temporary)
             with mock.patch(
-                "narrated_fable_drama.contracts.segment.prompt_audit."
+                "arabic_short_drama.contracts.segment.prompt_audit."
                 "parse_segment_script",
                 return_value=_parsed("prompt-current"),
             ):
                 write_prompt_audit_record(task_dir, "segment-001")
             changed = _parsed("prompt-changed")
             with mock.patch(
-                "narrated_fable_drama.contracts.segment.prompt_audit."
+                "arabic_short_drama.contracts.segment.prompt_audit."
                 "parse_segment_script",
                 return_value=changed,
             ):
@@ -124,12 +124,12 @@ class SeedancePromptAuditTests(unittest.TestCase):
             parsed = _parsed()
             with (
                 mock.patch(
-                    "narrated_fable_drama.contracts.segment.prompt_audit."
+                    "arabic_short_drama.contracts.segment.prompt_audit."
                     "parse_segment_script",
                     return_value=parsed,
                 ),
                 mock.patch(
-                    "narrated_fable_drama.contracts.segment.prompt_audit."
+                    "arabic_short_drama.contracts.segment.prompt_audit."
                     "sha256_file",
                     side_effect=ruleset_hash,
                 ),
@@ -147,7 +147,7 @@ class SeedancePromptAuditTests(unittest.TestCase):
             task_dir = Path(temporary)
             parsed = _parsed()
             with mock.patch(
-                "narrated_fable_drama.contracts.segment.prompt_audit."
+                "arabic_short_drama.contracts.segment.prompt_audit."
                 "parse_segment_script",
                 return_value=parsed,
             ):
@@ -177,7 +177,7 @@ class SeedancePromptAuditTests(unittest.TestCase):
         )
         with tempfile.TemporaryDirectory() as temporary:
             with mock.patch(
-                "narrated_fable_drama.contracts.segment.prompt_audit."
+                "arabic_short_drama.contracts.segment.prompt_audit."
                 "parse_segment_script",
                 return_value=parsed,
             ):

@@ -11,18 +11,20 @@ protected identity.
 ## Characters
 
 - Preserve the Story's human, animal, fantasy, or living-object identity.
-- Author one coherent body topology and locomotion model per character.
+- Keep each character's source-authored visible form and movement identity coherent;
+  do not create a structured anatomy or body-part inventory.
 - Keep face, age, scale, skin/fur/material, hair, costume, accessories, and
   temporary state stable.
 - Use one subject per identity image. Do not use turnarounds, collages, or repeated
   views that can become duplicate performers.
-- Keep facial features and hands/paws readable enough for close dramatic coverage.
+- Keep only source-authored facial and visible interaction features readable for
+  close dramatic coverage; never add hands, paws, or other unauthored body parts.
 - Do not combine multiple independent performers into one reusable identity image
   or invent decorative/background characters; final compositions are intended to
   remain sparse and close-up-led.
-- Exclude duplicate bodies, body parts that violate the authored topology, fused
-  body parts, mirror doubles, background copies, typography, logos, and
-  watermarks. Do not compare a stylized design with real-world species anatomy.
+- Exclude unintended duplicate subjects, visibly fused or detached forms, mirror
+  doubles, background copies, typography, logos, and watermarks. Do not compare a
+  stylized design with real-world species anatomy or infer a body-part count.
 
 ## Environments
 

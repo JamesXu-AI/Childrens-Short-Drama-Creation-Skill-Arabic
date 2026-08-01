@@ -8,9 +8,12 @@ import json
 from pathlib import Path
 import shutil
 
-from narrated_fable_drama.core.json_io import load_json_object
-from narrated_fable_drama.core.project_context import load_project_context
-from narrated_fable_drama.core.project_domain import SPEECH_AUDIO_SOURCE
+from arabic_short_drama.core.json_io import load_json_object
+from arabic_short_drama.core.project_context import load_project_context
+from arabic_short_drama.core.project_domain import (
+    SPEECH_AUDIO_SOURCE,
+    seedance_generate_audio_for_narration_mode,
+)
 from subtitles.subtitle_delivery import build
 from subtitles.subtitle_style import DEFAULT_STYLE
 
@@ -62,7 +65,7 @@ def finish(
     style_path: Path = DEFAULT_STYLE,
 ) -> dict[str, object]:
     task_dir = task_dir.expanduser().resolve()
-    _load_project(task_dir)
+    project = _load_project(task_dir)
     picture_lock = assemble(
         task_dir,
         repair_plan_path=repair_plan_path,
@@ -84,21 +87,30 @@ def finish(
     audio_sources = delivery_manifest.get("audio_sources")
     if not isinstance(audio_sources, dict):
         raise FinishError("Final delivery manifest lacks audio source declarations")
+    expected_seedance_audio = seedance_generate_audio_for_narration_mode(
+        str(project["narration_mode"])
+    )
+    expected_seedance_use = (
+        "non_dialogue_original_audio_after_character_speech_replacement"
+        if expected_seedance_audio
+        else "none_seedance_audio_disabled_for_narration"
+    )
+    expected_background_source = (
+        "seedance_original_nondialogue_and_native_gap_fill"
+        if expected_seedance_audio
+        else "none"
+    )
     if (
         audio_sources.get("voice_audio_source") != "elevenlabs_voice_id"
         or audio_sources.get("dialogue_source") != "elevenlabs"
         or audio_sources.get("seedance_speech_in_delivery") is not False
-        or audio_sources.get("seedance_generate_audio") is not True
-        or audio_sources.get("seedance_audio_in_delivery") is not True
-        or audio_sources.get("seedance_audio_use")
-        != (
-            "non_dialogue_original_audio_after_character_"
-            "speech_replacement"
-        )
+        or audio_sources.get("seedance_generate_audio")
+        is not expected_seedance_audio
+        or audio_sources.get("seedance_audio_in_delivery")
+        is not expected_seedance_audio
+        or audio_sources.get("seedance_audio_use") != expected_seedance_use
         or audio_sources.get("native_background_audio_source")
-        != (
-            "seedance_original_nondialogue_and_native_gap_fill"
-        )
+        != expected_background_source
     ):
         raise FinishError("Main final delivery must preserve ElevenLabs Arabic dubbing")
     boundary_qc = delivery_manifest.get("boundary_qc")

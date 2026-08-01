@@ -5,15 +5,15 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from narrated_fable_drama.core.contract_ids import (
+from arabic_short_drama.core.contract_ids import (
     FINISH_BOUNDARY_QC_CONFIG_CONTRACT,
 )
-from narrated_fable_drama.core.json_io import (
+from arabic_short_drama.core.json_io import (
     load_json_object,
     write_json_atomic,
 )
-from narrated_fable_drama.core.paths import ProjectPaths
-from narrated_fable_drama.media.ffmpeg import MediaCommandError, run
+from arabic_short_drama.core.paths import ProjectPaths
+from arabic_short_drama.media.ffmpeg import MediaCommandError, run
 
 REPOSITORY_ROOT = ProjectPaths.resolve(Path(__file__)).repository_root
 DEFAULT_CONFIG = (

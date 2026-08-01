@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 from typing import Any
 
-from narrated_fable_drama.providers import seedance
+from . import seedance
 from .common import (
     TERMINAL_STATES,
     SegmentGenerationError,

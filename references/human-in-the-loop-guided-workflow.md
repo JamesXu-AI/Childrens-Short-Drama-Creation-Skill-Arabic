@@ -45,8 +45,10 @@ virtual-production's separate internal Prompt audit, or their release gates.
 Keep the task isolated to the current repository, its explicit `TASK_DIR`, and the
 current repository's `assets/`. Never search another project, prior project copy,
 sibling runtime, or Git recovery data for a creative artifact, even when the title
-or story matches. Existing current-repository assets may be reused only under the
-current task authority and user direction.
+or story matches. Codex may reuse an existing current-repository asset after its
+semantic-review Prompt confirms that it satisfies the current task authority. No
+separate human approval is required unless reuse would introduce a material
+creative choice absent from upstream authority.
 
 Do not ask the human to repeat or reconfirm a workflow rule or direction already
 established in the conversation or this repository. Continue through deterministic
@@ -127,11 +129,14 @@ frame as `PICTURE_GENERATED` and immediately start two separate tracks:
    confirmation and exact `--observed-predecessor` acknowledgement, but it does not
    wait for the predecessor's dubbing to finish.
 2. **Audio track.** Immediately run virtual-production's internal ElevenLabs
-   Segment-audio stage. Require Seedance native audio, remove the union of detected
-   character speech and complete Storyboard dialogue windows, hard-mute the
-   complete mixed Seedance track in those intervals, preserve Seedance-native
-   ambience and action sound unchanged outside them, and align exact ElevenLabs
-   Arabic natural phrases to the detected Seedance mouth-performance window.
+   Segment-audio stage. In `narration`, require a video-only Seedance source,
+   reject any Seedance audio stream, and align exact ElevenLabs Arabic natural
+   phrases to Storyboard windows over digital silence. In `non_narration`, require
+   Seedance native audio, remove the union of detected character speech and
+   complete Storyboard dialogue windows, hard-mute the mixed track in those
+   intervals, preserve Seedance-native ambience and action sound unchanged
+   outside them, and align exact ElevenLabs Arabic natural phrases to the detected
+   Seedance mouth-performance window.
    ElevenLabs generates Arabic dialogue only. It may not generate ambience,
    action sound, Foley, animal sounds, music, room tone, or other non-dialogue
    audio. Record any deviation from Storyboard timing for review. Do not defer or
@@ -173,12 +178,15 @@ fresh confirmation.
 ## Minimal internal state
 
 Retain only current creative authorities, reusable final assets, accepted Segment
-media, compact resume records, and final deliverables. Use command output for
-validation, `story.md` for story and production-input authority, and the current
-conversation for human decisions not yet persisted. Do not create
-user-facing approval JSON, confirmation receipts, hash ledgers, review reports,
-compatibility packets, visual-spec companions, location-continuity copies, or
-extra checkpoints.
+media, compact resume records, the Workflow Engine's append-only technical event
+stream, and final deliverables. Use command output for validation and `story.md`
+for story and production-input authority. The engine may persist only action ID,
+direct-input digest, execution result, and human decision in
+`.pending/workflow/events.jsonl`; an input change makes an older decision
+inapplicable. Do not create other approval JSON, confirmation receipts, review
+reports, compatibility packets, visual-spec companions, location-continuity
+copies, or extra checkpoints. The event stream never stores story, dialogue,
+shots, Prompts, or a parallel creative plan.
 
 For a pending Segment, retain one exact Prompt and its current deterministic Prompt
 audit record; Storyboard remains its plan.

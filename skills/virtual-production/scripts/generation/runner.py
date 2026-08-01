@@ -16,7 +16,7 @@ from preflight_segment import (
     predecessor_observation_requirement,
 )
 
-from narrated_fable_drama.contracts.segment import storyboard_segment_rows
+from arabic_short_drama.contracts.segment import storyboard_segment_rows
 
 from .attempts import generate_one
 from .boundary_precheck import prepare_adjacent_boundary_prechecks
@@ -113,7 +113,7 @@ def _enforce_human_confirmation(
     expected = new_segment_ids[0]
     if human_confirmed_segment != expected:
         raise SegmentGenerationError(
-            f"{expected} requires a fresh conversational before-video confirmation "
+            f"{expected} requires a fresh workflow before-video authorization "
             f"and --human-confirmed-segment {expected}."
         )
     return new_segment_ids
@@ -416,8 +416,9 @@ def run(args: argparse.Namespace) -> int:
         "project_segment_count": len(all_segment_ids),
         "succeeded_count": len(results),
         "failed_count": len(failures),
-        "generate_audio": True,
-        "seedance_audio_mode": "original_audio_dialogue_replacement",
+        "narration_mode": task["narration_mode"],
+        "generate_audio": task["generate_audio"],
+        "seedance_audio_mode": task["seedance_audio_mode"],
         "dialogue_source": task.get("dialogue_source", "elevenlabs_final"),
         "results": results,
         "failures": failures,
@@ -514,8 +515,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--human-confirmed-segment",
         metavar="SEGMENT_ID",
         help=(
-            "Ephemeral assertion for the one Segment explicitly confirmed in the "
-            "current conversation. It is not persisted and never authorizes a retry "
+            "Ephemeral execution assertion emitted only for the exact currently "
+            "approved Workflow Engine action. The event stream persists the "
+            "underlying input-bound decision; this flag never authorizes a retry "
             "or another Segment."
         ),
     )

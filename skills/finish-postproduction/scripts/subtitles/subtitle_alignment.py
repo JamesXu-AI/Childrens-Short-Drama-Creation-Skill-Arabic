@@ -11,7 +11,7 @@ from pathlib import Path
 from statistics import median
 from typing import Any
 
-from narrated_fable_drama.core.project_domain import (
+from arabic_short_drama.core.project_domain import (
     ProjectDomainError,
     TARGET_LANGUAGE,
     validate_arabic_dialogue,

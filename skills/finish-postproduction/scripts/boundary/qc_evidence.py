@@ -5,10 +5,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from narrated_fable_drama.core.contract_ids import (
+from arabic_short_drama.core.contract_ids import (
     FINISH_BOUNDARY_FRAME_MANIFEST_CONTRACT,
 )
-from narrated_fable_drama.core.json_io import write_json_atomic
+from arabic_short_drama.core.json_io import write_json_atomic
 
 from .qc_policy import BoundaryQCError, _run
 

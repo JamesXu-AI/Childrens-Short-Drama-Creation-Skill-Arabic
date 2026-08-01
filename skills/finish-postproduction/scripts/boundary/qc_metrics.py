@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from .qc_policy import BoundaryQCError
-from narrated_fable_drama.media.ffmpeg import MediaCommandError, run
+from arabic_short_drama.media.ffmpeg import MediaCommandError, run
 
 
 def _analysis_geometry(record: object, width: int) -> tuple[int, int]:

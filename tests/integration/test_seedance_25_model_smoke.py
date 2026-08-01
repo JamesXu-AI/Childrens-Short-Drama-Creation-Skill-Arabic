@@ -11,8 +11,14 @@ import pytest
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPOSITORY_ROOT / "src"))
+sys.path.insert(
+    0,
+    str(REPOSITORY_ROOT / "skills" / "virtual-production" / "scripts"),
+)
 
-from narrated_fable_drama.providers import runtime, seedance  # noqa: E402
+from generation import seedance  # noqa: E402
+
+from arabic_short_drama.providers import runtime  # noqa: E402
 
 pytestmark = pytest.mark.live_provider
 

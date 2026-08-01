@@ -23,16 +23,16 @@ from voice_reference_generation import (
     validate_voice_authority,
 )
 
-from narrated_fable_drama.contracts.asset_catalog import (
+from arabic_short_drama.contracts.asset_catalog import (
     ASSET_CATALOG_RELATIVE_PATH,
     elevenlabs_voice_map,
     load_asset_catalog,
 )
-from narrated_fable_drama.contracts.role_scope import (
+from arabic_short_drama.contracts.role_scope import (
     load_character_performance_map,
 )
-from narrated_fable_drama.contracts.screenplay import load_screenplay_file
-from narrated_fable_drama.core.arabic_pronunciation import (
+from arabic_short_drama.contracts.screenplay import load_screenplay_file
+from arabic_short_drama.core.arabic_pronunciation import (
     ACCENT_LOCK_PHRASE,
     ACCENT_PROFILE_ID,
     GRAMMATICAL_GENDER_POLICY,
@@ -40,19 +40,19 @@ from narrated_fable_drama.core.arabic_pronunciation import (
     compile_arabic_tts_text,
     strip_arabic_diacritics,
 )
-from narrated_fable_drama.core.contract_ids import (
+from arabic_short_drama.core.contract_ids import (
     ARABIC_PRONUNCIATION_CONTRACT,
     ELEVENLABS_VOICE_DESIGN_REVIEW_CONTRACT,
 )
-from narrated_fable_drama.core.json_io import (
+from arabic_short_drama.core.json_io import (
     load_json_object,
     write_json_atomic,
 )
-from narrated_fable_drama.core.paths import ProjectPaths
-from narrated_fable_drama.core.project_context import load_project_context
-from narrated_fable_drama.core.validation import StoryVideoError
-from narrated_fable_drama.providers import elevenlabs
-from narrated_fable_drama.providers import runtime as provider_runtime
+from arabic_short_drama.core.paths import ProjectPaths
+from arabic_short_drama.core.project_context import load_project_context
+from arabic_short_drama.core.validation import StoryVideoError
+from arabic_short_drama.providers import elevenlabs
+from arabic_short_drama.providers import runtime as provider_runtime
 
 REPOSITORY_ROOT = ProjectPaths.resolve(Path(__file__)).repository_root
 TTS_VOICE_SETTINGS = {
@@ -61,31 +61,6 @@ TTS_VOICE_SETTINGS = {
     "style": 0.0,
     "use_speaker_boost": True,
     "speed": 1.0,
-}
-ROLE_TTS_VOICE_SETTINGS = {
-    "grandfather": {
-        "stability": 0.74,
-        "similarity_boost": 0.86,
-        "style": 0.0,
-        "use_speaker_boost": True,
-        "speed": 0.98,
-    },
-}
-ROLE_SEEDS = {
-    "uthman": 17012001,
-    "grandfather": 17012002,
-    "lion": 17012003,
-    "elephant": 17012004,
-    "zebra": 17012005,
-    "mosquito": 17012006,
-}
-VOICE_NAMES = {
-    "uthman": "In-The-Forest Arabic Uthman",
-    "grandfather": "In-The-Forest Arabic Grandfather",
-    "lion": "In-The-Forest Arabic Lion",
-    "elephant": "In-The-Forest Arabic Elephant",
-    "zebra": "In-The-Forest Arabic Zebra",
-    "mosquito": "In-The-Forest Arabic Mosquito",
 }
 ARABIC_RE = re.compile(r"[\u0600-\u06ff]")
 LATIN_RE = re.compile(r"[A-Za-z]")
@@ -96,22 +71,6 @@ class RoleVoiceGenerationError(RuntimeError):
     pass
 
 
-def _resolved_preview_seed(value: int | None) -> tuple[int, str]:
-    if value is None:
-        return secrets.randbelow(MAX_VOICE_DESIGN_SEED + 1), "fresh_random"
-    if (
-        isinstance(value, bool)
-        or not isinstance(value, int)
-        or value < 0
-        or value > MAX_VOICE_DESIGN_SEED
-    ):
-        raise RoleVoiceGenerationError(
-            "Voice Design preview seed must be an integer in "
-            f"0..{MAX_VOICE_DESIGN_SEED}"
-        )
-    return value, "explicit"
-
-
 def _voice_labels(entity_id: str) -> dict[str, str]:
     return {
         "language": "ar",
@@ -119,6 +78,13 @@ def _voice_labels(entity_id: str) -> dict[str, str]:
         "use_case": "characters_animation",
         "role": entity_id,
     }
+
+
+def _voice_name(entity_id: str) -> str:
+    """Return one stable provider name for any screenplay-authorized speaker."""
+
+    readable = entity_id.replace("-", " ").title()
+    return f"Arabic Short Drama {readable}"
 
 
 def _load_plan(task_root: Path) -> dict[str, Any]:
@@ -133,7 +99,20 @@ def _load_plan(task_root: Path) -> dict[str, Any]:
 
 def _speaking_characters(task_root: Path) -> list[dict[str, Any]]:
     plan = _load_plan(task_root)
-    characters = [character for character in plan["characters"] if character["speaks"]]
+    visual_identity_ids = {
+        character["entity_id"] for character in plan["characters"]
+    }
+    characters = [
+        {
+            **voice_identity,
+            "_catalog_asset_type": (
+                "character"
+                if voice_identity["entity_id"] in visual_identity_ids
+                else "voice_identity"
+            ),
+        }
+        for voice_identity in plan["voice_identities"]
+    ]
     for character in characters:
         entity_id = character["entity_id"]
         text = character["voice_sample_text_en"]
@@ -285,6 +264,7 @@ def _update_catalog_voice(
     description: str,
     uri: str,
     generation: dict[str, Any],
+    expected_asset_type: str,
 ) -> None:
     catalog_path = REPOSITORY_ROOT / ASSET_CATALOG_RELATIVE_PATH
     catalog = load_json_object(
@@ -292,11 +272,28 @@ def _update_catalog_voice(
         label="shared asset catalog",
         error_type=RoleVoiceGenerationError,
     )
-    asset = catalog.get("assets", {}).get(entity_id)
-    if not isinstance(asset, dict) or asset.get("type") != "character":
+    assets = catalog.get("assets")
+    if not isinstance(assets, dict):
+        raise RoleVoiceGenerationError("Shared asset catalog lacks an assets object")
+    asset = assets.get(entity_id)
+    if asset is None:
+        if expected_asset_type != "voice_identity":
+            raise RoleVoiceGenerationError(
+                f"Shared asset catalog lacks visual character {entity_id}"
+            )
+        asset = {
+            "type": "voice_identity",
+            "description_en": description,
+        }
+        assets[entity_id] = asset
+    if not isinstance(asset, dict) or asset.get("type") != expected_asset_type:
         raise RoleVoiceGenerationError(
-            f"Shared asset catalog lacks character {entity_id}"
+            f"Shared asset catalog requires {entity_id} to be "
+            f"{expected_asset_type}, found "
+            f"{asset.get('type') if isinstance(asset, dict) else type(asset).__name__}"
         )
+    if asset["type"] == "voice_identity":
+        asset["description_en"] = description
     asset["voice"] = {
         "description_en": description,
         "reference": {
@@ -316,10 +313,6 @@ def _generate_reference(
     timeout: int,
 ) -> dict[str, Any]:
     entity_id = character["entity_id"]
-    tts_settings = ROLE_TTS_VOICE_SETTINGS.get(
-        entity_id,
-        TTS_VOICE_SETTINGS,
-    )
     folder = REPOSITORY_ROOT / "workspace/assets/characters" / entity_id
     target = folder / "voice.wav"
     with tempfile.TemporaryDirectory(
@@ -328,8 +321,8 @@ def _generate_reference(
         result = elevenlabs.synthesize_arabic_speech(
             exact_text=character["voice_sample_text_en"],
             voice_id=voice_id,
-            speed=float(tts_settings["speed"]),
-            voice_settings=tts_settings,
+            speed=float(TTS_VOICE_SETTINGS["speed"]),
+            voice_settings=TTS_VOICE_SETTINGS,
             timeout=timeout,
         )
         source = Path(temporary_dir) / "voice.mp3"
@@ -382,6 +375,7 @@ def _generate_reference(
         description=character["voice_description_en"],
         uri=uri,
         generation=brief,
+        expected_asset_type=character["_catalog_asset_type"],
     )
     return {
         "entity_id": entity_id,
@@ -455,10 +449,6 @@ def _validate_elevenlabs_voice_brief(
         grammatical_gender=GRAMMATICAL_GENDER_POLICY,
         context=f"{entity_id} voice-reference gate",
     )
-    expected_settings = ROLE_TTS_VOICE_SETTINGS.get(
-        entity_id,
-        TTS_VOICE_SETTINGS,
-    )
     expected_provider = {
         "voice_id": expected_voice_id,
         "tts_model_id": TTS_MODEL_ID,
@@ -471,7 +461,7 @@ def _validate_elevenlabs_voice_brief(
             "tts_text_diacritic_count"
         ],
         "language_code_sent": False,
-        "voice_settings": expected_settings,
+        "voice_settings": TTS_VOICE_SETTINGS,
     }
     provider = brief.get("elevenlabs")
     if not isinstance(provider, dict):
@@ -560,7 +550,6 @@ def validate_role_voice_assets(task_root: Path) -> dict[str, Any]:
         "pronunciation_contract": ARABIC_PRONUNCIATION_CONTRACT,
         "language_code_sent": False,
         "tts_voice_settings": TTS_VOICE_SETTINGS,
-        "role_tts_voice_settings": ROLE_TTS_VOICE_SETTINGS,
         "voice_catalog_path": str(
             REPOSITORY_ROOT / ASSET_CATALOG_RELATIVE_PATH
         ),
@@ -576,13 +565,9 @@ def validate_role_voice_assets(task_root: Path) -> dict[str, Any]:
     }
 
 
-def generate_role_voices(
-    task_root: Path,
-    *,
-    timeout: int,
-    preview_index: int,
-    entity_ids: set[str] | None = None,
-) -> dict[str, Any]:
+def inspect_role_voices(task_root: Path) -> dict[str, Any]:
+    """Return the next voice needing Codex-reviewed previews, without a provider."""
+
     task_root = task_root.expanduser().resolve(strict=True)
     context = load_project_context(task_root)
     if (
@@ -592,102 +577,29 @@ def generate_role_voices(
         raise RoleVoiceGenerationError(
             "Role-voice generation requires the Arabic ElevenLabs project contract"
         )
-    if preview_index not in {0, 1, 2}:
-        raise RoleVoiceGenerationError(
-            "ElevenLabs Voice Design preview index must be 0, 1, or 2"
-        )
     characters = _speaking_characters(task_root)
-    expected_ids = [character["entity_id"] for character in characters]
-    if set(expected_ids) != set(ROLE_SEEDS):
-        raise RoleVoiceGenerationError(
-            "Role seed authority must exactly cover the current speaking cast"
-        )
-    selected_ids = set(entity_ids or expected_ids)
-    unknown_ids = selected_ids - set(expected_ids)
-    if unknown_ids:
-        raise RoleVoiceGenerationError(
-            f"Unknown speaking character IDs: {sorted(unknown_ids)}"
-        )
-
     mapping = _load_catalog_voice_bindings(task_root)
-
-    generated: list[dict[str, Any]] = []
     for character in characters:
         entity_id = character["entity_id"]
-        if entity_id not in selected_ids:
-            continue
         voice_id = mapping.get(entity_id)
         if voice_id is None:
-            preview_pronunciation = compile_arabic_tts_text(
-                character["voice_sample_text_en"],
-                grammatical_gender=GRAMMATICAL_GENDER_POLICY,
-                context=f"{entity_id} Voice Design preview",
-            )
-            designed = elevenlabs.design_voice_previews(
-                voice_description=_voice_design_prompt(character),
-                text=preview_pronunciation["tts_text"],
-                seed=ROLE_SEEDS[entity_id],
-                timeout=timeout,
-            )
-            selected = designed["previews"][preview_index]
-            created = elevenlabs.create_voice_from_preview(
-                voice_name=VOICE_NAMES[entity_id],
-                voice_description=_voice_design_prompt(character),
-                generated_voice_id=selected["generated_voice_id"],
-                labels=_voice_labels(entity_id),
-                timeout=timeout,
-            )
-            voice_id = created["voice_id"]
-            voice_design = {
-                "model_id": designed["model_id"],
-                "prompt_sha256": hashlib.sha256(
-                    _voice_design_prompt(character).encode("utf-8")
-                ).hexdigest(),
-                "preview_tts_text_sha256": preview_pronunciation[
-                    "tts_text_sha256"
-                ],
-                "selected_generated_voice_id": selected[
-                    "generated_voice_id"
-                ],
-                "labels": _voice_labels(entity_id),
+            return {
+                "status": "PREVIEW_REQUIRED",
+                "entity_id": entity_id,
+                "reason": "missing role voice",
             }
-            if voice_id in mapping.values():
-                raise RoleVoiceGenerationError(
-                    "Newly saved role voice duplicates an existing asset voice ID"
-                )
-        else:
-            voice_design = _validate_elevenlabs_voice_brief(
+        try:
+            _validate_elevenlabs_voice_brief(
                 character,
                 expected_voice_id=voice_id,
             )
-        generated.append(
-            _generate_reference(
-                character=character,
-                voice_id=voice_id,
-                voice_design=voice_design,
-                timeout=timeout,
-            )
-        )
-        mapping[entity_id] = voice_id
-
-    if set(expected_ids).issubset(mapping):
-        gate: dict[str, Any] = validate_role_voice_assets(task_root)
-    else:
-        task_voice_ids = [
-            mapping[entity_id]
-            for entity_id in expected_ids
-            if entity_id in mapping
-        ]
-        gate = {
-            "status": "PENDING",
-            "missing_entity_ids": sorted(set(expected_ids) - set(mapping)),
-            "distinct_voice_id_count": len(set(task_voice_ids)),
-        }
-    return {
-        "status": gate["status"],
-        "generated": generated,
-        "gate": gate,
-    }
+        except (RoleVoiceGenerationError, VoiceAuthorityError) as exc:
+            return {
+                "status": "PREVIEW_REQUIRED",
+                "entity_id": entity_id,
+                "reason": str(exc),
+            }
+    return validate_role_voice_assets(task_root)
 
 
 def generate_role_voice_previews(
@@ -696,7 +608,6 @@ def generate_role_voice_previews(
     entity_id: str,
     output_dir: Path,
     timeout: int,
-    preview_seed: int | None = None,
 ) -> dict[str, Any]:
     """Generate three reviewable candidates without saving or replacing a voice."""
 
@@ -719,7 +630,6 @@ def generate_role_voice_previews(
         )
     character = characters[entity_id]
     design_prompt = _voice_design_prompt(character)
-    resolved_seed, seed_source = _resolved_preview_seed(preview_seed)
     preview_pronunciation = compile_arabic_tts_text(
         character["voice_sample_text_en"],
         grammatical_gender=GRAMMATICAL_GENDER_POLICY,
@@ -728,7 +638,7 @@ def generate_role_voice_previews(
     designed = elevenlabs.design_voice_previews(
         voice_description=design_prompt,
         text=preview_pronunciation["tts_text"],
-        seed=resolved_seed,
+        seed=secrets.randbelow(MAX_VOICE_DESIGN_SEED + 1),
         timeout=timeout,
     )
 
@@ -761,10 +671,9 @@ def generate_role_voice_previews(
         "current_voice_id": _load_catalog_voice_bindings(task_root).get(
             entity_id
         ),
-        "voice_name": VOICE_NAMES[entity_id],
+        "voice_name": _voice_name(entity_id),
         "model_id": designed["model_id"],
         "seed": designed["seed"],
-        "seed_source": seed_source,
         "request_id": designed["request_id"],
         "character_cost": designed["character_cost"],
         "voice_description": character["voice_description_en"],
@@ -818,7 +727,7 @@ def select_role_voice_preview(
         raise RoleVoiceGenerationError("Unsupported Voice Design selection contract")
     if selection.get("status") != "AWAITING_SELECTION":
         raise RoleVoiceGenerationError(
-            "Voice Design selection is not awaiting a human choice"
+            "Voice Design selection is not awaiting a Codex choice"
         )
     if selection.get("task_root") != str(task_root):
         raise RoleVoiceGenerationError(
@@ -887,7 +796,7 @@ def select_role_voice_preview(
         )
     elif resume_voice_id is None:
         created = elevenlabs.create_voice_from_preview(
-            voice_name=VOICE_NAMES[entity_id],
+            voice_name=_voice_name(entity_id),
             voice_description=_voice_design_prompt(character),
             generated_voice_id=selected_generated_voice_id,
             labels=_voice_labels(entity_id),
@@ -909,7 +818,6 @@ def select_role_voice_preview(
             "Newly saved role voice duplicates an existing cast voice ID"
         )
 
-    tts_settings = ROLE_TTS_VOICE_SETTINGS.get(entity_id, TTS_VOICE_SETTINGS)
     if not recovered_partial_selection:
         reference = _generate_reference(
             character=character,
@@ -967,7 +875,7 @@ def select_role_voice_preview(
     selection["previous_voice_id"] = previous_voice_id
     selection["saved_voice_id"] = new_voice_id
     selection["recovered_partial_selection"] = recovered_partial_selection
-    selection["tts_voice_settings"] = tts_settings
+    selection["tts_voice_settings"] = TTS_VOICE_SETTINGS
     selection["reference"] = reference
     write_json_atomic(selection_path, selection)
     return {
@@ -988,14 +896,13 @@ def main() -> int:
     parser.add_argument(
         "--preview-index",
         type=int,
-        default=0,
-        help="Select one of the three Voice Design previews (0, 1, or 2).",
+        help="Codex-selected Voice Design preview index (0, 1, or 2).",
     )
     parser.add_argument(
         "--entity-id",
         action="append",
         default=[],
-        help="Generate only this speaking character; repeat for multiple roles.",
+        help="Speaking role for --preview-only; exactly one is required.",
     )
     parser.add_argument(
         "--preview-only",
@@ -1008,53 +915,69 @@ def main() -> int:
         help="Destination for --preview-only MP3 candidates and selection metadata.",
     )
     parser.add_argument(
-        "--preview-seed",
-        type=int,
-        help=(
-            "Optional reproducible Voice Design seed for --preview-only. "
-            "Omit to generate a fresh candidate set."
-        ),
-    )
-    parser.add_argument(
         "--select-preview",
         type=Path,
-        help="Save one human-approved candidate from Voice Design selection metadata.",
+        help="Save one Codex-reviewed candidate from Voice Design metadata.",
     )
     parser.add_argument(
         "--resume-voice-id",
         help="Resume selection after the chosen preview was already saved remotely.",
     )
-    parser.add_argument("--validate-only", action="store_true")
+    parser.add_argument("--inspect", action="store_true")
     args = parser.parse_args()
     try:
-        if args.preview_seed is not None and not args.preview_only:
-            raise RoleVoiceGenerationError(
-                "--preview-seed is valid only with --preview-only"
+        modes = sum(
+            (
+                args.inspect,
+                args.preview_only,
+                args.select_preview is not None,
             )
-        if args.validate_only:
-            result = validate_role_voice_assets(args.task_dir)
+        )
+        if modes != 1:
+            raise RoleVoiceGenerationError(
+                "Choose exactly one of --inspect, --preview-only, or "
+                "--select-preview"
+            )
+        if args.preview_dir is not None and not args.preview_only:
+            raise RoleVoiceGenerationError(
+                "--preview-dir is valid only with --preview-only"
+            )
+        if args.resume_voice_id is not None and args.select_preview is None:
+            raise RoleVoiceGenerationError(
+                "--resume-voice-id requires --select-preview"
+            )
+        if args.inspect:
+            if args.entity_id or args.preview_index is not None:
+                raise RoleVoiceGenerationError(
+                    "--inspect cannot be combined with --entity-id or --preview-index"
+                )
+            result = inspect_role_voices(args.task_dir)
         elif args.preview_only:
-            if len(args.entity_id) != 1 or args.preview_dir is None:
+            if (
+                len(args.entity_id) != 1
+                or args.preview_dir is None
+                or args.preview_index is not None
+                or args.resume_voice_id is not None
+            ):
                 raise RoleVoiceGenerationError(
                     "--preview-only requires exactly one --entity-id and "
-                    "--preview-dir"
+                    "--preview-dir, without selection arguments"
                 )
             result = generate_role_voice_previews(
                 args.task_dir,
                 entity_id=args.entity_id[0],
                 output_dir=args.preview_dir,
                 timeout=args.timeout,
-                preview_seed=args.preview_seed,
             )
         elif args.select_preview is not None:
             if (
                 args.entity_id
                 or args.preview_dir is not None
-                or args.preview_seed is not None
+                or args.preview_index is None
             ):
                 raise RoleVoiceGenerationError(
-                    "--select-preview cannot be combined with --entity-id, "
-                    "--preview-dir, or --preview-seed"
+                    "--select-preview requires --preview-index and cannot use "
+                    "--entity-id or --preview-dir"
                 )
             result = select_role_voice_preview(
                 args.task_dir,
@@ -1062,22 +985,6 @@ def main() -> int:
                 preview_index=args.preview_index,
                 timeout=args.timeout,
                 resume_voice_id=args.resume_voice_id,
-            )
-        else:
-            if args.resume_voice_id is not None:
-                raise RoleVoiceGenerationError(
-                    "--resume-voice-id requires --select-preview"
-                )
-            if args.preview_dir is not None or args.preview_seed is not None:
-                raise RoleVoiceGenerationError(
-                    "--preview-dir and --preview-seed are valid only with "
-                    "--preview-only"
-                )
-            result = generate_role_voices(
-                args.task_dir,
-                timeout=args.timeout,
-                preview_index=args.preview_index,
-                entity_ids=set(args.entity_id) or None,
             )
     except Exception as exc:
         print(

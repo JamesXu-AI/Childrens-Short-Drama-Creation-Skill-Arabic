@@ -7,8 +7,8 @@ import re
 import threading
 from typing import Any
 
-from narrated_fable_drama.core.json_io import load_json_object, write_json_atomic
-from narrated_fable_drama.core.paths import ProjectPaths
+from arabic_short_drama.core.json_io import load_json_object, write_json_atomic
+from arabic_short_drama.core.paths import ProjectPaths
 
 
 REPOSITORY_ROOT = ProjectPaths.resolve(Path(__file__)).repository_root

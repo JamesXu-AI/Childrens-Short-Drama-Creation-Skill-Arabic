@@ -1,12 +1,17 @@
 # Video Review
 
-Read the [Narrated Fable Drama Production Standard](../../references/narrated-fable-drama-production-standard.md)
+Read the [Arabic Short Drama Production Standard](../../references/arabic-short-drama-production-standard.md)
 and [Human-in-the-Loop Guided Workflow](../../references/human-in-the-loop-guided-workflow.md).
+
+This department owns `workflow.py`; the central Workflow Engine only loads it
+through the fixed six-stage registry.
 
 Review the actual artifact or complete audiovisual clip, identify concrete
 problems, name the owning department, and recheck only the affected result after
 correction. Do not edit another department's work or create review JSON, approval
-files, hashes, locks, or director-decision records.
+files, hashes, locks, or director-decision records. Report the result to the
+Workflow Engine; only that control plane may append the exact technical action
+result or human decision to `.pending/workflow/events.jsonl`.
 
 ## Required review
 
@@ -33,7 +38,8 @@ For a `PICTURE_GENERATED` attempt, review the complete immutable
 successor. Check story action, identity, composition, continuity, eyeline axis,
 close-up dominance, every required position change, picture defects, internal
 cuts, last-frame usability, and the incoming/outgoing visual seam. Seedance native
-audio and disposable guide speech are not audio-acceptance evidence at this
+audio and disposable guide speech, when `non_narration` enables them, are not
+audio-acceptance evidence at this
 stage. Picture `NO_ISSUES` releases only the exact provider attempt as predecessor
 evidence; it does not accept the Segment or replace the successor's fresh human
 confirmation.
@@ -50,8 +56,10 @@ Check:
   generic narrator replacement;
 - only the intended speaker's mouth moves and the measured Seedance mouth
   performance aligns naturally with the ElevenLabs cue;
-- ambience and every Storyboard-authored action effect remain audible; in
-  dialogue-replacement mode, Seedance is the sole source of ambience, action
+- in `narration`, no Seedance audio survives or is expected and only exact
+  ElevenLabs narration plus digital silence is present; in `non_narration`,
+  ambience and every Storyboard-authored action effect remain audible, and
+  Seedance is the sole source of ambience, action
   sound, Foley, animal sounds, and other permitted non-dialogue audio; its
   non-dialogue sound remains unchanged outside the recorded cuts and no generated
   character voice may survive;

@@ -51,6 +51,54 @@ def test_repository_has_integrated_bilingual_documentation() -> None:
     assert validator.documentation_layout_violations(REPOSITORY_ROOT) == []
 
 
+def test_repository_has_executable_workflow_control_plane() -> None:
+    validator = _load_validator()
+
+    assert validator.workflow_control_plane_violations(REPOSITORY_ROOT) == []
+
+
+def test_workflow_policy_rejects_missing_stage_driver(tmp_path: Path) -> None:
+    validator = _load_validator()
+    for relative in validator.WORKFLOW_REQUIRED_FILES:
+        target = tmp_path / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("control plane\n", encoding="utf-8")
+    entry = tmp_path / "scripts" / "repo.py"
+    entry.parent.mkdir(parents=True, exist_ok=True)
+    entry.write_text(
+        'command = "workflow"\nmodule = "arabic_short_drama.workflow.cli"\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "arabic-short-drama"\n'
+        '[project.scripts]\n'
+        'arabic-short-drama = "arabic_short_drama.cli:main"\n',
+        encoding="utf-8",
+    )
+    missing = tmp_path / validator.WORKFLOW_REQUIRED_FILES[-1]
+    missing.unlink()
+
+    violations = validator.workflow_control_plane_violations(tmp_path)
+
+    assert any("missing workflow control-plane file" in item for item in violations)
+
+
+def test_workflow_policy_rejects_department_code_in_shared_package(
+    tmp_path: Path,
+) -> None:
+    forbidden = tmp_path / "src" / "arabic_short_drama" / "dubbing"
+    forbidden.mkdir(parents=True)
+
+    validator = _load_validator()
+    violations = validator.workflow_control_plane_violations(tmp_path)
+
+    assert any(
+        "department implementation must not live in the shared package" in item
+        and "dubbing" in item
+        for item in violations
+    )
+
+
 def test_documentation_layout_rejects_docs_directory_and_split_runbook(
     tmp_path: Path,
 ) -> None:

@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import argparse
 import json
-from pathlib import Path
 import re
 import shutil
+import sys
 import tempfile
+from pathlib import Path
 from typing import Any, Iterable
 from urllib.parse import urlsplit, urlunsplit
 
@@ -15,13 +16,13 @@ from production_design.contract import (
     ProductionDesignPlanError,
     validate_generation_prompt_text,
 )
-from narrated_fable_drama.contracts.role_scope import role_asset_scope_gate
-from narrated_fable_drama.core.validation import StoryVideoError
-from narrated_fable_drama.core.paths import ProjectPaths
-from narrated_fable_drama.core.project_context import load_project_context
-from narrated_fable_drama.providers import runtime as provider_runtime
-from narrated_fable_drama.providers import seedream
+from production_design.providers import seedream
 
+from arabic_short_drama.contracts.role_scope import role_asset_scope_gate
+from arabic_short_drama.core.paths import ProjectPaths
+from arabic_short_drama.core.project_context import load_project_context
+from arabic_short_drama.core.validation import StoryVideoError
+from arabic_short_drama.providers import runtime as provider_runtime
 
 REPOSITORY_ROOT = ProjectPaths.resolve(Path(__file__)).repository_root
 
@@ -93,7 +94,11 @@ def validate_provider_prompt(
         ) from exc
     brief = _require_text(asset_prompt, "asset-specific prompt")
     try:
-        return validate_generation_prompt_text(brief, asset_type=asset_kind)
+        return validate_generation_prompt_text(
+            brief,
+            asset_type=asset_kind,
+            task_root=task_root,
+        )
     except ProductionDesignPlanError as exc:
         raise VisualAssetGenerationError(str(exc)) from exc
 

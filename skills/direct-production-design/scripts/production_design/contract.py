@@ -7,13 +7,14 @@ import re
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from narrated_fable_drama.core.contract_ids import PRODUCTION_DESIGN_PLAN_CONTRACT
-from narrated_fable_drama.core.json_io import load_json_object
+from arabic_short_drama.core.contract_ids import PRODUCTION_DESIGN_PLAN_CONTRACT
+from arabic_short_drama.core.json_io import load_json_object
 
 PLAN_RELATIVE_PATH = Path("direct-production-design/production-design-plan.json")
 ROOT_KEYS = {
     "contract",
     "characters",
+    "voice_identities",
     "ensemble_rosters",
     "props",
     "costumes",
@@ -38,13 +39,15 @@ CHARACTER_KEYS = {
     "entity_id",
     "actor_profile",
     "description_en",
-    "body_topology",
-    "voice_description_en",
-    "voice_sample_text_en",
-    "voice_speech_rate",
-    "voice_generation_prompt",
     "media_path",
     "generation_prompt",
+}
+VOICE_IDENTITY_KEYS = {
+    "type",
+    "entity_id",
+    "voice_description_en",
+    "voice_sample_text_en",
+    "voice_generation_prompt",
 }
 ENSEMBLE_KEYS = {
     "type",
@@ -53,7 +56,6 @@ ENSEMBLE_KEYS = {
     "description_en",
     "member_type_id",
     "allowed_member_types_en",
-    "subject_count",
     "variation_profile",
     "media_path",
     "generation_prompt",
@@ -65,15 +67,12 @@ ACTOR_PROFILE_KEYS = {
     "screen_presence_en",
     "acting_range_en",
 }
-BODY_TOPOLOGY_KEYS = {
-    "body_plan_en",
-    "total_limb_count",
-    "limb_sets",
-    "non_limb_appendages",
-    "topology_lock_en",
+VERIFIED_EXACT_COUNT_KEYS = {"subject_en", "count", "provenance"}
+COUNT_PROVENANCE_KEYS = {"source_task_path", "source_path", "exact_quote"}
+COUNT_AUTHORITY_SOURCE_PATHS = {
+    "story.md",
+    "screenplay-writer/screenplay.md",
 }
-LIMB_SET_KEYS = {"kind_en", "count", "function_en"}
-NON_LIMB_APPENDAGE_KEYS = {"kind_en", "count"}
 PROP_KEYS = {
     "type",
     "asset_id",
@@ -147,6 +146,7 @@ DEFAULT_STYLE_MEDIUM_EXCLUSIONS_EN = [
     "No photorealism, hyperreal fur, camera-captured texture, or real-world lens artifacts.",
     "No flat 2D illustration, painterly concept art, or mixed visual medium.",
 ]
+_NO_EXPECTED_COUNTS = object()
 
 
 class ProductionDesignPlanError(ValueError):
@@ -161,6 +161,20 @@ def _exact(value: Any, keys: set[str], label: str) -> dict[str, Any]:
     if missing or unknown:
         raise ProductionDesignPlanError(
             f"{label} must use exact keys; missing={missing}, unknown={unknown}"
+        )
+    return value
+
+
+def _exact_optional(
+    value: Any, required: set[str], optional: set[str], label: str
+) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        raise ProductionDesignPlanError(f"{label} must be an object")
+    missing = sorted(required - set(value))
+    unknown = sorted(set(value) - required - optional)
+    if missing or unknown:
+        raise ProductionDesignPlanError(
+            f"{label} must use current keys; missing={missing}, unknown={unknown}"
         )
     return value
 
@@ -223,79 +237,115 @@ def _actor_profile(value: Any, label: str) -> dict[str, str]:
     return result
 
 
-def _body_topology(value: Any, label: str) -> dict[str, Any]:
-    topology = _exact(value, BODY_TOPOLOGY_KEYS, label)
-    raw_limb_sets = topology["limb_sets"]
-    if not isinstance(raw_limb_sets, list) or not raw_limb_sets:
-        raise ProductionDesignPlanError(f"{label}.limb_sets must be non-empty")
-    limb_sets: list[dict[str, Any]] = []
-    seen_limb_kinds: set[str] = set()
-    for index, raw in enumerate(raw_limb_sets):
-        item = _exact(raw, LIMB_SET_KEYS, f"{label}.limb_sets[{index}]")
-        kind = _text(item["kind_en"], f"{label}.limb_sets[{index}].kind_en")
-        if kind.casefold() in seen_limb_kinds:
-            raise ProductionDesignPlanError(f"{label}.limb_sets repeats {kind!r}")
-        seen_limb_kinds.add(kind.casefold())
-        limb_sets.append(
-            {
-                "kind_en": kind,
-                "count": _positive_int(
-                    item["count"], f"{label}.limb_sets[{index}].count"
-                ),
-                "function_en": _text(
-                    item["function_en"], f"{label}.limb_sets[{index}].function_en"
-                ),
-            }
-        )
-    total = _positive_int(topology["total_limb_count"], f"{label}.total_limb_count")
-    if total != sum(item["count"] for item in limb_sets):
+def _validate_count_provenance(
+    value: Any,
+    *,
+    label: str,
+    task_root: Path,
+) -> dict[str, str]:
+    provenance = _exact(value, COUNT_PROVENANCE_KEYS, label)
+    source_task_path = _text(
+        provenance["source_task_path"], f"{label}.source_task_path"
+    )
+    root = task_root.expanduser().resolve()
+    if root.parent.name != "tasks" or root.parent.parent.name != "workspace":
         raise ProductionDesignPlanError(
-            f"{label}.total_limb_count must equal the limb-set sum"
+            f"{label} requires task_root under workspace/tasks/<task>"
         )
-    raw_appendages = topology["non_limb_appendages"]
-    if not isinstance(raw_appendages, list):
+    expected_task_path = PurePosixPath("workspace", "tasks", root.name).as_posix()
+    if source_task_path != expected_task_path:
         raise ProductionDesignPlanError(
-            f"{label}.non_limb_appendages must be an array"
+            f"{label}.source_task_path must identify the current task "
+            f"{expected_task_path!r}"
         )
-    appendages: list[dict[str, Any]] = []
-    seen_appendages: set[str] = set()
-    for index, raw in enumerate(raw_appendages):
-        item = _exact(
-            raw,
-            NON_LIMB_APPENDAGE_KEYS,
-            f"{label}.non_limb_appendages[{index}]",
+    source_path = _text(provenance["source_path"], f"{label}.source_path")
+    if source_path not in COUNT_AUTHORITY_SOURCE_PATHS:
+        raise ProductionDesignPlanError(
+            f"{label}.source_path must be story.md or screenplay-writer/screenplay.md"
         )
-        kind = _text(
-            item["kind_en"], f"{label}.non_limb_appendages[{index}].kind_en"
+    exact_quote = _text(provenance["exact_quote"], f"{label}.exact_quote")
+    if len(exact_quote) > 300:
+        raise ProductionDesignPlanError(
+            f"{label}.exact_quote must be a narrow upstream quotation of at most 300 characters"
         )
-        if kind.casefold() in seen_appendages:
-            raise ProductionDesignPlanError(
-                f"{label}.non_limb_appendages repeats {kind!r}"
-            )
-        seen_appendages.add(kind.casefold())
-        appendages.append(
-            {
-                "kind_en": kind,
-                "count": _positive_int(
-                    item["count"], f"{label}.non_limb_appendages[{index}].count"
-                ),
-            }
+    source = root / PurePosixPath(source_path)
+    try:
+        resolved = source.resolve(strict=True)
+    except (FileNotFoundError, OSError) as exc:
+        raise ProductionDesignPlanError(
+            f"{label}.source_path does not identify current upstream authority"
+        ) from exc
+    if (resolved != root and root not in resolved.parents) or not resolved.is_file():
+        raise ProductionDesignPlanError(
+            f"{label}.source_path must remain inside the current task"
+        )
+    try:
+        authority_text = resolved.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ProductionDesignPlanError(
+            f"{label}.source_path must be readable UTF-8 upstream authority"
+        ) from exc
+    if exact_quote not in authority_text:
+        raise ProductionDesignPlanError(
+            f"{label}.exact_quote does not occur verbatim in {source_path}"
         )
     return {
-        "body_plan_en": _text(topology["body_plan_en"], f"{label}.body_plan_en"),
-        "total_limb_count": total,
-        "limb_sets": limb_sets,
-        "non_limb_appendages": appendages,
-        "topology_lock_en": _text(
-            topology["topology_lock_en"], f"{label}.topology_lock_en"
-        ),
+        "source_task_path": source_task_path,
+        "source_path": source_path,
+        "exact_quote": exact_quote,
     }
 
 
+def _verified_exact_counts(
+    value: Any,
+    *,
+    label: str,
+    task_root: Path,
+) -> list[dict[str, Any]]:
+    if not isinstance(value, list) or not value:
+        raise ProductionDesignPlanError(f"{label} must be a non-empty array")
+    normalized: list[dict[str, Any]] = []
+    seen_subjects: set[str] = set()
+    for index, raw in enumerate(value):
+        item_label = f"{label}[{index}]"
+        item = _exact(raw, VERIFIED_EXACT_COUNT_KEYS, item_label)
+        subject = _text(item["subject_en"], f"{item_label}.subject_en")
+        subject_key = subject.casefold()
+        if subject_key in seen_subjects:
+            raise ProductionDesignPlanError(f"{label} repeats {subject!r}")
+        seen_subjects.add(subject_key)
+        count = _positive_int(item["count"], f"{item_label}.count")
+        normalized.append(
+            {
+                "subject_en": subject,
+                "count": count,
+                "provenance": _validate_count_provenance(
+                    item["provenance"],
+                    label=f"{item_label}.provenance",
+                    task_root=task_root,
+                ),
+            }
+        )
+    return normalized
+
+
 def _generation_prompt(
-    value: Any, *, label: str, asset_type: str
+    value: Any,
+    *,
+    label: str,
+    asset_type: str,
+    task_root: Path | None = None,
+    expected_verified_exact_counts: list[dict[str, Any]] | None | object = (
+        _NO_EXPECTED_COUNTS
+    ),
 ) -> dict[str, Any]:
-    prompt = _exact(value, PROMPT_KEYS, label)
+    count_scoped = asset_type in {"character", "ensemble_roster"}
+    prompt = _exact_optional(
+        value,
+        PROMPT_KEYS,
+        {"verified_exact_counts"} if count_scoped else set(),
+        label,
+    )
     continuity = _exact(
         prompt["continuity"], PROMPT_CONTINUITY_KEYS, f"{label}.continuity"
     )
@@ -320,6 +370,33 @@ def _generation_prompt(
             prompt["exclusions_en"], f"{label}.exclusions_en"
         ),
     }
+    has_verified_counts = "verified_exact_counts" in prompt
+    verified_counts: list[dict[str, Any]] | None = None
+    if has_verified_counts:
+        if task_root is None:
+            raise ProductionDesignPlanError(
+                f"{label} requires the current task root to verify exact-count provenance"
+            )
+        verified_counts = _verified_exact_counts(
+            prompt["verified_exact_counts"],
+            label=f"{label}.verified_exact_counts",
+            task_root=task_root,
+        )
+        result["verified_exact_counts"] = verified_counts
+    if expected_verified_exact_counts is not _NO_EXPECTED_COUNTS:
+        if expected_verified_exact_counts is None and has_verified_counts:
+            raise ProductionDesignPlanError(
+                f"{label}.verified_exact_counts must be omitted because the asset "
+                "has no source-authorized exact counts"
+            )
+        if expected_verified_exact_counts is not None and (
+            not has_verified_counts
+            or verified_counts != expected_verified_exact_counts
+        ):
+            raise ProductionDesignPlanError(
+                f"{label}.verified_exact_counts must exactly mirror the asset-root "
+                "verified_exact_counts authority"
+            )
     if asset_type == "location_master":
         if result["background_en"] == PURE_WHITE_BACKGROUND_EN:
             raise ProductionDesignPlanError(
@@ -354,14 +431,6 @@ def _generation_prompt(
     if asset_type == "character":
         required_groups.extend(
             [
-                (
-                    "body topology",
-                    "topology",
-                    "body design",
-                    "body-design",
-                    "limb",
-                    "appendage",
-                ),
                 ("multiview", "multi-view", "collage"),
                 ("single subject", "one subject", "isolated subject"),
             ]
@@ -369,8 +438,8 @@ def _generation_prompt(
     if any(not any(term in exclusions for term in group) for group in required_groups):
         raise ProductionDesignPlanError(
             f"{label}.exclusions_en must cover unwanted text, logos, watermarks, "
-            "duplicate subjects, and project-authored character body topology "
-            "when applicable"
+            "duplicate subjects, and single-subject character presentation when "
+            "applicable"
         )
     return result
 
@@ -471,7 +540,9 @@ def render_generation_prompt(prompt: dict[str, Any]) -> str:
     return json.dumps(_provider_generation_prompt(prompt), ensure_ascii=False, indent=2)
 
 
-def validate_generation_prompt_text(text: str, *, asset_type: str) -> str:
+def validate_generation_prompt_text(
+    text: str, *, asset_type: str, task_root: Path | None = None
+) -> str:
     """Accept only one canonical JSON prompt object, with no prefix or suffix."""
 
     try:
@@ -480,10 +551,24 @@ def validate_generation_prompt_text(text: str, *, asset_type: str) -> str:
         raise ProductionDesignPlanError(
             "Generation prompt must be one structured JSON object"
         ) from exc
-    provider_prompt = _exact(raw, PROVIDER_PROMPT_KEYS, "generation prompt")
-    base_prompt = {key: provider_prompt[key] for key in PROMPT_KEYS}
+    count_scoped = asset_type in {"character", "ensemble_roster"}
+    provider_prompt = _exact_optional(
+        raw,
+        PROVIDER_PROMPT_KEYS,
+        {"verified_exact_counts"} if count_scoped else set(),
+        "generation prompt",
+    )
+    base_keys = PROMPT_KEYS | (
+        {"verified_exact_counts"}
+        if "verified_exact_counts" in provider_prompt
+        else set()
+    )
+    base_prompt = {key: provider_prompt[key] for key in base_keys}
     prompt = _generation_prompt(
-        base_prompt, label="generation prompt", asset_type=asset_type
+        base_prompt,
+        label="generation prompt",
+        asset_type=asset_type,
+        task_root=task_root,
     )
     expected_provider_prompt = _provider_generation_prompt(prompt)
     if provider_prompt != expected_provider_prompt:
@@ -532,10 +617,19 @@ def load_production_design_plan(
         if call["speaks"]
     }
     entities = performance["performance_entities"]
-    individual_ids = {
+    narration_mode = screenplay["production_information"]["Narration Mode"]
+    narrator_ids = {
+        character["entity_id"]
+        for character in screenplay["characters"]
+        if character["narration_eligibility"] == "storyteller"
+    }
+    if narration_mode != "narration":
+        narrator_ids = set()
+    visual_individual_ids = {
         entity["entity_id"]
         for entity in performance["performance_entities"]
         if entity["entity_kind"] == "individual"
+        and entity["entity_id"] not in narrator_ids
     }
     ensembles_by_role: dict[str, list[dict[str, Any]]] = {}
     for entity in entities:
@@ -556,70 +650,40 @@ def load_production_design_plan(
     characters: list[dict[str, Any]] = []
     character_ids: set[str] = set()
     for index, raw in enumerate(_list(plan["characters"], "characters")):
-        item = _exact(raw, CHARACTER_KEYS, f"characters[{index}]")
+        item = _exact_optional(
+            raw,
+            CHARACTER_KEYS,
+            {"verified_exact_counts"},
+            f"characters[{index}]",
+        )
         entity_id = _text(item["entity_id"], f"characters[{index}].entity_id")
         if entity_id in character_ids:
             raise ProductionDesignPlanError(f"characters repeats {entity_id}")
         character_ids.add(entity_id)
-        speech_rate = item["voice_speech_rate"]
-        if (
-            isinstance(speech_rate, bool)
-            or not isinstance(speech_rate, int)
-            or not -50 <= speech_rate <= 100
-        ):
-            raise ProductionDesignPlanError(
-                f"character {entity_id}.voice_speech_rate must be -50..100"
-            )
         if item["type"] != "character":
             raise ProductionDesignPlanError(
                 f"character {entity_id}.type must be character"
             )
-        speaks = entity_id in speaking_ids
-        if speaks:
-            voice_description: str | None = _text(
-                item["voice_description_en"],
-                f"character {entity_id}.voice_description_en",
+        actor_profile = _actor_profile(
+            item["actor_profile"], f"character {entity_id}.actor_profile"
+        )
+        description = _text(
+            item["description_en"], f"character {entity_id}.description_en"
+        )
+        verified_counts = (
+            _verified_exact_counts(
+                item["verified_exact_counts"],
+                label=f"character {entity_id}.verified_exact_counts",
+                task_root=task_root,
             )
-            voice_sample_text: str | None = _text(
-                item["voice_sample_text_en"],
-                f"character {entity_id}.voice_sample_text_en",
-            )
-            voice_generation_prompt: dict[str, Any] | None = (
-                _voice_generation_prompt(
-                    item["voice_generation_prompt"],
-                    label=f"character {entity_id}.voice_generation_prompt",
-                    sample_text_en=voice_sample_text,
-                    voice_description_en=voice_description,
-                )
-            )
-        else:
-            if (
-                item["voice_description_en"] != "none"
-                or item["voice_sample_text_en"] != "none"
-                or item["voice_speech_rate"] != 0
-                or item["voice_generation_prompt"] != "none"
-            ):
-                raise ProductionDesignPlanError(
-                    f"silent Kind=individual character {entity_id} must use "
-                    "voice_description_en=none, voice_sample_text_en=none, "
-                    "voice_speech_rate=0, and voice_generation_prompt=none"
-                )
-            voice_description = None
-            voice_sample_text = None
-            voice_generation_prompt = None
+            if "verified_exact_counts" in item
+            else None
+        )
         character = {
             "type": "character",
             "entity_id": entity_id,
-            "speaks": speaks,
-            "actor_profile": _actor_profile(
-                item["actor_profile"], f"character {entity_id}.actor_profile"
-            ),
-            "description_en": _text(
-                item["description_en"], f"character {entity_id}.description_en"
-            ),
-            "body_topology": _body_topology(
-                item["body_topology"], f"character {entity_id}.body_topology"
-            ),
+            "actor_profile": actor_profile,
+            "description_en": description,
             "media_path": _media_path(
                 item["media_path"], f"character {entity_id}.media_path"
             ),
@@ -627,23 +691,59 @@ def load_production_design_plan(
                 item["generation_prompt"],
                 label=f"character {entity_id}.generation_prompt",
                 asset_type="character",
+                task_root=task_root,
+                expected_verified_exact_counts=verified_counts,
             ),
         }
-        if speaks:
-            character.update(
-                {
-                    "voice_description_en": voice_description,
-                    "voice_sample_text_en": voice_sample_text,
-                    "voice_speech_rate": speech_rate,
-                    "voice_generation_prompt": voice_generation_prompt,
-                }
-            )
+        if verified_counts is not None:
+            character["verified_exact_counts"] = verified_counts
         characters.append(character)
-    if character_ids != individual_ids:
+    if character_ids != visual_individual_ids:
         raise ProductionDesignPlanError(
-            "characters must exactly cover Kind=individual entities, including "
-            "silent individuals; "
-            f"expected={sorted(individual_ids)}, actual={sorted(character_ids)}"
+            "characters must exactly cover visually represented Kind=individual "
+            "entities and must exclude the external narration narrator; "
+            f"expected={sorted(visual_individual_ids)}, actual={sorted(character_ids)}"
+        )
+
+    voice_identities: list[dict[str, Any]] = []
+    voice_identity_ids: set[str] = set()
+    for index, raw in enumerate(_list(plan["voice_identities"], "voice_identities")):
+        item = _exact(raw, VOICE_IDENTITY_KEYS, f"voice_identities[{index}]")
+        entity_id = _text(item["entity_id"], f"voice_identities[{index}].entity_id")
+        if entity_id in voice_identity_ids:
+            raise ProductionDesignPlanError(f"voice_identities repeats {entity_id}")
+        voice_identity_ids.add(entity_id)
+        if item["type"] != "voice_identity":
+            raise ProductionDesignPlanError(
+                f"voice_identity {entity_id}.type must be voice_identity"
+            )
+        voice_description = _text(
+            item["voice_description_en"],
+            f"voice_identity {entity_id}.voice_description_en",
+        )
+        voice_sample_text = _text(
+            item["voice_sample_text_en"],
+            f"voice_identity {entity_id}.voice_sample_text_en",
+        )
+        voice_identities.append(
+            {
+                "type": "voice_identity",
+                "entity_id": entity_id,
+                "voice_description_en": voice_description,
+                "voice_sample_text_en": voice_sample_text,
+                "voice_generation_prompt": _voice_generation_prompt(
+                    item["voice_generation_prompt"],
+                    label=f"voice_identity {entity_id}.voice_generation_prompt",
+                    sample_text_en=voice_sample_text,
+                    voice_description_en=voice_description,
+                ),
+            }
+        )
+    if voice_identity_ids != speaking_ids:
+        raise ProductionDesignPlanError(
+            "voice_identities must exactly cover speaking individuals, including the "
+            "external narrator but excluding every silent role; "
+            f"expected={sorted(speaking_ids)}, actual={sorted(voice_identity_ids)}"
         )
 
     ensembles: list[dict[str, Any]] = []
@@ -652,7 +752,12 @@ def load_production_design_plan(
     for index, raw in enumerate(
         _list(plan["ensemble_rosters"], "ensemble_rosters")
     ):
-        item = _exact(raw, ENSEMBLE_KEYS, f"ensemble_rosters[{index}]")
+        item = _exact_optional(
+            raw,
+            ENSEMBLE_KEYS,
+            {"verified_exact_counts"},
+            f"ensemble_rosters[{index}]",
+        )
         asset_id = _text(item["asset_id"], f"ensemble_rosters[{index}].asset_id")
         role_type = _text(
             item["group_role_type_en"],
@@ -695,44 +800,55 @@ def load_production_design_plan(
             VARIATION_PROFILE_KEYS,
             f"ensemble_roster {asset_id}.variation_profile",
         )
-        ensembles.append(
-            {
-                "type": "ensemble_roster",
-                "asset_id": asset_id,
-                "group_role_type_en": role_type,
-                "description_en": _text(
-                    item["description_en"],
-                    f"ensemble_roster {asset_id}.description_en",
-                ),
-                "member_type_id": _text(
-                    item["member_type_id"],
-                    f"ensemble_roster {asset_id}.member_type_id",
-                ),
-                "allowed_member_types_en": allowed,
-                "subject_count": _positive_int(
-                    item["subject_count"],
-                    f"ensemble_roster {asset_id}.subject_count",
-                ),
-                "variation_profile": {
-                    "locked_traits_en": _text(
-                        variation["locked_traits_en"],
-                        f"ensemble_roster {asset_id}.variation_profile.locked_traits_en",
-                    ),
-                    "allowed_variation_en": _text(
-                        variation["allowed_variation_en"],
-                        f"ensemble_roster {asset_id}.variation_profile.allowed_variation_en",
-                    ),
-                },
-                "media_path": _media_path(
-                    item["media_path"], f"ensemble_roster {asset_id}.media_path"
-                ),
-                "generation_prompt": _generation_prompt(
-                    item["generation_prompt"],
-                    label=f"ensemble_roster {asset_id}.generation_prompt",
-                    asset_type="ensemble_roster",
-                ),
-            }
+        description = _text(
+            item["description_en"],
+            f"ensemble_roster {asset_id}.description_en",
         )
+        locked_traits = _text(
+            variation["locked_traits_en"],
+            f"ensemble_roster {asset_id}.variation_profile.locked_traits_en",
+        )
+        allowed_variation = _text(
+            variation["allowed_variation_en"],
+            f"ensemble_roster {asset_id}.variation_profile.allowed_variation_en",
+        )
+        verified_counts = (
+            _verified_exact_counts(
+                item["verified_exact_counts"],
+                label=f"ensemble_roster {asset_id}.verified_exact_counts",
+                task_root=task_root,
+            )
+            if "verified_exact_counts" in item
+            else None
+        )
+        ensemble = {
+            "type": "ensemble_roster",
+            "asset_id": asset_id,
+            "group_role_type_en": role_type,
+            "description_en": description,
+            "member_type_id": _text(
+                item["member_type_id"],
+                f"ensemble_roster {asset_id}.member_type_id",
+            ),
+            "allowed_member_types_en": allowed,
+            "variation_profile": {
+                "locked_traits_en": locked_traits,
+                "allowed_variation_en": allowed_variation,
+            },
+            "media_path": _media_path(
+                item["media_path"], f"ensemble_roster {asset_id}.media_path"
+            ),
+            "generation_prompt": _generation_prompt(
+                item["generation_prompt"],
+                label=f"ensemble_roster {asset_id}.generation_prompt",
+                asset_type="ensemble_roster",
+                task_root=task_root,
+                expected_verified_exact_counts=verified_counts,
+            ),
+        }
+        if verified_counts is not None:
+            ensemble["verified_exact_counts"] = verified_counts
+        ensembles.append(ensemble)
     if set(ensemble_by_role) != set(ensembles_by_role):
         raise ProductionDesignPlanError(
             "ensemble_rosters must exactly cover Kind=anonymous_ensemble roles; "
@@ -1081,6 +1197,7 @@ def load_production_design_plan(
     return {
         "contract": PRODUCTION_DESIGN_PLAN_CONTRACT,
         "characters": characters,
+        "voice_identities": voice_identities,
         "ensemble_rosters": ensembles,
         "props": props,
         "costumes": costumes,

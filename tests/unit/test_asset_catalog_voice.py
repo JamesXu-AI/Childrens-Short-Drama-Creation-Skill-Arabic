@@ -5,15 +5,15 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from narrated_fable_drama.contracts.asset_catalog import (
+from arabic_short_drama.contracts.asset_catalog import (
     elevenlabs_voice_map,
     load_asset_catalog,
 )
-from narrated_fable_drama.core.contract_ids import (
+from arabic_short_drama.core.contract_ids import (
     PRODUCTION_DESIGN_ASSETS_CONTRACT,
     VOICE_GENERATION_AUTHORITY_CONTRACT,
 )
-from narrated_fable_drama.core.validation import StoryVideoError
+from arabic_short_drama.core.validation import StoryVideoError
 
 
 def _character(entity_id: str, voice_id: str) -> dict[str, object]:
@@ -23,22 +23,12 @@ def _character(entity_id: str, voice_id: str) -> dict[str, object]:
     return {
         "type": "character",
         "description_en": description,
-        "reuse_semantic_description_en": description,
+        "generation_prompt_en": "Canonical reusable character generation prompt.",
         "actor_profile": {
             "name_en": entity_id,
             "personality_en": "Calm and friendly.",
             "screen_presence_en": "Clear readable gestures.",
             "acting_range_en": "Curiosity and delight.",
-        },
-        "body_topology": {
-            "body_plan_en": "upright biped",
-            "total_limb_count": 4,
-            "limb_sets": [
-                {"kind_en": "arms", "count": 2, "function_en": "gesture"},
-                {"kind_en": "legs", "count": 2, "function_en": "movement"},
-            ],
-            "non_limb_appendages": [],
-            "topology_lock_en": "One head, one torso, two arms, and two legs.",
         },
         "visual": {
             "path": f"workspace/assets/characters/{entity_id}/identity.png",
@@ -55,7 +45,6 @@ def _character(entity_id: str, voice_id: str) -> dict[str, object]:
                 "entity_id": entity_id,
                 "voice_description_en": voice_description,
                 "sample_text_en": "A complete voice sample.",
-                "speech_rate": 0,
                 "generation_prompt": {},
                 "output": {},
                 "elevenlabs": {"voice_id": voice_id},
@@ -103,7 +92,7 @@ class AssetCatalogVoiceTests(unittest.TestCase):
                     "zebra": _character("zebra", "shared-voice"),
                 },
             )
-            with self.assertRaisesRegex(StoryVideoError, "reused by characters"):
+            with self.assertRaisesRegex(StoryVideoError, "reused by voice owners"):
                 load_asset_catalog(root, repository_root=root)
 
     def test_voice_sidecar_shape_is_not_accepted(self) -> None:

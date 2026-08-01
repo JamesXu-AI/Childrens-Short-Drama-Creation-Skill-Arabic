@@ -7,23 +7,20 @@ import math
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from narrated_fable_drama.contracts.asset_catalog import (  # noqa: E402
-    elevenlabs_voice_map,
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+VIRTUAL_PRODUCTION_SCRIPTS = (
+    REPOSITORY_ROOT / "skills" / "virtual-production" / "scripts"
 )
-from narrated_fable_drama.core.project_domain import (  # noqa: E402
-    SOUND_EFFECTS_AUDIO_SOURCE,
-    SPEECH_AUDIO_SOURCE,
-    ProjectDomainError,
-    validate_arabic_dialogue,
-    validate_project_context,
-)
-from narrated_fable_drama.dubbing.arabic_segment import (  # noqa: E402
+sys.path.insert(0, str(VIRTUAL_PRODUCTION_SCRIPTS))
+
+from generation.dubbing.arabic_segment import (  # noqa: E402
     ArabicSegmentEmbeddingError,
     _apply_reviewed_cue_window,
     _approved_voice_profiles,
@@ -34,10 +31,22 @@ from narrated_fable_drama.dubbing.arabic_segment import (  # noqa: E402
     _render_seedance_speech_cut,
     _resolved_cue_timing,
 )
-from narrated_fable_drama.dubbing.seedance_speech_gate import (  # noqa: E402
+from generation.dubbing.seedance_speech_gate import (  # noqa: E402
     audit_seedance_character_speech,
 )
-from narrated_fable_drama.providers.elevenlabs import (  # noqa: E402
+
+from arabic_short_drama.contracts.asset_catalog import (  # noqa: E402
+    elevenlabs_voice_map,
+)
+from arabic_short_drama.core.project_domain import (  # noqa: E402
+    NARRATION_SOUND_EFFECTS_AUDIO_SOURCE,
+    SOUND_EFFECTS_AUDIO_SOURCE,
+    SPEECH_AUDIO_SOURCE,
+    ProjectDomainError,
+    validate_arabic_dialogue,
+    validate_project_context,
+)
+from arabic_short_drama.providers.elevenlabs import (  # noqa: E402
     create_voice_from_preview,
     design_voice_previews,
     synthesize_arabic_speech,
@@ -49,7 +58,7 @@ class ArabicProjectContractTests(unittest.TestCase):
         self,
     ) -> None:
         payload = {
-            "production_type": "ai_narrated_fable_drama",
+            "production_type": "arabic_short_drama",
             "aspect_ratio": "16:9",
             "narration_mode": "narration",
             "resolution": "1080p",
@@ -57,16 +66,18 @@ class ArabicProjectContractTests(unittest.TestCase):
             "target_country": "Saudi Arabia",
             "target_language": "Arabic",
             "speech_audio_source": SPEECH_AUDIO_SOURCE,
-            "sound_effects_audio_source": SOUND_EFFECTS_AUDIO_SOURCE,
+            "sound_effects_audio_source": NARRATION_SOUND_EFFECTS_AUDIO_SOURCE,
         }
         self.assertIs(validate_project_context(payload), payload)
 
         payload["narration_mode"] = "non_narration"
+        payload["sound_effects_audio_source"] = SOUND_EFFECTS_AUDIO_SOURCE
         self.assertIs(validate_project_context(payload), payload)
         payload["narration_mode"] = "unknown"
         with self.assertRaisesRegex(ProjectDomainError, "narration_mode"):
             validate_project_context(payload)
         payload["narration_mode"] = "narration"
+        payload["sound_effects_audio_source"] = NARRATION_SOUND_EFFECTS_AUDIO_SOURCE
 
         payload["target_language"] = "English"
         with self.assertRaisesRegex(ProjectDomainError, "target_language"):
@@ -156,7 +167,7 @@ class ArabicProjectContractTests(unittest.TestCase):
                 clear=False,
             ),
             mock.patch(
-                "narrated_fable_drama.providers.elevenlabs.urllib.request.urlopen",
+                "arabic_short_drama.providers.elevenlabs.urllib.request.urlopen",
                 side_effect=responses,
             ) as urlopen,
         ):
@@ -181,6 +192,50 @@ class ArabicProjectContractTests(unittest.TestCase):
         )
 
 class ArabicDubbingMuxTests(unittest.TestCase):
+    def test_narration_mix_builds_silence_without_seedance_audio_input(self) -> None:
+        captured: dict[str, list[str]] = {}
+
+        def _run(command: list[object], **_kwargs: object) -> None:
+            captured["command"] = [str(item) for item in command]
+            Path(command[-1]).write_bytes(b"rendered")
+
+        with (
+            tempfile.TemporaryDirectory() as temporary_directory,
+            mock.patch(
+                "generation.dubbing.arabic_segment.require_binary",
+                return_value="ffmpeg",
+            ),
+            mock.patch(
+                "generation.dubbing.arabic_segment.run_media_command",
+                side_effect=_run,
+            ),
+        ):
+            root = Path(temporary_directory)
+            _render_embedded_video(
+                seedance_background_video=root / "silent-picture.mp4",
+                cue_files=[root / "narration.mp3"],
+                phrase_plans=[
+                    {
+                        "phrase_id": "L-001__phrase-01",
+                        "input_index": 1,
+                        "source_start_seconds": 0.0,
+                        "source_end_seconds": 1.0,
+                        "target_start_seconds": 0.0,
+                        "target_end_seconds": 1.0,
+                        "tempo_factor": 1.0,
+                    }
+                ],
+                duration_seconds=2.0,
+                output=root / "video.mp4",
+                include_seedance_audio=False,
+            )
+
+        filter_graph = captured["command"][
+            captured["command"].index("-filter_complex") + 1
+        ]
+        self.assertIn("anullsrc=r=48000:cl=stereo", filter_graph)
+        self.assertNotIn("[0:a:0]", filter_graph)
+
     def test_phrase_mix_applies_consistent_dialogue_loudness(self) -> None:
         captured: dict[str, list[str]] = {}
 
@@ -191,11 +246,11 @@ class ArabicDubbingMuxTests(unittest.TestCase):
         with (
             tempfile.TemporaryDirectory() as temporary_directory,
             mock.patch(
-                "narrated_fable_drama.dubbing.arabic_segment.require_binary",
+                "generation.dubbing.arabic_segment.require_binary",
                 return_value="ffmpeg",
             ),
             mock.patch(
-                "narrated_fable_drama.dubbing.arabic_segment.run_media_command",
+                "generation.dubbing.arabic_segment.run_media_command",
                 side_effect=_run,
             ),
         ):
@@ -261,11 +316,11 @@ class ArabicDubbingMuxTests(unittest.TestCase):
                 clear=False,
             ),
             mock.patch(
-                "narrated_fable_drama.providers.elevenlabs.urllib.request.urlopen",
+                "arabic_short_drama.providers.elevenlabs.urllib.request.urlopen",
                 return_value=_Response(),
             ) as urlopen,
             mock.patch(
-                "narrated_fable_drama.providers.elevenlabs.secrets.randbits",
+                "arabic_short_drama.providers.elevenlabs.secrets.randbits",
                 return_value=123456789,
             ) as randbits,
         ):
@@ -337,7 +392,7 @@ class ArabicDubbingMuxTests(unittest.TestCase):
                 }
             }
             with mock.patch(
-                "narrated_fable_drama.dubbing.arabic_segment.load_asset_catalog",
+                "generation.dubbing.arabic_segment.load_asset_catalog",
                 return_value=catalog,
             ):
                 profiles = _approved_voice_profiles(
@@ -688,7 +743,7 @@ class ArabicDubbingMuxTests(unittest.TestCase):
         with (
             tempfile.TemporaryDirectory() as temp,
             mock.patch(
-                "narrated_fable_drama.dubbing.arabic_segment."
+                "generation.dubbing.arabic_segment."
                 "run_media_command"
             ),
         ):
@@ -703,7 +758,7 @@ class ArabicDubbingMuxTests(unittest.TestCase):
                 ).write_bytes(b"clean")
 
             with mock.patch(
-                "narrated_fable_drama.dubbing.arabic_segment."
+                "generation.dubbing.arabic_segment."
                 "run_media_command",
                 side_effect=_publish_output,
             ):
@@ -923,6 +978,30 @@ class ArabicDubbingMuxTests(unittest.TestCase):
                 (7.4, 14.55),
                 picture_duration=15.069,
             )
+
+    def test_reviewed_narration_window_can_use_full_picture_duration(
+        self,
+    ) -> None:
+        adjusted, target_windows = _apply_reviewed_cue_window(
+            {
+                "line_id": "L-001",
+                "start_seconds": 0.4,
+                "end_seconds": 8.7,
+            },
+            {
+                "target_start_seconds": 0.4,
+                "target_end_seconds": 8.7,
+                "seedance_detected_speech_start_seconds": None,
+            },
+            (0.25, 10.75),
+            picture_duration=11.041667,
+            allow_full_picture_window=True,
+        )
+        self.assertEqual(
+            adjusted["timing_source"],
+            "model_reviewed_narration_window",
+        )
+        self.assertEqual(target_windows, [(0.25, 10.75)])
 
     def test_frame_reviewed_window_can_keep_an_earlier_detected_mouth_onset(
         self,

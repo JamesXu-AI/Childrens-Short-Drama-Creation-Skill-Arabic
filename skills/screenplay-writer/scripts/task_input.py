@@ -7,8 +7,9 @@ import argparse
 import json
 from pathlib import Path
 
-from narrated_fable_drama.contracts.story import story_screenplay_input
-from narrated_fable_drama.core.validation import StoryVideoError
+from story_contract import story_screenplay_input
+
+from arabic_short_drama.core.validation import StoryVideoError
 
 
 def extract_story_input(

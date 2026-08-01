@@ -3,8 +3,9 @@
 ## Audio ownership
 
 ```text
-Seedance -> picture, mouth performance, native ambience/action sound, disposable guide speech
-ElevenLabs TTS -> exact Arabic dialogue and character voice only
+Seedance narration -> picture only, no audio
+Seedance non-narration -> picture, mouth performance, native ambience/action sound, disposable guide speech
+ElevenLabs TTS -> exact Arabic narration/dialogue and approved voice only
 Storyboard -> exact dialogue timing plus semantic ambience/action intent
 ```
 
@@ -13,16 +14,24 @@ music, room tone, wind, or any other non-dialogue audio. The Arabic branch calls
 only ElevenLabs voice-design/voice-creation APIs during asset work and the
 text-to-speech-with-timestamps API during Segment dubbing.
 
-Every Prompt uses dialogue-replacement mode and runs Seedance with
-`generate_audio=true`. Seedance owns the complete native ambience and action
-sound. Every generated character voice is disposable and forbidden in delivery.
-The Storyboard supplies hard dialogue bounds; detected Seedance speech supplies
-performance timing evidence inside those bounds.
+`narration` runs Seedance with `generate_audio=false`; any returned audio stream
+fails the Segment. Exact ElevenLabs narration is mixed over digital silence, and
+there is no ambience, Foley, action sound, animal sound, or music. `non_narration`
+uses dialogue-replacement mode with `generate_audio=true`; Seedance owns native
+ambience and action sound, and every generated character voice is disposable.
+The Storyboard supplies hard speech bounds; detected Seedance speech is timing
+evidence only for `non_narration`.
 
 ## Alignment method
 
 ```text
-Seedance native audio + Storyboard exact Arabic cue + start/end
+Narration: silent Seedance picture + Storyboard exact Arabic cue + start/end
+    -> derive pronunciation-only Arabic tts_text
+    -> generate ElevenLabs Arabic narration
+    -> align natural phrases inside the Storyboard window
+    -> mix over full-duration digital silence without changing picture
+
+Non-narration: Seedance native audio + Storyboard exact Arabic cue + start/end
     -> detect native character-speech intervals
     -> cut detected character-speech word intervals plus the final dialogue
        windows with bounded edge padding
@@ -125,34 +134,35 @@ threshold, `4:1` ratio, `5 ms` attack, `50 ms` release, and `12 dB` makeup. The
 phrase target is `-18 LUFS`, `7 LU` LRA, and `-3 dBFS` true peak; apply final
 peak limiting only to avoid clipping. Music remains forbidden.
 
-Downstream review and postproduction require:
+Downstream review and postproduction require these common fields:
 
 ```text
-dubbing.contract = seedance-original-audio-dialogue-replacement
 dubbing.tts_model_id = eleven_multilingual_v2
 dubbing.accent_profile_id = saudi_arabic_neutral_urban_riyadh_v1
 dubbing.grammatical_gender_policy = masculine
 dubbing.pronunciation_contract = arabic-exact-text-plus-derived-tashkeel
 dubbing.language_code_sent = false
-dubbing.alignment_method = seedance_detected_or_storyboard_window_natural_phrase_atempo
 dubbing.speech_audio_source = elevenlabs_dubbed
-dubbing.sound_effects_audio_source = seedance_native
 dubbing.elevenlabs_usage_scope = arabic_dialogue_only
 dubbing.elevenlabs_voice_settings_authority = workspace_asset_catalog
 dubbing.elevenlabs_seed_policy = fresh_per_audio_build_persisted_per_cue_with_reviewed_override
 dubbing.dialogue_phrase_loudness_normalization.status = APPLIED | NOT_REQUIRED
 dubbing.elevenlabs_non_dialogue_request_count = 0
 dubbing.dialogue_gap_fill_source = digital_silence | not_required
-dubbing.native_audio_full_duration = true
-dubbing.seedance_generate_audio = true
-dubbing.seedance_audio_in_delivery = true
-dubbing.seedance_background_audio_retained = true
 dubbing.seedance_speech_forbidden = true
 dubbing.seedance_speech_in_delivery = false
-dubbing.seedance_clean_background_speech_gate.status = PASS
-dubbing.seedance_audio_edit.status = APPLIED | NOT_REQUIRED
 dubbing.picture_frames_retimed = false
 ```
+
+For `narration`: contract is `seedance-silent-picture-elevenlabs-narration`,
+sound effects source is `none`, alignment is
+`storyboard_window_natural_phrase_atempo`, all three Seedance audio flags are
+false, `seedance_audio_forbidden=true`, and both Seedance speech/audio-edit gates
+are `NOT_APPLICABLE`. For `non_narration`: contract remains
+`seedance-original-audio-dialogue-replacement`, sound effects source is
+`seedance_native`, detected-or-Storyboard alignment is required, all three
+Seedance audio flags are true, `seedance_audio_forbidden=false`, the cleaned
+speech gate is `PASS`, and audio edit is `APPLIED` or `NOT_REQUIRED`.
 
 Normal-speed review rejects any surviving Seedance character speech or
 non-language vocalization, duplicated line, repeated background or character
@@ -164,7 +174,8 @@ movement, or unnatural ElevenLabs tempo.
 
 Fail the current Segment when:
 
-- the Seedance result lacks a native audio stream;
+- a `narration` Seedance result contains any audio stream;
+- a `non_narration` Seedance result lacks a native audio stream;
 - repaired Seedance-native background still contains detected speech;
 - any Seedance mixed-track audio remains inside a replacement interval;
 - exact Arabic character identity differs;
@@ -186,4 +197,6 @@ failure.
 
 Do not postpone audio building, accumulate more than one reviewed picture/audio
 pipeline overlap, batch uncleansed Segments into postproduction, replace missing
-background with silence, or allow Seedance character voice into delivery.
+`non_narration` background with silence, or allow Seedance character voice into
+delivery. Full-duration digital silence is the authored background for
+`narration`, not a recovery fallback.

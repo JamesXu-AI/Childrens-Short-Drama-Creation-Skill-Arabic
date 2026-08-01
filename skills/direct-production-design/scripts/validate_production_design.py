@@ -12,13 +12,13 @@ from generate_elevenlabs_role_voices import validate_role_voice_assets
 from production_design.contract import load_production_design_plan
 from voice_reference_generation import validate_voice_authority
 
-from narrated_fable_drama.contracts.asset_catalog import load_asset_catalog
-from narrated_fable_drama.contracts.role_scope import (
+from arabic_short_drama.contracts.asset_catalog import load_asset_catalog
+from arabic_short_drama.contracts.role_scope import (
     load_character_performance_map,
 )
-from narrated_fable_drama.contracts.screenplay import load_screenplay_file
-from narrated_fable_drama.core.paths import ProjectPaths
-from narrated_fable_drama.core.project_context import load_project_context
+from arabic_short_drama.contracts.screenplay import load_screenplay_file
+from arabic_short_drama.core.paths import ProjectPaths
+from arabic_short_drama.core.project_context import load_project_context
 
 PROJECT_PATHS = ProjectPaths.resolve(Path(__file__))
 SKILL_ROOT = PROJECT_PATHS.repository_root / "skills/direct-production-design"
@@ -27,6 +27,34 @@ REPOSITORY_ROOT = PROJECT_PATHS.repository_root
 
 class ProductionDesignError(RuntimeError):
     pass
+
+
+def _validate_character_authority(
+    plan: dict[str, object], catalog: dict[str, object]
+) -> int:
+    assets = catalog["assets"]
+    for character in plan["characters"]:
+        asset_id = character["entity_id"]
+        asset = assets.get(asset_id)
+        if not isinstance(asset, dict) or asset.get("type") != "character":
+            raise ProductionDesignError(
+                f"Missing model-authored character asset {asset_id}"
+            )
+        for field in ("description_en", "actor_profile"):
+            if asset.get(field) != character[field]:
+                raise ProductionDesignError(
+                    f"{asset_id} {field} differs from the model plan"
+                )
+        if (
+            ("verified_exact_counts" in asset)
+            != ("verified_exact_counts" in character)
+            or asset.get("verified_exact_counts")
+            != character.get("verified_exact_counts")
+        ):
+            raise ProductionDesignError(
+                f"{asset_id} verified exact counts differ from the model plan"
+            )
+    return len(plan["characters"])
 
 
 def _validate_silent_group_authority(
@@ -45,6 +73,10 @@ def _validate_silent_group_authority(
         if asset.get("description_en") != ensemble["description_en"]:
             raise ProductionDesignError(
                 f"{asset_id} description differs from the model plan"
+            )
+        if asset.get("group_role_type_en") != ensemble["group_role_type_en"]:
+            raise ProductionDesignError(
+                f"{asset_id} group role differs from the model plan"
             )
         members = asset.get("members")
         if not isinstance(members, list) or len(members) != 1:
@@ -65,11 +97,13 @@ def _validate_silent_group_authority(
                 f"{asset_id} variation profile differs from the model plan"
             )
         if (
-            member.get("roster_asset", {}).get("subject_count")
-            != ensemble["subject_count"]
+            ("verified_exact_counts" in asset)
+            != ("verified_exact_counts" in ensemble)
+            or asset.get("verified_exact_counts")
+            != ensemble.get("verified_exact_counts")
         ):
             raise ProductionDesignError(
-                f"{asset_id} subject count differs from the model plan"
+                f"{asset_id} verified exact counts differ from the model plan"
             )
     actual_ids = {
         asset_id
@@ -101,6 +135,7 @@ def validate_task(task_dir: Path) -> dict[str, object]:
     plan = load_production_design_plan(
         task_dir, performance=performance, screenplay=screenplay
     )
+    individual_character_count = _validate_character_authority(plan, catalog)
     anonymous_ensemble_count = _validate_silent_group_authority(plan, catalog)
     aesthetic_reference = load_aesthetic_reference(task_dir)
     expected_scene_ids = {
@@ -117,10 +152,21 @@ def validate_task(task_dir: Path) -> dict[str, object]:
         )
     voice_result = validate_voice_authority(task_dir)
     expected_speaker_ids = {
-        character["entity_id"]
-        for character in plan["characters"]
-        if character["speaks"]
+        voice_identity["entity_id"] for voice_identity in plan["voice_identities"]
     }
+    visual_identity_ids = {
+        character["entity_id"] for character in plan["characters"]
+    }
+    for entity_id in sorted(expected_speaker_ids):
+        expected_type = (
+            "character" if entity_id in visual_identity_ids else "voice_identity"
+        )
+        asset = catalog["assets"].get(entity_id)
+        if not isinstance(asset, dict) or asset.get("type") != expected_type:
+            raise ProductionDesignError(
+                f"Speaker {entity_id} must use catalog type {expected_type}; "
+                f"actual={asset.get('type') if isinstance(asset, dict) else 'missing'}"
+            )
     actual_speaker_ids = {
         speaker["asset_id"] for speaker in voice_result["speakers"]
     }
@@ -139,7 +185,7 @@ def validate_task(task_dir: Path) -> dict[str, object]:
     return {
         "status": "PASS",
         "asset_count": len(catalog["assets"]),
-        "individual_character_count": len(plan["characters"]),
+        "individual_character_count": individual_character_count,
         "anonymous_ensemble_count": anonymous_ensemble_count,
         "speaker_voice_count": len(expected_speaker_ids),
         "distinct_elevenlabs_voice_count": (
