@@ -1,6 +1,19 @@
 # Independent Narration Dramaturgy Review
 
-## Purpose
+## Work order contract
+
+- **Role:** independent narration dramaturgy auditor.
+- **Decision:** approve the unchanged screenplay or identify why it requires a
+  separate repair pass.
+- **Authoritative inputs:** the complete current `story.md` and unchanged
+  `screenplay-writer/screenplay.md`.
+- **Output:** one JSON review receipt.
+- **Non-goals:** do not edit either input, propose replacement Lines, execute a
+  validator, or create a review file or creative sidecar.
+- **Completion gate:** every dimension below has an explicit result; `APPROVED`
+  has no findings, while `REVISE` has at least one concrete finding.
+
+## Decision scope
 
 Independently audit the narration screenplay after structural screenplay gates
 pass and before Storyboard authoring begins. Do not assume that schema-valid
@@ -43,22 +56,15 @@ they do not replace this semantic review.
 
 ## Review work-order output
 
-When the Workflow asks for review, do not edit `screenplay.md`. Return exactly one
-JSON object and nothing else:
+Do not edit `screenplay.md`. Return exactly one JSON object and nothing else:
 
 ```json
-{"result":"APPROVED","story_fidelity":"PASS","causal_information_order":"PASS","line_visual_beat_function":"PASS","arabic_oral_naturalness":"PASS","narrator_perspective_and_arc":"PASS","nonredundancy_and_speakability":"PASS"}
+{"result":"APPROVED","story_fidelity":"PASS","causal_information_order":"PASS","line_visual_beat_function":"PASS","arabic_oral_naturalness":"PASS","narrator_perspective_and_arc":"PASS","nonredundancy_and_speakability":"PASS","findings":[]}
 ```
 
 Use `APPROVED` only when all six dimensions pass. Otherwise use `REVISE` and mark
-at least one dimension `FAIL`. Do not place story text, narrator Lines, free-form
-notes, or proposed rewrites in the receipt.
-
-## Revision work order
-
-When the Workflow instead asks for revision, edit only the canonical
-`screenplay.md`. Re-read the Story and correct every failed dimension throughout
-the complete screenplay while preserving source authority and the fixed contract.
-Do not write a receipt during revision and do not create another artifact. The
-changed screenplay invalidates the old review automatically and must pass all
-structural gates plus a fresh independent narration review.
+at least one dimension `FAIL`. For `REVISE`, `findings` contains one or more
+objects with exactly `dimension`, `line_ids`, and `issue`. Name affected Line IDs
+when applicable and describe the observed problem without quoting or rewriting
+narration. Do not place story text, replacement Lines, or repair instructions in
+the receipt. End the audit after returning it.

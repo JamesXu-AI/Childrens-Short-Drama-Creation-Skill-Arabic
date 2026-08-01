@@ -27,14 +27,6 @@ SCALE_VIEWS = {
     "reaction",
     "pov",
 }
-WIDE_SCALE_VIEWS = {"establishing", "wide"}
-TIGHT_ATTENTION_VIEWS = {
-    "close_up",
-    "extreme_close_up",
-    "insert",
-    "reaction",
-    "pov",
-}
 CHARACTER_STORY_ROLES = {"lead", "supporting", "npc"}
 NARRATION_ELIGIBILITIES = {"storyteller", "dialogue_only", "both", "none"}
 SPEECH_DELIVERY_MODES = {

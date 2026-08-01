@@ -7,7 +7,6 @@ from typing import Any
 
 from arabic_short_drama.contracts.screenplay.boundaries import (
     _validate_predecessor_inheritance_budget,
-    _validate_shot_scale_grammar,
     validate_adjacent_visual_boundary_contract,
     validate_cinematic_segment_contract,
 )
@@ -517,7 +516,6 @@ def validate_screenplay(screenplay: dict[str, Any]) -> None:
     if scene_segments != [f"segment-{index:03d}" for index in range(1, len(segments) + 1)]:
         raise StoryVideoError("Scenes must partition Segments once in order")
     _validate_predecessor_inheritance_budget(segments, boundaries)
-    _validate_shot_scale_grammar(segments)
     _validate_character_scene_states(screenplay)
     _validate_performance(screenplay)
     _validate_narration_mode(screenplay)

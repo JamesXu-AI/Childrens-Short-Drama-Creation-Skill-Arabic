@@ -1,5 +1,9 @@
 # Model-Authored Repair Plan Contract
 
+This file is the output schema for the plan-authoring work order, not a separate
+model role or workflow step. It defines fields and deterministic rejection rules;
+it never chooses an edit, audits a candidate, or executes a render.
+
 The Editor and Restoration Master model writes one
 `llm-postproduction-repair-plan` JSON object after inspecting the current
 `finish-postproduction-evidence` manifest and its media artifacts. The plan is

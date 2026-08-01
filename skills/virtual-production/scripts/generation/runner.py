@@ -11,12 +11,11 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from preflight_segment import (
+from arabic_short_drama.contracts.segment import (
     parse_predecessor_observations,
     predecessor_observation_requirement,
+    storyboard_segment_rows,
 )
-
-from arabic_short_drama.contracts.segment import storyboard_segment_rows
 
 from .attempts import generate_one
 from .common import (
@@ -120,9 +119,7 @@ def _storyboard_topological_waves(
     """Execute the exact Seed Master planned waves and dependency edges."""
 
     order = [segment["generation_task_id"] for segment in segments]
-    segment_by_id = {
-        segment["generation_task_id"]: segment for segment in segments
-    }
+    segment_by_id = {segment["generation_task_id"]: segment for segment in segments}
     selected = set(order)
     dependencies = {
         segment["generation_task_id"]: set(segment["depends_on_segment_ids"])
@@ -191,8 +188,7 @@ def run(args: argparse.Namespace) -> int:
         getattr(args, "observed_predecessor", None)
     )
     all_segment_ids = [
-        str(item["segment_id"])
-        for item in storyboard_segment_rows(task_dir)
+        str(item["segment_id"]) for item in storyboard_segment_rows(task_dir)
     ]
     if args.segments:
         unknown = sorted(set(args.segments) - set(all_segment_ids))
@@ -201,18 +197,14 @@ def run(args: argparse.Namespace) -> int:
                 f"Unknown --segments values: {', '.join(unknown)}"
             )
     segments = discover_segments(task_dir, segment_ids=args.segments)
-    selected_order = [
-        segment["generation_task_id"] for segment in segments
-    ]
+    selected_order = [segment["generation_task_id"] for segment in segments]
     selected_ids = set(selected_order)
     _enforce_human_confirmation(
         task_dir=task_dir,
         selected_segment_ids=selected_order,
         human_confirmed_segment=getattr(args, "human_confirmed_segment", None),
     )
-    unexpected_observations = sorted(
-        set(predecessor_observations) - selected_ids
-    )
+    unexpected_observations = sorted(set(predecessor_observations) - selected_ids)
     if unexpected_observations:
         raise SegmentGenerationError(
             "Predecessor observations name unselected Segments: "
@@ -242,9 +234,7 @@ def run(args: argparse.Namespace) -> int:
     results: list[dict[str, Any]] = []
     failures: list[dict[str, str]] = []
     predecessor_observation_holds: dict[str, dict[str, Any]] = {}
-    segment_by_id = {
-        segment["generation_task_id"]: segment for segment in segments
-    }
+    segment_by_id = {segment["generation_task_id"]: segment for segment in segments}
     for wave_number, wave_ids in enumerate(waves, start=1):
         for segment_id in wave_ids:
             if _published_picture_ready(task_dir, segment_id):
@@ -263,7 +253,7 @@ def run(args: argparse.Namespace) -> int:
                 predecessor_observation_holds[segment_id] = requirement
         if predecessor_observation_holds:
             announce(
-                "STOP before Seedance submission: virtual production must observe "
+                "STOP before Seedance submission: video-review Codex must observe "
                 "the actual predecessor, current Segment, and resolved character/"
                 "location bindings, then adapt and rematerialize if needed"
             )
@@ -332,10 +322,7 @@ def run(args: argparse.Namespace) -> int:
             for key in sorted(predecessor_observation_holds)
         ],
     }
-    if (
-        not failures
-        and not predecessor_observation_holds
-    ):
+    if not failures and not predecessor_observation_holds:
         full_generation = all(
             _published_segment_ready(task_dir, segment_id)
             for segment_id in all_segment_ids
@@ -344,11 +331,7 @@ def run(args: argparse.Namespace) -> int:
             "PICTURE_GENERATED" if full_generation else "CANARY_PICTURE_GENERATED"
         )
     announce(json.dumps(summary, ensure_ascii=False, sort_keys=True))
-    return (
-        0
-        if not failures and not predecessor_observation_holds
-        else 1
-    )
+    return 0 if not failures and not predecessor_observation_holds else 1
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -363,8 +346,8 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         metavar="SEGMENT_ID=PROVIDER_ATTEMPT_ID",
         help=(
-            "Transient exact-attempt acknowledgement; pass only after virtual "
-            "production observes the predecessor video, current Segment and resolved "
+            "Transient exact-attempt acknowledgement; pass only after video-review "
+            "Codex observes the predecessor video, current Segment and resolved "
             "character/location inputs, and "
             "the successor has been adjusted/rematerialized when needed."
         ),
@@ -374,9 +357,9 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="SEGMENT_ID",
         help=(
             "Ephemeral execution assertion emitted only for the exact currently "
-            "approved Workflow Engine action. The event stream persists the "
-            "underlying input-bound decision; this flag never authorizes a retry "
-            "or another Segment."
+            "approved Provider action. The thin protocol persists only the "
+            "input-and-command-bound decision; this flag never authorizes a "
+            "retry or another Segment."
         ),
     )
     parser.add_argument(
@@ -441,9 +424,9 @@ def task_execution_lock(
             global_handle.close()
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     try:
-        args = build_parser().parse_args()
+        args = build_parser().parse_args(argv)
         task_dir = args.task_dir.expanduser().resolve()
         with task_execution_lock(task_dir, args.segments):
             return run(args)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Shared HTTP, Ark, TOS, persistence, and provider CLI runtime."""
+"""Shared HTTP, Ark, TOS, persistence, and Provider CLI runtime."""
 
 from __future__ import annotations
 

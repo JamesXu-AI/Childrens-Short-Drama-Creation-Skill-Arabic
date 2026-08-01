@@ -55,8 +55,11 @@ performance, speech, camera, or continuity authority.
   urban Riyadh Saudi accent while dialogue wording remains authored MSA.
 - In `narration`, every Segment Prompt uses `disabled_for_narration` and
   `generate_audio=false`; Seedance supplies picture only, any returned Seedance
-  audio stream is forbidden, every visible mouth remains closed, and exact
-  ElevenLabs narration is added over digital silence. In `non_narration`, use
+  audio stream is forbidden, visible characters never lip-sync or articulate
+  speech to the narrator, and exact ElevenLabs narration is added over digital
+  silence. Silent smiles, surprise, breathing, crying, and other non-speech
+  mouth or beak expression remain allowed when they are not synchronized to the
+  narrator's syllables. In `non_narration`, use
   `original_audio_dialogue_replacement` and `generate_audio=true` so Seedance
   supplies picture, mouth performance, disposable guide speech, ambience, and
   action sound.
@@ -153,7 +156,9 @@ The Segment human-in-the-loop phase starts only after Gate 4 passes.
 
 `narration` is the default and requires exactly one dedicated external
 narrator. That narrator owns every spoken line, remains visually absent, and uses
-`external_voiceover`; every story character is silent and closed-mouth.
+`external_voiceover`; every story character is silent and performs no
+narrator-synchronized or speech-like articulation. Natural silent facial
+expression, including non-speech mouth or beak movement, remains allowed.
 Dubbing casts and directs that narrator from the current Story and
 validated screenplay: narrative perspective, tone, emotional arc, intended
 audience, cultural context, and required delivery range determine gender, age,
@@ -242,17 +247,26 @@ narrator binding.
   prose is English; Arabic is allowed only for exact authored speech inside
   literal braces. The Prompt directs mode-appropriate Arabic speech performance, picture,
   transitions, and one explicit audio mode. In `narration`, every visible
-  character remains closed-mouth. Generated voices are disposable and forbidden
-  in delivery. Its separate internal audit checks
+  character remains non-speaking and performs no narrator-synchronized or
+  speech-like articulation; natural silent mouth or beak expression remains
+  allowed. Generated voices are disposable and forbidden in delivery. Its separate internal audit checks
   the compiled Prompt and emits the current technical PASS record required before
   human confirmation or provider submission; the audit never writes story
   content or silently repairs a failure.
 - Virtual production publishes one immutable `PICTURE_GENERATED` source per
   Storyboard Segment and completes the full current picture set without producing
   final speech or a dubbed `video.mp4`.
-- `video-review` first watches every complete immutable picture and last frame,
-  explicitly comparing first-frame occupancy, every authored entrance/re-entry/
-  reveal/concealment/exit, and final-frame occupancy with the Storyboard.
+- Before each dependent successor preflight, `video-review` watches the complete
+  exact predecessor provider attempt and last frame, then reads the successor
+  Prompt, Storyboard, resolved bindings, and visual references. Its input-bound
+  structured result either releases that successor to preflight, returns its
+  Prompt to virtual production for revision and fresh audit, or rejects the
+  predecessor for a freshly authorized regeneration. File existence never
+  constitutes observation.
+- At the later full-picture checkpoint, `video-review` watches every complete
+  immutable picture and last frame, explicitly comparing first-frame occupancy,
+  every authored entrance/re-entry/reveal/concealment/exit, and final-frame
+  occupancy with the Storyboard.
   The dubbing stage stays closed until the full current picture set receives
   picture `NO_ISSUES`.
 - `dubbing` owns `dubbing/voice-casting.json`, `workspace/voices/voices.json`,

@@ -1,6 +1,19 @@
 # Seedance 2.0 Prompt Authoring Contract
 
-## Purpose
+## Work order contract
+
+- **Role:** Seedance Segment Prompt author.
+- **Decision:** translate one approved Storyboard Generation Segment into its
+  complete provider-facing semantic Prompt.
+- **Authoritative inputs:** unchanged Storyboard Segment, current resolved
+  reference bindings, project settings, and this authoring contract.
+- **Output:** one `segment-NNN.md` file only.
+- **Non-goals:** do not audit the Prompt, repair upstream authority, call
+  Seedance, approve a retry, or create a companion creative representation.
+- **Completion gate:** the full deterministic Prompt validation can pass and the
+  unchanged file is ready for a separate independent audit.
+
+## Authoring scope
 
 Apply the supplied Seedance 2.0 prompt-optimizer principles while authoring, not
 only after the Prompt exists. This contract governs every
@@ -75,7 +88,7 @@ audio ownership>
 Shot 1: <Storyboard-authorized English shot size>.
 Dominant Camera Behavior: <one family>
 Storyboard Transition and Camera Authority: <exact authored meaning in English>
-Character Presence: <exact compiled per-Shot occupancy lock>
+Character Presence: <model-authored occupancy direction from the Storyboard state plan>
 Subject and Action: <visible action and expression>
 Setting and Environment: <space, blocking, and gaze>
 Persistent Anchors: <facts that must remain unchanged>
@@ -95,10 +108,14 @@ exactly one family: locked/static, pan, tilt, dolly/push/pull,
 track/truck/follow, pedestal, arc/orbit, crane/jib, or zoom. Cut and dissolve
 instructions are edit transitions, not additional camera families.
 
-Copy each Shot's authored Transition and Camera, Subject Action and Expression,
+Translate each Shot's authored Transition and Camera, Subject Action and Expression,
 Space/Blocking/Gaze, Persistent Anchors, Lighting and Color, and Landing and Edit
 authority into that Shot block without omission or semantic replacement. Add
 model-readable connecting prose only when it does not change those facts.
+
+No Python compiler writes or judges this prose. Python preserves exact tokens,
+dialogue, hashes, and execution facts; the separate model audit judges whether
+the complete Prompt is faithful and operationally clear.
 
 For video extension, state that `@VideoN (readable predecessor)` extends smoothly
 forward and define only the authored continuity. For first/last-frame control,
@@ -122,8 +139,9 @@ captions, visible text, or music.
 
 In `narration`, use picture-only mode with `generate_audio=false`; Seedance must
 produce no speech, ambience, effects, music, or other audio, the invisible
-narrator's line is reserved for later ElevenLabs delivery, and every visible
-character remains closed-mouth. In `non_narration`, use speech-replacement mode
+narrator's line is reserved for later ElevenLabs delivery, and visible characters
+must not lip-sync or articulate speech to it. Natural silent facial expression
+and non-speech mouth or beak movement remain allowed. In `non_narration`, use speech-replacement mode
 with `generate_audio=true`; the visible story-character speaker performs dialogue
 with authored mouth motion, while narrator, voiceover, and storytelling cues are
 forbidden. After all pictures pass complete picture review, dubbing removes every
@@ -141,7 +159,7 @@ line inside `{...}`. Arabic outside those braces, Chinese text, bilingual
 directions, and transliterated instruction prose all fail before provider
 submission.
 
-## Authoring completion
+## Completion gate
 
 Run the complete virtual-production Prompt validation. Then hand the unchanged
 Prompt to the department's separate internal audit. Do not revise it between

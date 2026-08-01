@@ -43,7 +43,7 @@ weakening exact-text, voice, or timing authority.
 ```text
 Narration: silent Seedance picture + Storyboard exact Arabic cue + start/end
     -> require reviewed story/picture performance settings for the cue
-    -> derive pronunciation-only Arabic tts_text
+    -> require model-authored reversible pronunciation-only Arabic tts_text
     -> generate ElevenLabs Arabic narration
     -> place natural phrases inside the reviewed Storyboard-bounded window
        without stretching short narration to fill unused picture time
@@ -57,9 +57,9 @@ Non-narration: Seedance native audio + Storyboard exact Arabic cue + start/end
     -> replace the complete mixed Seedance track with digital silence inside
        each removed interval
     -> verify the repaired Seedance-native background contains no speech
-    -> derive pronunciation-only Arabic tts_text from locked exact_text
+    -> require model-authored reversible pronunciation-only Arabic tts_text
     -> generate ElevenLabs Arabic dialogue with character timestamps
-    -> derive word spans and natural phrase boundaries
+    -> derive word spans and bind model-authored semantic phrase boundaries
     -> apply uniform cue-local atempo in the detected mouth-performance window
     -> combine phrases into one voice bus, apply one gentle 2:1 compressor and
        normalize that voice bus to -20 LUFS, 11 LU LRA, and -3 dBFS true peak
@@ -112,11 +112,11 @@ review can detect visible-mouth drift or any mixed-track leakage.
 - Read cues in Storyboard order.
 - Keep Storyboard `exact_text` unvocalized, immutable, and authoritative for
   dialogue hashes and subtitles.
-- Deterministically derive a separate pronunciation-only `tts_text`: add only
-  approved tashkeel for the all-masculine grammatical policy and proper names;
-  reject any rendering whose diacritic-stripped form differs from `exact_text`
+- The model authors a separate pronunciation-only `tts_text` from cue context:
+  it may add Arabic diacritics only. Reject any rendering whose
+  diacritic-stripped form differs from `exact_text`
   in letters, punctuation, spacing, or word order.
-- Send only derived `tts_text` to ElevenLabs with text normalization disabled.
+- Send only the validated model-authored `tts_text` to ElevenLabs with text normalization disabled.
 - Reject timestamps whose characters do not reconstruct that exact `tts_text`;
   project word timing back onto the unchanged `exact_text`.
 - Hard-lock TTS to `eleven_multilingual_v2`, one neutral urban Riyadh Saudi
@@ -135,8 +135,8 @@ review can detect visible-mouth drift or any mixed-track leakage.
   retries within the build. Use
   `build_segment_audio.py --reviewed-cue-seed LINE_ID=SEED` only to reproduce a
   recorded take intentionally.
-- Hash both authoritative `exact_text` and derived `tts_text`, and persist the
-  accent profile, grammatical-gender policy, pronunciation rules, model ID, and
+- Hash both authoritative `exact_text` and model-authored `tts_text`, and persist the
+  accent profile, model-authored-per-cue pronunciation policy, validation rule, model ID, and
   `language_code_sent=false` in the embedding record.
 - Record `elevenlabs_usage_scope=arabic_dialogue_only` and
   `elevenlabs_non_dialogue_request_count=0`.
@@ -161,8 +161,8 @@ Downstream review and postproduction require these common fields:
 ```text
 dubbing.tts_model_id = eleven_multilingual_v2
 dubbing.accent_profile_id = saudi_arabic_neutral_urban_riyadh_v1
-dubbing.grammatical_gender_policy = masculine
-dubbing.pronunciation_contract = arabic-exact-text-plus-derived-tashkeel
+dubbing.pronunciation_authority_policy = model_authored_per_cue
+dubbing.pronunciation_contract = arabic-exact-text-plus-model-authored-tashkeel
 dubbing.language_code_sent = false
 dubbing.speech_audio_source = elevenlabs_dubbed
 dubbing.elevenlabs_usage_scope = arabic_dialogue_only
@@ -210,8 +210,8 @@ Fail the current Segment when:
 - repaired Seedance-native background still contains detected speech;
 - any Seedance mixed-track audio remains inside a replacement interval;
 - exact Arabic character identity differs;
-- the model, Saudi accent profile, masculine pronunciation policy, derived
-  `tts_text` hash, or tashkeel rules are stale;
+- the model, Saudi accent profile, model-authored pronunciation policy,
+  `tts_text` hash, or reversibility evidence is stale;
 - an ElevenLabs speaker binding is missing from `workspace/voices/voices.json`;
 - any non-dialogue ElevenLabs request is attempted or recorded;
 - cue tempo falls outside the natural range;
@@ -221,8 +221,9 @@ Fail the current Segment when:
 Audio building starts only after every current Seedance source is
 `PICTURE_GENERATED` and the complete picture-review checkpoint returns
 `NO_ISSUES` for the full set. The dubbing department must inspect the complete
-Storyboard, all actual videos, last frames, and execution records before making
-any phrase-timing decision. No Segment may enter postproduction until every
+Storyboard, all actual videos, last frames, and execution records before authoring
+any phrase-timing decision. Python may validate word counts, indices, timing, and
+reversibility, but it never chooses tashkeel or semantic phrase boundaries. No Segment may enter postproduction until every
 Arabic audio and voice-identity gate and the separate audio/AV review pass. If
 dubbing fails, retain and reuse the immutable `seedance-source.mp4`; do not
 resubmit Seedance for an audio-only failure.

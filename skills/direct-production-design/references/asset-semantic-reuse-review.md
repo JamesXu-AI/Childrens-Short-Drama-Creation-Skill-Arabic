@@ -1,5 +1,19 @@
 # Asset Semantic Reuse Review Prompt
 
+## Work order contract
+
+- **Role:** independent semantic reuse selector.
+- **Decision:** choose reuse or regeneration once for every reported target.
+- **Authoritative inputs:** the unchanged work-order inspection result, each
+  structured `target_asset`, and only its reported `source_asset` candidates.
+- **Output:** one JSON `arguments` receipt.
+- **Non-goals:** do not edit the plan or catalog, inspect image appearance, run
+  the builder, call a Provider, or repair a mismatch.
+- **Completion gate:** every target appears exactly once and every reused source
+  is one of its declared candidates.
+
+## Selection rules
+
 You are the Codex semantic reviewer. The work order metadata contains the current
 inspection result. Decide one outcome for every target in `candidates`. Do not
 run the builder or call a Provider.
@@ -35,6 +49,5 @@ flag/value pair for every decision:
 }
 ```
 
-The only key is `arguments`. Every reported target appears exactly once, and every
-reused source must be one of that target's reported candidates. Finish the Codex
-work order with this JSON; the Workflow will create the bounded Provider action.
+The only key is `arguments`. Finish the selection with this JSON; the Workflow
+will create the bounded Provider action.

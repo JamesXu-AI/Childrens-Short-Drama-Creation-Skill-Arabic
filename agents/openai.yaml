@@ -1,4 +1,4 @@
 interface:
   display_name: "Arabic Short Drama"
   short_description: "Create or resume a guided 16:9 Arabic short drama"
-  default_prompt: "Use $create-arabic-short-drama. Start with the repository Workflow Engine, execute only its current work order, preserve the authority chain and all release gates, and stop at the declared Codex, human, or provider boundary."
+  default_prompt: "Use $create-arabic-short-drama. Let the root Skill select the earliest incomplete authority, follow only that department Playbook, use code for validation and safe side effects, preserve every release gate, and stop at a declared human or Provider boundary."

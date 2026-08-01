@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read and validate screenplay.md without authoring or rewriting any content."""
+"""Inspect story input and validate screenplay-owned deterministic contracts."""
 
 from __future__ import annotations
 
@@ -10,16 +10,20 @@ from typing import Any
 
 from story_contract import (
     load_story_file,
+    story_screenplay_input,
     validate_screenplay_story_requirements,
 )
 
 from arabic_short_drama.contracts.role_scope import (
+    MAP_RELATIVE_PATH,
     load_character_performance_map,
+    role_asset_scope_gate,
 )
 from arabic_short_drama.contracts.screenplay import (
     load_screenplay_file,
     screenplay_speech_rate_gate,
 )
+from arabic_short_drama.core.contract_ids import ROLE_ASSET_SCOPE_GATE_CONTRACT
 from arabic_short_drama.core.validation import StoryVideoError
 
 ROOT_AUTHORITY_FILES = frozenset({"story.md"})
@@ -98,10 +102,31 @@ def build_or_check(task_dir: Path, *, check_only: bool) -> dict[str, Any]:
     }
 
 
+def validate_performance_map(task_dir: Path) -> dict[str, Any]:
+    """Validate the screenplay's generated performance and image-role scope."""
+
+    value = load_character_performance_map(task_dir)
+    scope = role_asset_scope_gate(task_dir)
+    return {
+        "status": "PASS",
+        "path": str(task_dir.expanduser().resolve() / MAP_RELATIVE_PATH),
+        "entity_count": len(value["performance_entities"]),
+        "segment_count": len(value["scene_segment_calls"]),
+        "role_asset_scope_gate": scope["status"],
+        "image_asset_generation": scope["image_asset_generation"],
+    }
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    for command in ("build", "check"):
+    for command in (
+        "input",
+        "build",
+        "check",
+        "validate-performance",
+        "role-asset-scope",
+    ):
         child = commands.add_parser(command)
         child.add_argument("--task-dir", required=True, type=Path)
     return parser
@@ -110,17 +135,29 @@ def _parser() -> argparse.ArgumentParser:
 def main() -> int:
     args = _parser().parse_args()
     try:
-        result = build_or_check(args.task_dir, check_only=args.command == "check")
+        if args.command == "input":
+            result = story_screenplay_input(args.task_dir)
+        elif args.command in {"build", "check"}:
+            result = build_or_check(
+                args.task_dir,
+                check_only=args.command == "check",
+            )
+        elif args.command == "validate-performance":
+            result = validate_performance_map(args.task_dir)
+        else:
+            result = role_asset_scope_gate(args.task_dir)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
     except Exception as exc:
-        print(
-            json.dumps(
-                {"status": "FAIL", "error": str(exc)},
-                ensure_ascii=False,
-                indent=2,
+        failure: dict[str, Any] = {"status": "FAIL", "error": str(exc)}
+        if args.command == "role-asset-scope":
+            failure.update(
+                {
+                    "contract": ROLE_ASSET_SCOPE_GATE_CONTRACT,
+                    "image_asset_generation": "BLOCKED",
+                }
             )
-        )
+        print(json.dumps(failure, ensure_ascii=False, indent=2))
         return 1
 
 

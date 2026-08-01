@@ -22,10 +22,10 @@ from voice_casting import (
 
 from arabic_short_drama.contracts.dubbing import (
     ACCENT_PROFILE_ID,
-    GRAMMATICAL_GENDER_POLICY,
+    PRONUNCIATION_AUTHORITY_POLICY,
     TTS_MODEL_ID,
-    compile_arabic_tts_text,
     dubbing_audio_policy_is_current,
+    validate_arabic_tts_text,
 )
 from arabic_short_drama.contracts.segment import sha256_json
 from arabic_short_drama.contracts.segment.handoff import load_segment_handoff
@@ -463,23 +463,14 @@ def _arabic_embedding_authority(
                 cue["exact_text"],
                 context=f"{segment_id}/{cue['cue_id']} voice review",
             )
-            pronunciation = compile_arabic_tts_text(
-                exact,
-                grammatical_gender=GRAMMATICAL_GENDER_POLICY,
-                context=f"{segment_id}/{cue['cue_id']} voice review",
-            )
             authoritative.append(
                 {
                     "line_id": str(cue["cue_id"]),
                     "speaker_entity_id": str(cue["speaker_entity_id"]),
+                    "exact_text": exact,
                     "text_sha256": hashlib.sha256(
                         exact.encode("utf-8")
                     ).hexdigest(),
-                    "tts_text_sha256": pronunciation["tts_text_sha256"],
-                    "tts_text_diacritic_count": pronunciation[
-                        "tts_text_diacritic_count"
-                    ],
-                    "pronunciation_rules": pronunciation["applied_rules"],
                     "storyboard_start_seconds": float(cue["start_seconds"]),
                     "storyboard_end_seconds": float(cue["end_seconds"]),
                 }
@@ -509,8 +500,8 @@ def _arabic_embedding_authority(
         or embedding.get("language_code_sent") is not False
         or embedding.get("tts_model_id") != TTS_MODEL_ID
         or embedding.get("accent_profile_id") != ACCENT_PROFILE_ID
-        or embedding.get("grammatical_gender_policy")
-        != GRAMMATICAL_GENDER_POLICY
+        or embedding.get("pronunciation_authority_policy")
+        != PRONUNCIATION_AUTHORITY_POLICY
         or embedding.get("pronunciation_contract")
         != ARABIC_PRONUNCIATION_CONTRACT
         or embedding.get("speech_audio_source") != SPEECH_AUDIO_SOURCE
@@ -541,6 +532,23 @@ def _arabic_embedding_authority(
             raise VoiceIdentityGateError(
                 f"{segment_id}/{expected['line_id']} Arabic cue record is invalid."
             )
+        try:
+            pronunciation = validate_arabic_tts_text(
+                exact_text=expected["exact_text"],
+                tts_text=observed.get("tts_text"),
+                context=f"{segment_id}/{expected['line_id']} voice review",
+            )
+        except (ProjectDomainError, ValueError) as exc:
+            raise VoiceIdentityGateError(str(exc)) from exc
+        expected.update(
+            {
+                "tts_text_sha256": pronunciation["tts_text_sha256"],
+                "tts_text_diacritic_count": pronunciation[
+                    "tts_text_diacritic_count"
+                ],
+                "pronunciation_rules": pronunciation["applied_rules"],
+            }
+        )
         try:
             storyboard_start = float(
                 observed["storyboard_speech_start_seconds"]
@@ -826,8 +834,8 @@ def _arabic_embedding_authority(
             or observed.get("language_code_sent") is not False
             or observed.get("model_id") != TTS_MODEL_ID
             or observed.get("accent_profile_id") != ACCENT_PROFILE_ID
-            or observed.get("grammatical_gender")
-            != GRAMMATICAL_GENDER_POLICY
+            or observed.get("pronunciation_authority")
+            != PRONUNCIATION_AUTHORITY_POLICY
             or observed.get("pronunciation_contract")
             != ARABIC_PRONUNCIATION_CONTRACT
             or observed.get("text_sha256") != expected["text_sha256"]
@@ -850,7 +858,11 @@ def _arabic_embedding_authority(
             )
         bindings.append(
             {
-                **expected,
+                **{
+                    key: value
+                    for key, value in expected.items()
+                    if key != "exact_text"
+                },
                 "language_code": "ar",
                 "voice_id": expected_voice_id,
                 "target_speech_start_seconds": target_start,
@@ -869,7 +881,7 @@ def _arabic_embedding_authority(
         "language_code_sent": False,
         "tts_model_id": TTS_MODEL_ID,
         "accent_profile_id": ACCENT_PROFILE_ID,
-        "grammatical_gender_policy": GRAMMATICAL_GENDER_POLICY,
+        "pronunciation_authority_policy": PRONUNCIATION_AUTHORITY_POLICY,
         "pronunciation_contract": ARABIC_PRONUNCIATION_CONTRACT,
         "arabic_only_no_latin": "PASS",
         "speech_audio_source": SPEECH_AUDIO_SOURCE,

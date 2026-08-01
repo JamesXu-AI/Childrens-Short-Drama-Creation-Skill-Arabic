@@ -35,7 +35,8 @@ For every Storyboard speech cue:
 - name the readable speaker;
 - include the exact line once as `{exact words}`;
 - repeat its delivery mode in natural language;
-- say whose mouth moves and whose mouth stays closed;
+- say who articulates speech and who remains non-speaking; do not confuse
+  non-speaking status with a requirement to freeze every mouth or beak expression;
 - describe the listener's reaction during or immediately after the phrase;
 - express the authored trigger or phrase/breath boundary;
 - express the J-cut, L-cut, cutaway, eyeline, memory transition, or visual handoff;

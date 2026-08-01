@@ -255,25 +255,22 @@ pip、模型下载和临时缓存统一放在仓库根目录 `.cache/`。每次�
 目录的 `__pycache__` 和旧分发名 metadata；Python 文件路径发生移动时，只重置
 可再生的 `.cache/pycache`，不会碰 `.venv`、`workspace/` 或 Provider 产物。
 
-制作任务不再由 Codex 搜索目录并手工选择部门。所有创建、继续和恢复都先进入确定性
-Workflow Engine：
+制作任务由根 `SKILL.md` 根据创作权威链和部门放行条件选择当前阶段。Python 不判断
+“下一阶段”，只提供任务边界、确定性校验、动作指纹和 Provider 幂等执行：
 
 ```bash
 ./scripts/repo.py workflow init --task my-fable
-./scripts/repo.py workflow status --task my-fable
-./scripts/repo.py workflow next --task my-fable
-./scripts/repo.py workflow continue --task my-fable
+./scripts/repo.py workflow inspect --task my-fable
 ```
 
-`next` 只读取八阶段注册表声明的直接产物和校验器，返回唯一当前阶段、Playbook、
-输入、输出、阻塞原因和下一工单。`continue` 只自动执行标记为安全的本地动作；
-Codex 工单用 `complete` 报告审查结果，人工停点用 `approve` / `reject`，远程动作只有
-在工单精确匹配后才能用 `execute --allow-provider` 显式执行。下面的八阶段手册解释
-部门契约，不再承担运行时路由。
+恢复时，Skill 从 `story.md` 开始检查权威链，选择第一个缺失、失效或校验失败的环节，
+只读取该部门 Playbook 和直接输入。安全本地动作直接执行；人工停点用 `approve` /
+`reject` 绑定精确 `action_id` 和输入。远程动作还必须绑定完整命令，并用相同参数执行
+`execute --allow-provider`；输入或命令变化会使旧批准失效，一次批准只能消费一次。
 
 ### 创建任务
 
-先用 `workflow init --task TASK` 创建唯一任务边界；返回的首张 Codex 工单负责写入
+先用 `workflow init --task TASK` 创建唯一任务边界，再由根 Skill 根据用户方向写入
 `story.md`。任务位于 `workspace/tasks/`。完成接收后，任务根目录只放一个 UTF-8、
 非空的 `story.md`；它必须
 遵守 [`story-input-contract.md`](skills/screenplay-writer/references/story-input-contract.md)
@@ -327,6 +324,10 @@ skills/dubbing/PLAYBOOK.md
 skills/finish-postproduction/PLAYBOOK.md
 ```
 
+所有模型工作单先遵循共享的
+[Prompt 单一职责标准](references/prompt-design-standard.md)：Authoring、Audit、
+Repair、Selection 和 Execution 必须分开，每次只拥有一个决定和一个输出。
+
 ### 八阶段运行手册
 
 #### 阶段 1：故事接收与剧本
@@ -340,7 +341,7 @@ skills/finish-postproduction/PLAYBOOK.md
 先验证输入：
 
 ```bash
-./scripts/repo.py run skills/screenplay-writer/scripts/task_input.py \
+./scripts/repo.py run skills/screenplay-writer/scripts/build_screenplay.py input \
   --task-dir TASK_DIR
 ```
 
@@ -365,7 +366,7 @@ delivery=<performance>; text="<exact target-language words>"
   --task-dir TASK_DIR
 ./scripts/repo.py run skills/screenplay-writer/scripts/build_screenplay.py check \
   --task-dir TASK_DIR
-./scripts/repo.py run skills/screenplay-writer/scripts/character_performance_map.py \
+./scripts/repo.py run skills/screenplay-writer/scripts/build_screenplay.py \
   role-asset-scope --task-dir TASK_DIR
 ```
 
@@ -473,10 +474,22 @@ Prompt 自包含镜头顺序、动作、表演、精确阿语、嘴部状态、�
   --segment-script TASK_DIR/.pending/virtual-production/seedance-segment-scripts/segment-NNN.md
 ```
 
-Workflow Engine 为当前 Prompt 摘要记录一次明确确认后，只提交这一段的一次尝试：
+把当前 Prompt、直接输入与完整 Provider 命令绑定到一次明确确认后，只提交这一段的
+一次尝试：
 
 ```bash
-./scripts/repo.py run skills/virtual-production/scripts/generate_segment_videos.py \
+./scripts/repo.py workflow approve --task TASK \
+  --action-id seedance.segment-NNN.attempt-NNNN \
+  --confirmation-class provider --input SEGMENT_PROMPT -- PROVIDER_COMMAND
+./scripts/repo.py workflow execute --task TASK \
+  --action-id seedance.segment-NNN.attempt-NNNN \
+  --input SEGMENT_PROMPT --allow-provider -- PROVIDER_COMMAND
+```
+
+其中 `PROVIDER_COMMAND` 是下面这条完整命令：
+
+```bash
+./scripts/repo.py run skills/virtual-production/scripts/preflight_segment.py generate \
   --task-dir TASK_DIR \
   --segments segment-NNN \
   --human-confirmed-segment segment-NNN
@@ -511,7 +524,7 @@ TASK_DIR/.pending/virtual-production/generation-segments/segment-NNN/
 
 `dubbing` 先根据故事、剧本和已审画面编写唯一任务级
 `TASK_DIR/dubbing/voice-casting.json`，为每个实际说话者定义音色方向和阿语试听文本。
-Workflow 为每个说话者生成三个 ElevenLabs 预览，由 Codex 听取并选择后，才把唯一
+Skill 为每个说话者声明三个有界 ElevenLabs 预览动作，由 Codex 听取并选择后，才把唯一
 Voice ID、正式参考 WAV 和字级时间证据发布到配音部门拥有的
 `workspace/voices/voices.json` 与 `workspace/voices/<entity-id>/voice.wav`：
 
@@ -540,7 +553,7 @@ Voice ID、正式参考 WAV 和字级时间证据发布到配音部门拥有的
 用户确认装配计划后，先生成真实媒体证据：
 
 ```bash
-./scripts/repo.py run skills/finish-postproduction/scripts/inspect_finish_media.py \
+./scripts/repo.py run skills/finish-postproduction/scripts/finish_actions.py inspect \
   --task-dir TASK_DIR
 ```
 
@@ -548,7 +561,7 @@ Codex 查看每个相邻边界前后各 3 秒的画面与声音证据，再编�
 `TASK_DIR/.pending/finish-postproduction/llm-repair-plan.json` 并验证：
 
 ```bash
-./scripts/repo.py run skills/finish-postproduction/scripts/validate_repair_plan.py \
+./scripts/repo.py run skills/finish-postproduction/scripts/finish_actions.py validate \
   --task-dir TASK_DIR \
   --evidence-manifest \
     TASK_DIR/.pending/finish-postproduction/llm-evidence/evidence-manifest.json \
@@ -586,9 +599,9 @@ master 必须等长并保留同步 ElevenLabs 阿语。最终放行需要两份 
 JSON 只能记录视觉资产规划/查找、配音部门唯一的 `voice-casting.json` 和共享声音
 目录、provider 当前尝试、生成媒体、技术 QC/修复参数和最终交付清单。禁止创建第二份
 剧本、Storyboard JSON、重复的旁白/声音计划、翻译追踪、Prompt manifest 或私有创作
-账本。`.pending/workflow/events.jsonl` 只保存
-`action_id`、直接输入摘要、执行结果和人工决定等技术控制事实，不得复制故事、对白、
-镜头或创作计划；输入变化后旧决定自动失效。
+账本。`.pending/workflow/events.jsonl` 只保存 `action_id`、直接输入摘要、命令摘要、
+技术退出状态和人工决定，不得复制故事、对白、镜头、Prompt、命令输出或创作计划；
+输入或命令变化后旧决定自动失效。
 
 ### 仓库与任务目录
 
@@ -596,12 +609,12 @@ JSON 只能记录视觉资产规划/查找、配音部门唯一的 `voice-castin
 arabic-short-drama/
 ├── AGENTS.md                         # 定位、检索和修改规则
 ├── README.md / README.en.md          # 用户指南 + 开发者参考
-├── SKILL.md                          # 唯一入口、阶段路由和人工确认分类
+├── SKILL.md                          # 唯一入口、语义阶段选择和人工确认分类
 ├── agents/                           # 根 Skill 的界面元数据
 ├── references/                       # 全项目规范
 ├── scripts/validate_repository.py    # 仓库结构校验
-├── src/arabic_short_drama/          # 控制内核、跨部门契约和共享基础设施
-├── skills/                           # 七个部门、八个阶段检查点及其实现
+├── src/arabic_short_drama/          # 安全协议、跨部门契约和共享基础设施
+├── skills/                           # 七个部门的 Playbook 与确定性实现
 ├── tests/unit/                       # 单元测试
 └── workspace/
     ├── assets/                       # 跨任务共享视觉资产库
@@ -609,10 +622,10 @@ arabic-short-drama/
     └── tasks/                        # 制作任务
 ```
 
-`src/arabic_short_drama/` 不包含部门业务实现。中央 Workflow 按固定注册表加载八个
-阶段驱动；`video-review` 在配音前后复用同一部门驱动。ElevenLabs 与配音业务只在
-`skills/dubbing/`，Seedance 和 Seedream 也留在各自所属部门；只有 Provider transport、
-媒体工具和跨部门产物契约保留在 `src/`。
+`src/arabic_short_drama/` 不包含部门业务实现或阶段注册表。根 Skill 根据权威链进入
+部门 Playbook；`video-review` 在配音前后复用同一部门规范。ElevenLabs 与配音业务只在
+`skills/dubbing/`，Seedance 和 Seedream 也留在各自所属部门；只有动作安全协议、
+Provider transport、媒体工具和跨部门产物契约保留在 `src/`。
 
 ```text
 TASK_DIR/
@@ -661,13 +674,13 @@ TTS 模型固定为 `eleven_multilingual_v2`；可选
 安全检查配置状态而不打印密钥：
 
 ```bash
-./scripts/repo.py run skills/direct-production-design/scripts/production_design/providers/seedream.py --pretty config
+./scripts/repo.py run skills/direct-production-design/scripts/production_design/seedream.py --pretty config
 ./scripts/repo.py run skills/virtual-production/scripts/generation/seedance.py --pretty config
-./scripts/repo.py run skills/dubbing/scripts/providers/elevenlabs.py --pretty config
+./scripts/repo.py run skills/dubbing/scripts/elevenlabs.py --pretty config
 ```
 
 远程访问只能通过共享 Provider 模块或部门自有 Provider 适配器；所有适配器必须
-复用 `src/arabic_short_drama/providers/runtime.py`，不得在业务脚本复制认证、HTTP、
+复用 `src/arabic_short_drama/provider_runtime.py`，不得在业务脚本复制认证、HTTP、
 上传或持久化逻辑。如需移动仓库或 workspace，使用 `ARABIC_SHORT_DRAMA_ROOT`、
 `ARABIC_SHORT_DRAMA_WORKSPACE`；自定义根目录必须包含 `pyproject.toml` 和
 `SKILL.md`。
@@ -710,8 +723,8 @@ TTS 模型固定为 `eleven_multilingual_v2`；可选
 
 ### 进一步阅读
 
-- [`SKILL.md`](SKILL.md)：唯一公共入口、权威链、阶段路由和人工确认分类；
+- [`SKILL.md`](SKILL.md)：唯一公共入口、权威链、语义阶段选择和人工确认分类；
 - [`references/arabic-short-drama-production-standard.md`](references/arabic-short-drama-production-standard.md)：全项目制作标准；
 - [`references/human-in-the-loop-guided-workflow.md`](references/human-in-the-loop-guided-workflow.md)：对话式导演控制和逐段授权；
-- [`src/arabic_short_drama/providers/README.md`](src/arabic_short_drama/providers/README.md)：共享 Provider 基础设施与部门适配器边界；
+- [`src/arabic_short_drama/provider_runtime.py`](src/arabic_short_drama/provider_runtime.py)：共享 Provider transport、凭证、TOS 与脱敏基础设施；
 - `skills/<department>/PLAYBOOK.md`：当前阶段的部门输入、输出、职责和硬规则。

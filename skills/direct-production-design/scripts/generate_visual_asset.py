@@ -12,17 +12,17 @@ from pathlib import Path
 from typing import Any, Iterable
 from urllib.parse import urlsplit, urlunsplit
 
+from production_design import seedream
 from production_design.contract import (
     ProductionDesignPlanError,
     validate_generation_prompt_text,
 )
-from production_design.providers import seedream
 
+from arabic_short_drama import provider_runtime
 from arabic_short_drama.contracts.role_scope import role_asset_scope_gate
 from arabic_short_drama.core.paths import ProjectPaths
 from arabic_short_drama.core.project_context import load_project_context
 from arabic_short_drama.core.validation import ASSET_ID_RE, StoryVideoError
-from arabic_short_drama.providers import runtime as provider_runtime
 
 REPOSITORY_ROOT = ProjectPaths.resolve(Path(__file__)).repository_root
 

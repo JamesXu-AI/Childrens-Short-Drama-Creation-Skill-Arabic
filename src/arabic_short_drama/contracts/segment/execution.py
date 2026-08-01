@@ -265,7 +265,6 @@ def load_execution_plan(task_dir: Path, segment_id: str) -> dict[str, Any]:
         "shot_count": row["shot_count"],
         "authored_bindings": row["bindings"],
         "continuity": row["continuity"],
-        "prompt_contract": row["prompt_contract"],
         "quality_reset": quality_reset,
         "shooting_plan": {
             field: row[field]

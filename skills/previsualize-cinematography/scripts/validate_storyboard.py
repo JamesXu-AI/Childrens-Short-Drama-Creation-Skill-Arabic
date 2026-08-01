@@ -22,10 +22,7 @@ from arabic_short_drama.contracts.segment.common import (
     SPEECH_TRANSITION_HEADERS,
 )
 from arabic_short_drama.contracts.storyboard import (
-    POSITION_CHANGE_EXCEPTION_PREFIX,
     STORYBOARD_SHOT_SIZES,
-    STRONG_RESET_SHOT_SIZES,
-    WIDE_EXCEPTION_SHOT_SIZES,
     StoryboardDocument,
     comma_values,
     table_after_heading,
@@ -50,16 +47,6 @@ REQUIRED_SEGMENT_SUBHEADINGS = (
     "### Ordered Shots",
     "### Prompt Translation Notes",
 )
-TIGHT_SCREENPLAY_SCALE_TO_STORYBOARD_SIZES = {
-    "close_up": {"close_up", "extreme_close_up"},
-    "extreme_close_up": {"extreme_close_up"},
-    "insert": {"close_up", "extreme_close_up"},
-    "reaction": {
-        "medium_close_up",
-        "close_up",
-        "extreme_close_up",
-    },
-}
 LOCATION_RELATIONSHIPS = {
     "independent",
     "adjacent_continuation",
@@ -132,19 +119,6 @@ def _storyboard_shot_ids(text: str) -> list[str]:
 
 def _screenplay_shot_ids(text: str) -> list[str]:
     return re.findall(r"^\|\s*(A-[0-9]{3})\s*\|", text, re.M)
-
-
-def _screenplay_shot_scales(text: str) -> dict[str, str]:
-    result: dict[str, str] = {}
-    for match in re.finditer(
-        r"^\|\s*(A-[0-9]{3})\s*\|\s*[^|]+\|\s*"
-        r"(establishing|wide|medium|close_up|extreme_close_up|insert|reaction|pov)"
-        r"\s*\|",
-        text,
-        re.M,
-    ):
-        result[match.group(1)] = match.group(2)
-    return result
 
 
 def _table_after_heading(text: str, heading: str) -> tuple[list[str], list[list[str]]]:
@@ -462,17 +436,10 @@ def _ordered_shot_map(text: str) -> dict[str, dict[str, set[str]]]:
     return result
 
 
-def _validate_shot_size_authority(task_dir: Path, storyboard_text: str) -> dict[str, int]:
-    """Require close-up dominance and narrow, labeled position-change exceptions."""
+def _shot_size_counts(storyboard_text: str) -> dict[str, int]:
+    """Report authored shot sizes without making a cinematic judgment."""
 
-    screenplay_path = task_dir / "screenplay-writer/screenplay.md"
-    if not screenplay_path.is_file():
-        return {}
-    screenplay_scales = _screenplay_shot_scales(
-        screenplay_path.read_text(encoding="utf-8")
-    )
     size_counts = {size: 0 for size in sorted(STORYBOARD_SHOT_SIZES)}
-    ordered_sizes: list[tuple[str, str, str]] = []
     matches = list(SEGMENT_HEADING_RE.finditer(storyboard_text))
     for index, match in enumerate(matches):
         segment_id = f"segment-{int(match.group(1)):03d}"
@@ -489,47 +456,11 @@ def _validate_shot_size_authority(task_dir: Path, storyboard_text: str) -> dict[
             )
         for row in rows:
             storyboard_size = row[2]
-            size_counts[storyboard_size] += 1
-            ordered_sizes.append((segment_id, row[0], storyboard_size))
-            if (
-                storyboard_size in WIDE_EXCEPTION_SHOT_SIZES
-                and not row[5].casefold().startswith(
-                    POSITION_CHANGE_EXCEPTION_PREFIX
-                )
-            ):
+            if storyboard_size not in size_counts:
                 raise StoryboardValidationError(
-                    f"{segment_id} {row[0]} {storyboard_size} must prefix "
-                    "Space, Blocking and Gaze with "
-                    "'position-change exception:'"
+                    f"{segment_id} {row[0]} has invalid Shot Size {storyboard_size!r}"
                 )
-            screenplay_ids = re.findall(r"A-[0-9]{3,}", row[1])
-            for screenplay_id in screenplay_ids:
-                screenplay_scale = screenplay_scales.get(screenplay_id)
-                allowed = TIGHT_SCREENPLAY_SCALE_TO_STORYBOARD_SIZES.get(
-                    screenplay_scale or ""
-                )
-                if allowed is not None and storyboard_size not in allowed:
-                    raise StoryboardValidationError(
-                        f"{segment_id} {row[0]} widens screenplay "
-                        f"{screenplay_id} {screenplay_scale} to {storyboard_size}"
-                    )
-    for index, (segment_id, shot_label, shot_size) in enumerate(ordered_sizes[:-1]):
-        if (
-            shot_size in WIDE_EXCEPTION_SHOT_SIZES
-            and ordered_sizes[index + 1][2] not in STRONG_RESET_SHOT_SIZES
-        ):
-            raise StoryboardValidationError(
-                f"{segment_id} {shot_label} position-change exception must return "
-                "directly to extreme_close_up, close_up, or medium_close_up"
-            )
-    tight_count = sum(
-        size_counts[size] for size in STRONG_RESET_SHOT_SIZES
-    )
-    total_count = sum(size_counts.values())
-    if total_count >= 2 and tight_count <= total_count - tight_count:
-        raise StoryboardValidationError(
-            "ECU/CU/MCU Shots must outnumber all other Storyboard Shot sizes"
-        )
+            size_counts[storyboard_size] += 1
     return {key: value for key, value in size_counts.items() if value}
 
 
@@ -841,7 +772,7 @@ def validate_storyboard(task_dir: Path) -> dict:
     _validate_character_state_plan(task_dir, text, len(numbers))
     speech_transition_count = _validate_speech_transition_plan(task_dir, text)
     speech_rate_gate = _validate_storyboard_speech_rate(task_dir, text)
-    shot_size_counts = _validate_shot_size_authority(task_dir, text)
+    shot_size_counts = _shot_size_counts(text)
     if not re.search(
         r"^\|\s*Shot Size and Intimacy Grammar\s*\|\s*\S",
         text,
@@ -907,11 +838,6 @@ def validate_storyboard(task_dir: Path) -> dict:
                 f"opening={opening_size}; "
                 "camera_break=new_angle_new_viewpoint_new_composition"
             )
-            if opening_size not in STRONG_RESET_SHOT_SIZES:
-                raise StoryboardValidationError(
-                    f"{segment_id} strong coverage reset must open on an extreme "
-                    "close-up, close-up, or medium close-up"
-                )
             if reset_value != expected_reset:
                 raise StoryboardValidationError(
                     f"{segment_id} must use exact Coverage Reset Requirement "

@@ -1,11 +1,26 @@
 # Virtual Production
 
+First apply the shared
+[Prompt Design Standard](../../references/prompt-design-standard.md). Prompt
+authoring, independent audit, and Provider execution are separate invocations.
+
+## Work order router
+
+| Invocation | Prompt or contract | One output |
+| --- | --- | --- |
+| Segment Prompt authoring or repair | `references/seedance-2-prompt-authoring-contract.md` | one canonical `segment-NNN.md` |
+| Independent Segment Prompt audit | `references/seedance-2-prompt-audit-contract.md` | one input-bound audit verdict |
+| Provider execution | audited unchanged Prompt plus workflow safety protocol | one exact Provider attempt |
+
+Never combine rows. A failed audit returns findings to a fresh authoring
+invocation; Provider execution cannot revise the Prompt.
+
 Read the repository [Arabic Short Drama Production Standard](../../references/arabic-short-drama-production-standard.md), the [Storyboard Contract](../previsualize-cinematography/references/storyboard-contract.md), the generation-time [Seedance 2.0 Prompt Authoring Contract](references/seedance-2-prompt-authoring-contract.md), [Engineered Prompt Guidance](references/natural-language-seedance-prompt.md), [Seedance Prompting Contract](references/seedance-2-prompt-guide-contract.md), and the department's separate internal [Prompt Audit Contract](references/seedance-2-prompt-audit-contract.md).
 
-This department owns `workflow.py` and `scripts/generation/seedance.py`. It
-delivers immutable generated picture sources and never generates, mixes, reviews,
-or accepts final narration/dialogue. Post-picture speech belongs only to
-`skills/dubbing/`.
+This department owns `scripts/generation/seedance.py`, its Prompt validators, and
+immutable generated picture sources. It never generates, mixes, reviews, or
+accepts final narration/dialogue. Post-picture speech belongs only to
+`skills/dubbing/`; the root Skill, not Python, routes entry and exit.
 
 ## Authority
 
@@ -25,7 +40,7 @@ Do not create a companion creative JSON file. Provider requests, attempt records
 hashes, QC manifests, and delivery manifests may be JSON because they record
 runtime facts rather than story meaning.
 
-## Prompt compilation
+## Prompt authoring
 
 Apply the Prompt Authoring Contract before and during composition. First resolve
 the operation, map atomic references, and confirm all eight core elements from
@@ -44,7 +59,7 @@ exact authored speech inside literal `{...}` braces. It must:
   a readable noun in parentheses;
 - reproduce the Storyboard operation, ordered internal shots, framing, action,
   blocking, gaze, light, narration-mode speech/mouth behavior, and landing state;
-- before Shot 1, compile the Storyboard direction faithfully under the exact
+- before Shot 1, express the Storyboard direction faithfully under the exact
   English labels `Visible Character Economy:`,
   `Eyeline Axis and Screen Direction:`, and
   `Close-up-led Coverage:`; keep the actual frame to the fewest story-active
@@ -57,14 +72,15 @@ exact authored speech inside literal `{...}` braces. It must:
   relation, and tight return;
 - state exactly one `Dominant Camera Behavior:`, `Character Presence:`,
   `Subject and Action:`, `Setting and Environment:`, and `Lighting and Tone:`
-  field in every Shot; copy the compiler-generated `Character Presence` value
-  exactly so pre-entry absence, entrance/re-entry/reveal, continued occupancy,
-  concealment, and exit cannot be weakened;
+  field in every Shot; author `Character Presence` directly from the Storyboard
+  Character Segment State Plan so pre-entry absence, entrance/re-entry/reveal,
+  continued occupancy, concealment, and exit cannot be weakened;
   select only one dominant camera family;
 - name the exact speaker for each line and put the exact Arabic words once in
   `{braces}`; in `narration`, forbid all Seedance audio, reserve the invisible
-  narrator's line for later ElevenLabs delivery, and keep every visible mouth
-  closed; in `non_narration`, require an on-camera story-character speaker's
+  narrator's line for later ElevenLabs delivery, and forbid visible characters
+  from lip-syncing or articulating speech to it while allowing natural silent
+  mouth or beak expression; in `non_narration`, require an on-camera story-character speaker's
   disposable guide performance to drive authored mouth motion and forbid
   narrator/voiceover cues; remove every generated voice after generation;
 - state whether the speaker is the absent external narrator in `narration` or a
@@ -76,7 +92,7 @@ exact authored speech inside literal `{...}` braces. It must:
   image/video; in `non_narration`, include no narrator or storytelling transition;
 - preserve exact 16:9 composition and use the exact mode-selected audio directive:
   - `narration`:
-    `Seedance audio: disabled; generate visuals only with no audio track, speech, ambience, sound effects, or music; add the exact Arabic external voiceover later from ElevenLabs while every visible character keeps a closed mouth; no captions or subtitles.`
+    `Seedance audio: disabled; generate visuals only with no audio track, speech, ambience, sound effects, or music; add the exact Arabic external voiceover later from ElevenLabs while visible characters never lip-sync or articulate speech to it; silent facial expressions and non-speech mouth or beak movement remain allowed; no captions or subtitles.`
   - `non_narration`:
     `Seedance audio: generate the complete original ambience and action track, and make each visible speaking character articulate only the exact Arabic dialogue inside braces as a lip-motion guide; after generation, remove all character voices and replace them with the exact Arabic dialogue from ElevenLabs; no music, captions, or subtitles.`;
 - state the screenplay's exact approved Visual Style; resolution is supplied as
@@ -105,7 +121,10 @@ complete Prompt set:
 ```
 
 Require `first_full_prompt_gate=PASS` and the full Segment-Prompt
-`speech_rate_gate.status=PASS`. Then Codex must independently read the unchanged
+`speech_rate_gate.status=PASS`. This Python gate validates only file identity,
+provider tokens, exact Arabic braces, language characters, audio mode, hashes,
+and numeric feasibility; it does not parse camera wording, Prompt headings,
+cinematic doctrine, or semantic fidelity. Then Codex must independently read the unchanged
 Storyboard, Prompt, authoring contract, and audit contract. Python may bind hashes
 and validate the record shape, but it must not infer or auto-fill any semantic
 PASS. Record every explicit judgment for one Segment at a time before human
@@ -118,11 +137,12 @@ confirmation:
   --segment segment-NNN \
   --review-summary "concise independent review result" \
   --check three_section_structure=PASS \
-  ...one --check NAME=PASS|FAIL for every required check reported by the work order
+  ...one --check NAME=PASS|FAIL for every check required by the audit contract
 ```
 
-If any check fails, revise the owning Prompt or return missing authority upstream,
-then perform a fresh complete review. Require a fresh
+If any check fails, report the finding or return missing authority upstream, but
+do not revise inside the audit invocation. A separate authoring pass repairs the
+owning Prompt, then a fresh complete review runs. Require a fresh
 `seedance-prompt-internal-audit` PASS record for every Segment. Partial validation,
 an auto-generated verdict, or a missing/stale audit never opens generation.
 
@@ -144,11 +164,24 @@ Only after that first full gate passes, begin the human-in-the-loop phase and
 generate after the human approves that exact Segment Prompt:
 
 ```bash
-./scripts/repo.py run skills/virtual-production/scripts/generate_segment_videos.py \
+./scripts/repo.py run skills/virtual-production/scripts/preflight_segment.py generate \
   --task-dir TASK_DIR --segments segment-NNN
 ```
 
 Generate one Segment per approval. Require the audited mode-selected directive.
+Before every adjacent successor preflight, switch to the video-review-owned
+`predecessor-continuity` review with the exact prior
+provider video and last frame, successor Prompt, Storyboard, resolved bindings,
+and visual references. This review both quality-checks the completed attempt and
+decides whether the successor Prompt needs a bounded adjustment. For an independent
+successor, the review never turns the prior video into Provider media. Only when
+the Storyboard explicitly declares predecessor dependence may a current structured
+`NO_ISSUES` receipt be translated into the transient `--observed-predecessor`
+argument. A
+`REVISE_SUCCESSOR_PROMPT` result returns here for Prompt revision, rematerialization,
+and a fresh complete Prompt audit; `REGENERATE_PREDECESSOR` blocks the successor.
+File existence must never synthesize observation or approval.
+
 For `narration`, submit `generate_audio=false`, require a video-only Seedance
 source, and reject any returned Seedance audio stream. For `non_narration`, submit
 `generate_audio=true` and require the native audio stream.

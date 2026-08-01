@@ -13,7 +13,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from providers import elevenlabs
+import elevenlabs
 from voice_casting import (
     REPOSITORY_ROOT,
     VOICE_CATALOG_RELATIVE_PATH,
@@ -33,13 +33,14 @@ from voice_reference_generation import (
     validate_voice_authority,
 )
 
+from arabic_short_drama import provider_runtime
 from arabic_short_drama.contracts.dubbing import (
     ACCENT_LOCK_PHRASE,
     ACCENT_PROFILE_ID,
-    GRAMMATICAL_GENDER_POLICY,
+    PRONUNCIATION_AUTHORITY_POLICY,
     TTS_MODEL_ID,
-    compile_arabic_tts_text,
     strip_arabic_diacritics,
+    validate_arabic_tts_text,
 )
 from arabic_short_drama.core.contract_ids import (
     ARABIC_PRONUNCIATION_CONTRACT,
@@ -51,7 +52,6 @@ from arabic_short_drama.core.json_io import (
 )
 from arabic_short_drama.core.project_context import load_project_context
 from arabic_short_drama.core.project_domain import ARABIC_SCRIPT_RE, LATIN_LETTER_RE
-from arabic_short_drama.providers import runtime as provider_runtime
 
 TTS_VOICE_SETTINGS = {
     "stability": 0.72,
@@ -275,6 +275,7 @@ def _generate_reference(
     ) as temporary_dir:
         result = elevenlabs.synthesize_arabic_speech(
             exact_text=character["voice_sample_text_ar"],
+            tts_text=character["voice_sample_tts_text_ar"],
             voice_id=voice_id,
             speed=float(TTS_VOICE_SETTINGS["speed"]),
             voice_settings=TTS_VOICE_SETTINGS,
@@ -310,7 +311,9 @@ def _generate_reference(
             "voice_design": voice_design,
             "tts_model_id": result["model_id"],
             "accent_profile_id": result["accent_profile_id"],
-            "grammatical_gender_policy": result["grammatical_gender"],
+            "pronunciation_authority_policy": result[
+                "pronunciation_authority"
+            ],
             "pronunciation_contract": result["pronunciation_contract"],
             "exact_text_sha256": result["exact_text_sha256"],
             "tts_text_sha256": result["tts_text_sha256"],
@@ -398,16 +401,16 @@ def _validate_elevenlabs_voice_brief(
             f"{entity_id} voice reference is stale against the hardened Saudi "
             "accent Prompt"
         )
-    pronunciation = compile_arabic_tts_text(
-        character["voice_sample_text_ar"],
-        grammatical_gender=GRAMMATICAL_GENDER_POLICY,
+    pronunciation = validate_arabic_tts_text(
+        exact_text=character["voice_sample_text_ar"],
+        tts_text=character["voice_sample_tts_text_ar"],
         context=f"{entity_id} voice-reference gate",
     )
     expected_provider = {
         "voice_id": expected_voice_id,
         "tts_model_id": TTS_MODEL_ID,
         "accent_profile_id": ACCENT_PROFILE_ID,
-        "grammatical_gender_policy": GRAMMATICAL_GENDER_POLICY,
+        "pronunciation_authority_policy": PRONUNCIATION_AUTHORITY_POLICY,
         "pronunciation_contract": ARABIC_PRONUNCIATION_CONTRACT,
         "exact_text_sha256": pronunciation["exact_text_sha256"],
         "tts_text_sha256": pronunciation["tts_text_sha256"],
@@ -500,7 +503,7 @@ def validate_role_voice_assets(task_root: Path) -> dict[str, Any]:
         "language": "ar-SA",
         "tts_model_id": TTS_MODEL_ID,
         "accent_profile_id": ACCENT_PROFILE_ID,
-        "grammatical_gender_policy": GRAMMATICAL_GENDER_POLICY,
+        "pronunciation_authority_policy": PRONUNCIATION_AUTHORITY_POLICY,
         "pronunciation_contract": ARABIC_PRONUNCIATION_CONTRACT,
         "language_code_sent": False,
         "tts_voice_settings": TTS_VOICE_SETTINGS,
@@ -584,9 +587,9 @@ def generate_role_voice_previews(
         )
     character = characters[entity_id]
     design_prompt = _voice_design_prompt(character)
-    preview_pronunciation = compile_arabic_tts_text(
-        character["voice_sample_text_ar"],
-        grammatical_gender=GRAMMATICAL_GENDER_POLICY,
+    preview_pronunciation = validate_arabic_tts_text(
+        exact_text=character["voice_sample_text_ar"],
+        tts_text=character["voice_sample_tts_text_ar"],
         context=f"{entity_id} Voice Design preview",
     )
     designed = elevenlabs.design_voice_previews(
@@ -638,7 +641,7 @@ def generate_role_voice_previews(
             "tts_text_sha256"
         ],
         "accent_profile_id": ACCENT_PROFILE_ID,
-        "grammatical_gender_policy": GRAMMATICAL_GENDER_POLICY,
+        "pronunciation_authority_policy": PRONUNCIATION_AUTHORITY_POLICY,
         "pronunciation_contract": ARABIC_PRONUNCIATION_CONTRACT,
         "previews": previews,
     }
@@ -697,9 +700,9 @@ def select_role_voice_preview(
             "Voice Design selection names an unknown speaking character"
         )
     character = characters[entity_id]
-    preview_pronunciation = compile_arabic_tts_text(
-        character["voice_sample_text_ar"],
-        grammatical_gender=GRAMMATICAL_GENDER_POLICY,
+    preview_pronunciation = validate_arabic_tts_text(
+        exact_text=character["voice_sample_text_ar"],
+        tts_text=character["voice_sample_tts_text_ar"],
         context=f"{entity_id} Voice Design selection",
     )
     if (
@@ -712,8 +715,8 @@ def select_role_voice_preview(
         or selection.get("preview_tts_text_sha256")
         != preview_pronunciation["tts_text_sha256"]
         or selection.get("accent_profile_id") != ACCENT_PROFILE_ID
-        or selection.get("grammatical_gender_policy")
-        != GRAMMATICAL_GENDER_POLICY
+        or selection.get("pronunciation_authority_policy")
+        != PRONUNCIATION_AUTHORITY_POLICY
         or selection.get("pronunciation_contract")
         != ARABIC_PRONUNCIATION_CONTRACT
     ):

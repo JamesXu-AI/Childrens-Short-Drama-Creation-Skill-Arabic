@@ -7,6 +7,7 @@ from typing import Any
 
 from validate_segment_scripts import validate_task as validate_segment_scripts
 
+from arabic_short_drama import provider_runtime
 from arabic_short_drama.contracts.segment import (
     SCRIPT_DIR_RELATIVE,
     load_execution_plan,
@@ -24,7 +25,6 @@ from arabic_short_drama.core.project_domain import (
     seedance_generate_audio_for_narration_mode,
     sound_effects_audio_source_for_narration_mode,
 )
-from arabic_short_drama.providers import runtime as provider_runtime
 
 from . import seedance
 from .common import (

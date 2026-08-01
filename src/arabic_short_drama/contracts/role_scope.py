@@ -110,7 +110,6 @@ def _enforce_role_visual_type_budget(budget: dict[str, Any]) -> None:
         return
 
     individual_count = budget["individual_character_type_count"]
-    remaining_ensemble_slots = budget["remaining_ensemble_type_slots"]
     ensemble_candidates = ", ".join(
         (
             f"{item['group_role_type_en']}::{'; '.join(item['member_types_en'])} "
@@ -118,39 +117,11 @@ def _enforce_role_visual_type_budget(budget: dict[str, Any]) -> None:
         )
         for item in budget["anonymous_ensemble_types"]
     ) or "none"
-    if individual_count > limit:
-        next_action = (
-            f"The {individual_count} standalone individual characters already exceed "
-            "the limit. "
-            "Present the over-limit warning and a story-judged proposal to merge, "
-            "remove, or convert nonessential roles; pause for human confirmation, "
-            "then rewrite the screenplay authority before rerunning this gate."
-        )
-    elif remaining_ensemble_slots == 0:
-        next_action = (
-            "Standalone individual characters consume all available slots. Present "
-            "the over-limit warning and propose removing an anonymous ensemble or "
-            "revising nonessential role scope; pause for human confirmation, then "
-            "rewrite the screenplay authority before rerunning this gate."
-        )
-    else:
-        excess = total - limit
-        next_action = (
-            f"Use screenplay judgment to rank the anonymous ensemble candidates by source "
-            f"necessity, story action, dramatic function, recurrence, and readable "
-            f"visual distinction. Present a proposal retaining at most "
-            f"{remaining_ensemble_slots} ensemble groups and pruning {excess} excess "
-            "group(s). Remove the nonessential pruned group authority, report the "
-            "exact kept and pruned lists, then rerun this gate. Pause for human "
-            "confirmation only if the required cut would alter a dialogue role or "
-            "story-required action."
-        )
     raise StoryVideoError(
         f"Art asset role-type gate exceeded: {total}/{limit}. "
         f"Standalone individual character types={individual_count}; anonymous "
         f"ensemble groups={budget['anonymous_ensemble_type_count']}. "
-        f"Image asset generation is blocked. Ensemble candidates="
-        f"[{ensemble_candidates}]. {next_action}"
+        f"Ensemble candidates=[{ensemble_candidates}]."
     )
 
 

@@ -1,8 +1,22 @@
 # Production-Design Repair Prompt
 
-You are the Codex repair reviewer. Read the work-order error, the current Story,
-screenplay, plan, catalog, and any generated-candidate rows. Decide which owning
-authority is wrong, then make the smallest repair to the declared output.
+## Work order contract
+
+- **Role:** production-design authority repair author.
+- **Decision:** apply one accepted failure to the exact owning output declared by
+  the work order.
+- **Authoritative inputs:** work-order error, current Story, screenplay, plan,
+  catalog, and relevant generated-candidate rows.
+- **Output:** exactly one predeclared owning file: the current plan or catalog.
+- **Non-goals:** do not audit or approve the repair, edit upstream story/camera/
+  performance authority, call Seedream, or create a repair ledger.
+- **Completion gate:** the accepted failure is resolved by the smallest valid
+  change and the declared output satisfies its current deterministic contract.
+
+## Repair rules
+
+Before editing, identify the owning authority. If the work order declares a
+different output, stop instead of changing two files.
 
 - Fix `production-design-plan.json` when visual scope, stable design, image Prompt,
   source provenance, or current contract shape is wrong.
@@ -20,5 +34,5 @@ Use structured exact counts only with a current upstream quotation. If repair
 requires a material creative choice not supported upstream, ask the human rather
 than inventing it.
 
-Finish after the owning file is corrected. Do not create a repair ledger, copied
-Prompt, migration layer, or alternate schema.
+Finish after the owning file is corrected. Do not create a copied Prompt,
+migration layer, or alternate schema.

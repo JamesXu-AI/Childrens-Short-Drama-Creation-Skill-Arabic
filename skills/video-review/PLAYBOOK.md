@@ -1,21 +1,41 @@
 # Video Review
 
+First apply the shared
+[Prompt Design Standard](../../references/prompt-design-standard.md). Every review
+invocation reports findings only and never edits the artifact under review.
+
+## Work order router
+
+| Review invocation | One decision | One output |
+| --- | --- | --- |
+| [`predecessor-continuity`](references/predecessor-continuity-review.md) | release handoff, repair successor Prompt, or regenerate predecessor | continuity receipt |
+| [`picture-review`](references/picture-review.md) | accept the complete unchanged picture set or report routed defects | `NO_ISSUES` or issue list |
+| [`audio-review`](references/audio-av-review.md) | accept the unchanged dubbed Segment or report routed defects | playback receipt |
+| [final-delivery review](references/final-delivery-review.md) | assess unchanged clean/captioned masters for human acceptance | final review result |
+
+Never combine two rows in one invocation. A failed row ends after reporting; the
+owning department performs any repair.
+
 Read the [Arabic Short Drama Production Standard](../../references/arabic-short-drama-production-standard.md)
 and [Human-in-the-Loop Guided Workflow](../../references/human-in-the-loop-guided-workflow.md).
 At the second checkpoint, also read the department's
 [Complete Audio and Audiovisual Review](references/audio-av-review.md).
 
-This department owns `workflow.py` and appears at two explicit checkpoints:
-`picture-review` after every current picture is generated, and `audio-review`
-after the separate dubbing department produces final speech. Never collapse the
-two results into one review.
+This department owns three distinct review modes: an embedded
+`predecessor-continuity` review before every adjacent successor Seedance
+preflight, `picture-review` after every current picture is generated, and
+`audio-review` after the separate dubbing department produces final speech. Never
+collapse their results. The embedded review uses
+[`Predecessor-to-Successor Continuity Review Prompt`](references/predecessor-continuity-review.md)
+and remains owned by video-review even though virtual-production consumes its
+result.
 
 Review the actual artifact or complete audiovisual clip, identify concrete
 problems, name the owning department, and recheck only the affected result after
 correction. Do not edit another department's work or create review JSON, approval
-files, hashes, locks, or director-decision records. Report the result to the
-Workflow Engine; only that control plane may append the exact technical action
-result or human decision to `.pending/workflow/events.jsonl`.
+files, hashes, locks, or director-decision records. The root Skill routes the
+result; only the thin workflow protocol may append a human decision to
+`.pending/workflow/events.jsonl`.
 
 ## Required review
 
@@ -36,6 +56,19 @@ For scripts and Storyboards, check:
   directions, and camera side;
 - ECU/CU/MCU dominate, and every MWS/WS/EWS is a labeled, shortest-readable
   position-change exception followed by a tight Shot.
+
+At `predecessor-continuity`, Codex must watch the complete exact prior provider
+attempt and inspect its provider last frame, then read the adjacent successor
+Segment Prompt, relevant Storyboard authority, resolved character/Location
+bindings, and exact visual reference inputs. File existence, technical probing,
+Prompt validation, and Prompt audit do not count as picture observation. Return
+the exact structured receipt from the dedicated review Prompt. A usable
+predecessor with insufficient successor instructions returns
+`REVISE_SUCCESSOR_PROMPT`; a visibly defective predecessor returns
+`REGENERATE_PREDECESSOR`; only complete semantic review may return `NO_ISSUES`.
+Video-review never edits the successor Prompt itself. When the successor is
+independent, this review still checks the edit handoff, opening roles, references,
+and Prompt sufficiency, but it must not authorize passing prior media to Seedance.
 
 At `picture-review`, review every complete immutable `seedance-source.mp4` and
 its exact last frame after virtual production has generated the full current set.
@@ -127,6 +160,12 @@ past its movement landing, or a result whose dramatic coverage is not primarily
 ECU/CU/MCU.
 
 ## Output
+
+Predecessor-continuity review returns the exact structured receipt defined in
+`references/predecessor-continuity-review.md`. Bind it to the predecessor Provider
+attempt and every declared direct input. It is invalid after the
+predecessor attempt, last frame, successor Prompt, Storyboard, Prompt audit, or
+reference inputs change.
 
 Picture review returns:
 

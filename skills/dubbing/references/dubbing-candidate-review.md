@@ -1,5 +1,21 @@
 # Dubbing Candidate Review
 
+## Work order contract
+
+- **Role:** independent dubbed-candidate selector.
+- **Decision:** select one release-worthy eligible candidate or reject the whole
+  three-take set.
+- **Authoritative inputs:** unchanged Storyboard and picture, three candidate
+  videos, `candidate-voice-gates.json`, approved voice reference, and adjacent
+  continuity.
+- **Output:** one JSON selection receipt.
+- **Non-goals:** do not rewrite Arabic, alter performance direction, generate a
+  take, publish media, repair sound, or choose an ineligible candidate.
+- **Completion gate:** all required normal-speed viewing is complete and the
+  result is `SELECTED` or `NO_ACCEPTABLE_CANDIDATE` with full evidence fields.
+
+## Selection scope
+
 Review all three final-speech candidates against the complete Storyboard and the
 immutable picture. The candidates share locked Arabic text, speaker Voice ID,
 picture, and reviewed timing bounds; their newly generated takes may differ in
@@ -27,7 +43,7 @@ for diagnosis but is never eligible for selection; an empty eligible set require
    once plus all three candidates once. Do not estimate or reuse an earlier
    review receipt.
 
-## Exact result
+## Output contract
 
 Return one JSON object and nothing else.
 

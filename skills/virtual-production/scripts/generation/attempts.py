@@ -7,13 +7,13 @@ from typing import Any
 
 from preflight_segment import preflight_segment
 
+from arabic_short_drama import provider_runtime
 from arabic_short_drama.contracts.segment import sha256_file, sha256_json
 from arabic_short_drama.core.contract_ids import (
     GENERATED_SEGMENT_PRODUCTION_RECORD_CONTRACT,
     SEEDANCE_PROMPT_INTERNAL_AUDIT_CONTRACT,
     SEEDANCE_SUBMISSION_CONTRACT,
 )
-from arabic_short_drama.providers import runtime as provider_runtime
 
 from . import seedance
 from .common import (

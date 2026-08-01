@@ -7,7 +7,10 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import urlsplit
 
-from arabic_short_drama.contracts.dubbing import ACCENT_LOCK_PHRASE
+from arabic_short_drama.contracts.dubbing import (
+    ACCENT_LOCK_PHRASE,
+    validate_arabic_tts_text,
+)
 from arabic_short_drama.contracts.role_scope import load_character_performance_map
 from arabic_short_drama.core.contract_ids import (
     DUBBING_VOICE_CASTING_CONTRACT,
@@ -29,6 +32,7 @@ CASTING_VOICE_KEYS = {
     "entity_id",
     "voice_description_en",
     "voice_sample_text_ar",
+    "voice_sample_tts_text_ar",
     "voice_generation_prompt",
 }
 VOICE_PROMPT_KEYS = {
@@ -133,6 +137,18 @@ def _parse_casting_voice(index: int, value: Any) -> dict[str, Any]:
         raise VoiceCastingError(
             f"{entity_id} voice sample must be 100..1000 characters"
         )
+    sample_tts = _text(
+        raw["voice_sample_tts_text_ar"],
+        f"{label}.voice_sample_tts_text_ar",
+    )
+    try:
+        validate_arabic_tts_text(
+            exact_text=sample,
+            tts_text=sample_tts,
+            context=f"{entity_id} voice sample",
+        )
+    except ValueError as exc:
+        raise VoiceCastingError(str(exc)) from exc
     if "Saudi Arabic" not in description or ACCENT_LOCK_PHRASE not in description:
         raise VoiceCastingError(
             f"{entity_id} voice description must lock the neutral urban Riyadh "
@@ -142,6 +158,7 @@ def _parse_casting_voice(index: int, value: Any) -> dict[str, Any]:
         "entity_id": entity_id,
         "voice_description_en": description,
         "voice_sample_text_ar": sample,
+        "voice_sample_tts_text_ar": sample_tts,
         "voice_generation_prompt": _voice_prompt(
             raw["voice_generation_prompt"],
             label=f"{label}.voice_generation_prompt",

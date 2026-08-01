@@ -98,6 +98,7 @@ class VoiceCatalogTests(unittest.TestCase):
                                 "entity_id": "narrator",
                                 "voice_description_en": description,
                                 "voice_sample_text_ar": sample,
+                                "voice_sample_tts_text_ar": sample,
                                 "voice_generation_prompt": {
                                     "text_ar": sample,
                                     "voice_direction_en": description,

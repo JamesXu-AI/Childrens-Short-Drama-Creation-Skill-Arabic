@@ -138,6 +138,10 @@ def _plan_asset_id(asset: dict[str, Any]) -> str:
     return str(asset["asset_id"])
 
 
+def _generation_mode(job: dict[str, Any]) -> str:
+    return "serial" if job.get("depends_on") else "parallel"
+
+
 def _jobs_from_model_plan(plan: dict[str, Any]) -> list[dict[str, Any]]:
     """Copy exact model fields into execution jobs; author no prompt or dependency."""
 
@@ -151,19 +155,23 @@ def _jobs_from_model_plan(plan: dict[str, Any]) -> list[dict[str, Any]]:
     jobs: list[dict[str, Any]] = []
     for assets in groups:
         for asset in assets:
+            references = list(
+                asset["generation_prompt"]["continuity"]["reference_asset_ids"]
+            )
             job = {
                 "asset_id": _plan_asset_id(asset),
                 "kind": asset["type"],
                 "target_asset": asset,
                 "prompt": render_generation_prompt(asset["generation_prompt"]),
                 "relative_path": Path(asset["media_path"]),
-                "references": list(
-                    asset["generation_prompt"]["continuity"]["reference_asset_ids"]
-                ),
-                "depends_on": list(
-                    asset["generation_prompt"]["continuity"]["reference_asset_ids"]
-                ),
+                "references": references,
+                "depends_on": list(references),
+                "generation_mode": "serial" if references else "parallel",
             }
+            if "state_predecessor_asset_id" in asset:
+                job["state_predecessor_asset_id"] = asset[
+                    "state_predecessor_asset_id"
+                ]
             if "verified_exact_counts" in asset:
                 job["verified_exact_counts"] = [
                     {
@@ -306,6 +314,7 @@ def _semantic_reuse_review(
                 "target_asset_id": target_asset_id,
                 "asset_type": job["kind"],
                 "target_asset": job["target_asset"],
+                "generation_mode": _generation_mode(job),
                 "depends_on": list(job["depends_on"]),
                 "existing_candidates": candidates,
             }
@@ -903,12 +912,29 @@ def _apply_generated_visual_decisions(
 
     for asset_id, raw_evidence in sorted(rejected.items()):
         entry = state["assets"].get(asset_id)
+        evidence = _canonical_user_rejection(jobs_by_id[asset_id], raw_evidence)
+        prior_rejections = entry.get("rejected_candidates", []) if entry else []
+        prior_rejection = prior_rejections[-1] if prior_rejections else None
+        replayed_rejection = bool(
+            entry
+            and entry["status"]
+            in {CANDIDATE_RETRY_STATUS, "authority_review_required"}
+            and entry.get("candidate") is None
+            and isinstance(prior_rejection, dict)
+            and prior_rejection.get("attempt_count") == entry["attempt_count"]
+            and prior_rejection.get("prompt_sha256") == entry["prompt_sha256"]
+            and all(
+                prior_rejection.get(key) == value
+                for key, value in evidence.items()
+            )
+        )
+        if replayed_rejection:
+            continue
         if entry is None or entry["status"] not in CANDIDATE_ACTIVE_STATUSES:
             raise InitialProductionDesignError(
                 "Generated-visual rejection requires a current review "
                 f"candidate for {asset_id}"
             )
-        evidence = _canonical_user_rejection(jobs_by_id[asset_id], raw_evidence)
         _archive_candidate(
             asset_id=asset_id,
             entry=entry,
@@ -927,7 +953,10 @@ def _apply_generated_visual_decisions(
     for asset_id in sorted(accepted):
         job = jobs_by_id[asset_id]
         entry = state["assets"].get(asset_id)
-        if entry is None or entry["status"] not in CANDIDATE_ACTIVE_STATUSES:
+        if entry is None or entry["status"] not in (
+            *CANDIDATE_ACTIVE_STATUSES,
+            "accepted",
+        ):
             raise InitialProductionDesignError(
                 "Generated-visual acceptance requires a current review "
                 f"candidate for {asset_id}"
@@ -1467,6 +1496,12 @@ def _candidate_lifecycle_result(
         }
         if job is not None and _entry_matches_job(entry, job):
             row["current_generation_prompt"] = job["prompt"]
+            row["generation_mode"] = _generation_mode(job)
+            row["depends_on_asset_ids"] = list(job["depends_on"])
+            if "state_predecessor_asset_id" in job:
+                row["state_predecessor_asset_id"] = job[
+                    "state_predecessor_asset_id"
+                ]
         rows.append(row)
     result: dict[str, Any] = {
         "status": status,
@@ -2092,6 +2127,18 @@ def _publish_assets(
             else 0
         ),
         "max_workers": max_workers,
+        "asset_generation_schedule": {
+            "parallel_asset_ids": sorted(
+                job["asset_id"] for job in jobs if not job["depends_on"]
+            ),
+            "serial_asset_ids": sorted(
+                job["asset_id"] for job in jobs if job["depends_on"]
+            ),
+            "depends_on_asset_ids": {
+                job["asset_id"]: list(job["depends_on"])
+                for job in sorted(jobs, key=lambda item: item["asset_id"])
+            },
+        },
         "codex_semantic_reuse_sources": {
             target: codex_reuse[target] for target in sorted(codex_reuse)
         },

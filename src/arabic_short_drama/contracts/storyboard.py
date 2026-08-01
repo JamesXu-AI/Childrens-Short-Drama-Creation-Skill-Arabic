@@ -22,15 +22,6 @@ STORYBOARD_SHOT_SIZES = frozenset(
         "extreme_wide",
     }
 )
-STRONG_RESET_SHOT_SIZES = frozenset(
-    {"extreme_close_up", "close_up", "medium_close_up"}
-)
-WIDE_EXCEPTION_SHOT_SIZES = frozenset(
-    {"medium_wide", "wide", "extreme_wide"}
-)
-POSITION_CHANGE_EXCEPTION_PREFIX = "position-change exception:"
-
-
 class StoryboardContractError(RuntimeError):
     """Raised when Storyboard Markdown cannot be parsed as the shared contract."""
 

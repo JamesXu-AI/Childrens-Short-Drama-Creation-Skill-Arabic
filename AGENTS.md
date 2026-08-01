@@ -4,26 +4,23 @@
 始终围绕当前交付物工作，同时避免把源码、长篇规范和近 1 GB 的 `workspace/`
 反复装入上下文。
 
-## 制作任务的强制控制入口
+## 制作任务的 Skill 控制入口
 
-当用户要求创建、继续、恢复、检查或推进一部短剧时，不得先搜索仓库、列出任务产物
-或自行判断阶段。第一条项目命令必须是：
+当用户要求创建、继续、恢复、检查或推进一部短剧时，由根 `SKILL.md` 判断当前阶段，
+不得调用代码路由器代替语义判断：
 
-```bash
-./scripts/repo.py workflow next [--task TASK]
-```
-
-- 新任务先运行 `./scripts/repo.py workflow init --task TASK`，再按返回工单创作
-  `story.md`。
-- 只读取返回工单的 `playbook` 和 `inputs`，只写它声明的 `outputs`。
-- 完成 Codex 工单后重新运行 `workflow next`；安全本地动作交给 `workflow continue`。
-- 人工停点使用返回的精确 `action_id` 执行 `workflow approve` 或
-  `workflow reject`；Provider 动作只能以同一 `action_id` 显式执行。
-- `.pending/workflow/events.jsonl` 只保存带输入摘要的技术决定，不得保存故事、对白、
-  镜头或另一份创作计划。
-
-下面的检索流程只适用于源码、规范和测试修改；制作运行状态只能由 Workflow Engine
-判断，Codex 不得充当总控程序。
+- 新任务先运行 `./scripts/repo.py workflow init --task TASK`，再根据用户方向创作并
+  校验 `story.md`。
+- 恢复任务时按创作内容权威链从上游开始，选择第一个缺失、失效或未通过放行条件的
+  阶段；一次只读取该部门 `PLAYBOOK.md`、它声明的直接输入和明确引用。
+- 部门 Playbook 决定动作和校验命令；Python 只负责确定性契约、媒体操作、Provider
+  适配、动作指纹和幂等性，不得维护阶段注册表或返回“下一工单”。
+- 安全本地动作直接通过 `./scripts/repo.py` 执行。人工停点使用模型声明的精确
+  `action_id`、直接输入和确认类别执行 `workflow approve` 或 `workflow reject`。
+- Provider 动作必须把同一 `action_id`、直接输入和完整命令同时绑定到批准与
+  `workflow execute --allow-provider`；一次批准只能消费一次。
+- `.pending/workflow/events.jsonl` 只保存输入/命令摘要、技术结果和人工决定，不得保存
+  故事、对白、镜头、Prompt 内容或另一份创作计划。
 
 ## 首要规则：始终守住当前任务
 
@@ -145,18 +142,18 @@ rg -n 'PATTERN' . \
 
 | 要找的内容 | 首选位置 | 常见相邻位置 |
 | --- | --- | --- |
-| 唯一入口、阶段路由、人工确认分类 | `SKILL.md` | `README.md`、`references/` |
-| Workflow 内核、固定部门注册 | `src/arabic_short_drama/workflow/` | `skills/<department>/workflow.py` |
+| 唯一入口、语义阶段选择、人工确认分类 | `SKILL.md` | `README.md`、`references/` |
+| 人工决定、动作指纹、Provider 幂等执行 | `src/arabic_short_drama/workflow/` | 根 `SKILL.md`、当前部门 `PLAYBOOK.md` |
 | 路径、项目上下文、JSON、通用校验、语速 | `src/arabic_short_drama/core/` | `tests/unit/` |
-| `story.md` 输入契约 | `skills/screenplay-writer/scripts/story_contract.py` | `skills/screenplay-writer/scripts/task_input.py` |
+| `story.md` 输入契约 | `skills/screenplay-writer/scripts/story_contract.py` | `skills/screenplay-writer/scripts/build_screenplay.py input` |
 | 剧本 schema、解析、对白/表演契约 | `src/arabic_short_drama/contracts/screenplay/` | `skills/screenplay-writer/` |
 | Storyboard 契约 | `src/arabic_short_drama/contracts/storyboard.py`、`src/arabic_short_drama/contracts/segment/storyboard.py` | `skills/previsualize-cinematography/` |
 | Segment prompt、handoff、execution、media 契约 | `src/arabic_short_drama/contracts/segment/` | `skills/virtual-production/` |
 | 资产目录、角色范围 | `src/arabic_short_drama/contracts/asset_catalog.py`、`src/arabic_short_drama/contracts/role_scope.py` | `skills/direct-production-design/` |
-| 共享 Provider transport | `src/arabic_short_drama/providers/` | `src/arabic_short_drama/providers/README.md` |
-| Seedream 适配 | `skills/direct-production-design/scripts/production_design/providers/` | `generate_visual_asset.py` |
+| 共享 Provider transport | `src/arabic_short_drama/provider_runtime.py` | 各部门 Provider 适配器 |
+| Seedream 适配 | `skills/direct-production-design/scripts/production_design/seedream.py` | `generate_visual_asset.py` |
 | Seedance 视频生成 | `skills/virtual-production/scripts/generation/` | `skills/virtual-production/` |
-| 音色选择、ElevenLabs、阿语配音 | `skills/dubbing/scripts/` | `skills/dubbing/references/` |
+| 音色选择、ElevenLabs、阿语配音 | `skills/dubbing/scripts/elevenlabs.py`、`skills/dubbing/scripts/` | `skills/dubbing/references/` |
 | 剧本生成与校验 | `skills/screenplay-writer/scripts/` | 对应 `references/` |
 | 生产设计与纯视觉资产 | `skills/direct-production-design/scripts/` | 对应 `references/` |
 | 分镜与摄影预演 | `skills/previsualize-cinematography/scripts/` | 对应 `references/` |
@@ -186,7 +183,7 @@ workspace/tasks/<task>/story.md
 - 故事、说话人、对白、镜头和剪辑语义以 Markdown 创作链为准。
 - `story.md` 必须遵守
   `skills/screenplay-writer/references/story-input-contract.md` 的固定格式，并在
-  剧本生成前通过 `skills/screenplay-writer/scripts/task_input.py`；国家、分辨率和
+  剧本生成前通过 `skills/screenplay-writer/scripts/build_screenplay.py input`；国家、分辨率和
   画面风格只从该文件读取。
 - 生产设计 JSON 只管理视觉资产规划与查找；配音音色判断只在
   `dubbing/voice-casting.json`，可复用 Voice ID 与参考 WAV 只在

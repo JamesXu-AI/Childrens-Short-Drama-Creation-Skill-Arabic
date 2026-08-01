@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "arabic-short-drama"
 version = "1.0.0"
-description = "Deterministic production workflow for 16:9 Arabic short dramas."
+description = "Skill-led production system for 16:9 Arabic short dramas."
 requires-python = ">=3.11"
 dependencies = [
   "faster-whisper>=1.2,<2",

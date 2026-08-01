@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -209,16 +208,6 @@ def _require_arabic_text(text: Any, *, context: str) -> str:
         raise SubtitleBuildError(str(exc)) from exc
 
 
-def _wrap_cjk(text: str, limit: int, max_lines: int) -> str:
-    compact = "".join(text.split())
-    lines = [compact[index : index + limit] for index in range(0, len(compact), limit)]
-    if len(lines) > max_lines:
-        raise SubtitleBuildError(
-            f"Subtitle needs {len(lines)} CJK lines; maximum is {max_lines}: {text!r}"
-        )
-    return "\n".join(lines)
-
-
 def _wrap_words(text: str, limit: int, max_lines: int) -> str:
     normalized = " ".join(text.split())
     words = normalized.split(" ")
@@ -233,186 +222,38 @@ def _wrap_words(text: str, limit: int, max_lines: int) -> str:
             current = word
     if current:
         lines.append(current)
-    if len(lines) > max_lines:
+    if len(lines) > max_lines or any(len(line) > limit for line in lines):
         raise SubtitleBuildError(
             f"Subtitle needs {len(lines)} lines; maximum is {max_lines}: {text!r}"
         )
     return "\n".join(lines)
 
 
-def _try_wrap(
+def _authored_caption_chunks(
     text: str,
     *,
-    is_cjk: bool,
-    line_limit: int,
-    max_lines: int,
-) -> str | None:
-    try:
-        if is_cjk:
-            return _wrap_cjk(text, line_limit, max_lines)
-        return _wrap_words(text, line_limit, max_lines)
-    except SubtitleBuildError as exc:
-        if not str(exc).startswith("Subtitle needs "):
-            raise
-        return None
-
-
-def _split_oversized_unit(
-    text: str,
-    *,
-    is_cjk: bool,
-    line_limit: int,
-    max_lines: int,
-) -> list[str]:
-    units = list("".join(text.split())) if is_cjk else " ".join(text.split()).split(" ")
-    separator = "" if is_cjk else " "
-    chunks: list[str] = []
-    cursor = 0
-    while cursor < len(units):
-        best_end: int | None = None
-        for end in range(cursor + 1, len(units) + 1):
-            candidate = separator.join(units[cursor:end])
-            if _try_wrap(
-                candidate,
-                is_cjk=is_cjk,
-                line_limit=line_limit,
-                max_lines=max_lines,
-            ) is None:
-                break
-            best_end = end
-        if best_end is None:
-            raise SubtitleBuildError(
-                f"Subtitle contains a unit wider than the current line limit: {text!r}"
-            )
-        chunks.append(separator.join(units[cursor:best_end]))
-        cursor = best_end
-
-    # The greedy pass above establishes the minimum number of screens, but it
-    # can leave a one-word (or one-character) final screen. Redistribute the
-    # same exact units across that minimum screen count so every screen carries
-    # a comparable reading load while still satisfying the line limits.
-    screen_count = len(chunks)
-    if screen_count <= 1:
-        return chunks
-    target_units = len(units) / screen_count
-
-    @lru_cache(maxsize=None)
-    def balanced_split(
-        cursor: int,
-        screens_left: int,
-    ) -> tuple[float, tuple[int, ...]] | None:
-        if screens_left == 0:
-            return (0.0, ()) if cursor == len(units) else None
-        last_end = len(units) - (screens_left - 1)
-        best: tuple[float, tuple[int, ...]] | None = None
-        for end in range(cursor + 1, last_end + 1):
-            candidate = separator.join(units[cursor:end])
-            if _try_wrap(
-                candidate,
-                is_cjk=is_cjk,
-                line_limit=line_limit,
-                max_lines=max_lines,
-            ) is None:
-                break
-            remainder = balanced_split(end, screens_left - 1)
-            if remainder is None:
-                continue
-            cost = (end - cursor - target_units) ** 2 + remainder[0]
-            proposal = (cost, (end,) + remainder[1])
-            if best is None or proposal[0] < best[0]:
-                best = proposal
-        return best
-
-    split = balanced_split(0, screen_count)
-    if split is None:
-        return chunks
-    balanced: list[str] = []
-    cursor = 0
-    for end in split[1]:
-        balanced.append(separator.join(units[cursor:end]))
-        cursor = end
-    return balanced
-
-
-def _caption_chunks(
-    text: str,
-    *,
-    is_cjk: bool,
+    authored_chunks: Any,
     line_limit: int,
     max_lines: int,
 ) -> list[tuple[str, str]]:
-    normalized = "".join(text.split()) if is_cjk else " ".join(text.split())
-    rendered = _try_wrap(
-        normalized,
-        is_cjk=is_cjk,
-        line_limit=line_limit,
-        max_lines=max_lines,
-    )
-    if rendered is not None:
-        return [(normalized, rendered)]
+    """Validate model-authored semantic screens, then wrap only their layout."""
 
-    if is_cjk:
-        semantic_units = [
-            value
-            for value in re.findall(r".*?[。！？!?](?:[”’\"])?|.+$", normalized)
-            if value
-        ]
-        separator = ""
-    else:
-        semantic_units = [
-            value
-            for value in re.split(r"(?<=[.!?])\s+", normalized)
-            if value
-        ]
-        separator = " "
-
-    pieces: list[str] = []
-    for unit in semantic_units:
-        if _try_wrap(
-            unit,
-            is_cjk=is_cjk,
-            line_limit=line_limit,
-            max_lines=max_lines,
-        ) is not None:
-            pieces.append(unit)
-        else:
-            pieces.extend(
-                _split_oversized_unit(
-                    unit,
-                    is_cjk=is_cjk,
-                    line_limit=line_limit,
-                    max_lines=max_lines,
-                )
-            )
-
-    chunks: list[str] = []
-    for piece in pieces:
-        candidate = piece if not chunks else separator.join((chunks[-1], piece))
-        if chunks and _try_wrap(
-            candidate,
-            is_cjk=is_cjk,
-            line_limit=line_limit,
-            max_lines=max_lines,
-        ) is not None:
-            chunks[-1] = candidate
-        else:
-            chunks.append(piece)
-
-    result: list[tuple[str, str]] = []
-    for chunk in chunks:
-        wrapped = _try_wrap(
-            chunk,
-            is_cjk=is_cjk,
-            line_limit=line_limit,
-            max_lines=max_lines,
+    normalized = " ".join(text.split())
+    if (
+        not isinstance(authored_chunks, list)
+        or not authored_chunks
+        or any(not isinstance(chunk, str) or not chunk.strip() for chunk in authored_chunks)
+    ):
+        raise SubtitleBuildError("Subtitle segmentation chunks must be non-empty text.")
+    chunks = [" ".join(chunk.split()) for chunk in authored_chunks]
+    if " ".join(chunks) != normalized:
+        raise SubtitleBuildError(
+            "Model-authored subtitle segmentation changed exact dialogue text."
         )
-        if wrapped is None:
-            raise SubtitleBuildError(f"Could not fit subtitle chunk: {chunk!r}")
-        result.append((chunk, wrapped))
-    reconstructed = separator.join(chunk for chunk, _ in result)
-    if reconstructed != normalized:
-        raise SubtitleBuildError("Caption splitting changed exact dialogue text.")
-    return result
+    return [
+        (chunk, _wrap_words(chunk, line_limit, max_lines))
+        for chunk in chunks
+    ]
 
 
 def _minimum_display_interval(

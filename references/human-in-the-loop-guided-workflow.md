@@ -118,11 +118,20 @@ not a persisted approval record.
 ## After every video attempt
 
 After each Seedance provider result succeeds, publish its immutable source and last
-frame as `PICTURE_GENERATED`. Virtual production creates no final speech. Continue
-the one-attempt human loop until every current Storyboard Segment has a technically
-valid picture source.
+frame as `PICTURE_GENERATED`. Virtual production creates no final speech. Before
+every adjacent successor enters preflight, issue the video-review-owned
+`predecessor-continuity` Codex work order. Codex must watch the complete exact prior
+attempt, inspect its last frame, then read the successor Prompt, Storyboard,
+resolved bindings, and visual references. File existence or a technical probe
+never counts as observation. `NO_ISSUES` unlocks only that successor attempt;
+`REVISE_SUCCESSOR_PROMPT` requires Prompt revision, rematerialization, and fresh
+audit; `REGENERATE_PREDECESSOR` blocks the successor and requires a freshly
+confirmed retry. An independent successor still receives this quality and handoff
+review, but the prior picture is not passed to Seedance unless the Storyboard
+explicitly declares predecessor media. Continue the one-attempt human loop until
+every current Storyboard Segment has a technically valid picture source.
 
-Then run the declared stages in this exact order:
+Then let the root Skill run the declared departments in this exact order:
 
 1. **Complete picture review.** `video-review` watches every full immutable source,
    every last frame, and every visual seam for story action, identity, composition,
@@ -185,15 +194,15 @@ fresh confirmation.
 ## Minimal internal state
 
 Retain only current creative authorities, reusable final assets, accepted Segment
-media, compact resume records, the Workflow Engine's append-only technical event
+media, compact resume records, the thin protocol's append-only technical event
 stream, and final deliverables. Use command output for validation and `story.md`
-for story and production-input authority. The engine may persist only action ID,
-direct-input digest, execution result, and human decision in
-`.pending/workflow/events.jsonl`; an input change makes an older decision
-inapplicable. Do not create other approval JSON, confirmation receipts, review
-reports, compatibility packets, visual-spec companions, location-continuity
-copies, or extra checkpoints. The event stream never stores story, dialogue,
-shots, Prompts, or a parallel creative plan.
+for story and production-input authority. The protocol may persist only action ID,
+direct-input digest, command digest, technical exit status, and human decision in
+`.pending/workflow/events.jsonl`; an input or command change makes an older
+decision inapplicable. Do not create other approval JSON, confirmation receipts,
+review reports, compatibility packets, visual-spec companions,
+location-continuity copies, or extra checkpoints. The event stream never stores
+story, dialogue, shots, Prompts, command output, or a parallel creative plan.
 
 For a pending Segment, retain one exact Prompt and its current deterministic Prompt
 audit record; Storyboard remains its plan.

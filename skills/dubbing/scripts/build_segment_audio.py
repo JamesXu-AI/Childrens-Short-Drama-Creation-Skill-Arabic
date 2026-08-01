@@ -142,6 +142,39 @@ def _parse_reviewed_cue_seeds(values: list[str]) -> dict[str, int]:
     return result
 
 
+def _parse_reviewed_cue_texts(values: list[str]) -> dict[str, str]:
+    result: dict[str, str] = {}
+    for value in values:
+        line_id, separator, text = value.partition("=")
+        line_id = line_id.strip()
+        if separator != "=" or not line_id or line_id in result or not text.strip():
+            raise ValueError(
+                "Each --reviewed-cue-tts-text must be unique and use LINE_ID=TEXT."
+            )
+        result[line_id] = text.strip()
+    return result
+
+
+def _parse_reviewed_cue_phrase_breaks(values: list[str]) -> dict[str, list[int]]:
+    result: dict[str, list[int]] = {}
+    for value in values:
+        line_id, separator, raw_breaks = value.partition("=")
+        line_id = line_id.strip()
+        if separator != "=" or not line_id or line_id in result or not raw_breaks:
+            raise ValueError(
+                "Each --reviewed-cue-phrase-breaks must be unique and use "
+                "LINE_ID=END_WORD_INDEX[,END_WORD_INDEX...]."
+            )
+        try:
+            breaks = [int(item.strip()) for item in raw_breaks.split(",")]
+        except ValueError as exc:
+            raise ValueError(
+                "Reviewed cue phrase breaks must be integer word-end indices."
+            ) from exc
+        result[line_id] = breaks
+    return result
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--task-dir", required=True, type=Path)
@@ -201,6 +234,20 @@ def main() -> int:
             "repeat for additional cues."
         ),
     )
+    parser.add_argument(
+        "--reviewed-cue-tts-text",
+        action="append",
+        default=[],
+        metavar="LINE_ID=TEXT",
+        help="Use model-authored reversible Arabic TTS text for one cue.",
+    )
+    parser.add_argument(
+        "--reviewed-cue-phrase-breaks",
+        action="append",
+        default=[],
+        metavar="LINE_ID=END_WORD_INDEX[,END_WORD_INDEX...]",
+        help="Use model-authored semantic phrase boundaries for one cue.",
+    )
     args = parser.parse_args()
     output_path = args.output.expanduser().resolve()
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -229,6 +276,12 @@ def main() -> int:
             minimum=MIN_REVIEWED_STYLE,
             maximum=MAX_REVIEWED_STYLE,
         )
+        reviewed_cue_tts_texts = _parse_reviewed_cue_texts(
+            args.reviewed_cue_tts_text
+        )
+        reviewed_cue_phrase_breaks = _parse_reviewed_cue_phrase_breaks(
+            args.reviewed_cue_phrase_breaks
+        )
         record = embed_arabic_segment(
             task_dir=args.task_dir.expanduser().resolve(strict=True),
             segment_id=args.segment_id,
@@ -242,6 +295,8 @@ def main() -> int:
             reviewed_cue_seeds=reviewed_cue_seeds,
             reviewed_cue_stabilities=reviewed_cue_stabilities,
             reviewed_cue_styles=reviewed_cue_styles,
+            reviewed_cue_tts_texts=reviewed_cue_tts_texts,
+            reviewed_cue_phrase_breaks=reviewed_cue_phrase_breaks,
             require_reviewed_performance=True,
         )
     except (ArabicSegmentEmbeddingError, OSError, ValueError) as exc:

@@ -1,23 +1,21 @@
-"""Deterministic control plane for Arabic short-drama production."""
+"""Deterministic safety boundary for the Skill-led production workflow."""
 
 from arabic_short_drama.workflow.engine import (
-    WorkflowEngine,
+    ActionBinding,
+    ConfirmationClass,
+    SkillWorkflow,
+    WorkflowError,
+    bind_action,
     initialize_task_dir,
     resolve_task_dir,
 )
-from arabic_short_drama.workflow.model import (
-    ActionKind,
-    WorkflowAction,
-    WorkflowSnapshot,
-    WorkflowState,
-)
 
 __all__ = [
-    "ActionKind",
-    "WorkflowAction",
-    "WorkflowEngine",
-    "WorkflowSnapshot",
-    "WorkflowState",
+    "ActionBinding",
+    "ConfirmationClass",
+    "SkillWorkflow",
+    "WorkflowError",
+    "bind_action",
     "initialize_task_dir",
     "resolve_task_dir",
 ]

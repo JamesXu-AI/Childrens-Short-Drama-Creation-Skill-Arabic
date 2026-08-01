@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from arabic_short_drama import provider_runtime
 from arabic_short_drama.contracts.segment import (
     WHITE_MODEL_RESET_CONTRACT_RELATIVE,
     sha256_file,
@@ -28,7 +29,6 @@ from arabic_short_drama.media.ffmpeg import (
     run as run_media_command,
 )
 from arabic_short_drama.media.probe import probe_json
-from arabic_short_drama.providers import runtime as provider_runtime
 
 from . import seedance
 from .common import (

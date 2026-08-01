@@ -43,6 +43,6 @@ style file.
 Validate before screenplay authorship:
 
 ```bash
-./scripts/repo.py run skills/screenplay-writer/scripts/task_input.py \
+./scripts/repo.py run skills/screenplay-writer/scripts/build_screenplay.py input \
   --task-dir TASK_DIR
 ```

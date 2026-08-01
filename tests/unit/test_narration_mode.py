@@ -218,7 +218,8 @@ def test_seedance_audio_directive_disables_narration_audio() -> None:
     assert directive == SEEDANCE_NARRATION_REPLACEMENT_DIRECTIVE
     assert "Seedance audio: disabled" in directive
     assert "no audio track" in directive
-    assert "every visible character keeps a closed mouth" in directive
+    assert "never lip-sync or articulate speech" in directive
+    assert "non-speech mouth or beak movement remain allowed" in directive
     assert seedance_generate_audio_for_narration_mode("narration") is False
     assert seedance_generate_audio_for_narration_mode("non_narration") is True
     assert (

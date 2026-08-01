@@ -134,9 +134,42 @@ new_information_or_emotion:
 edit_handoff:
 ```
 
+Choose the movement family by the observable change between the start and landing
+frames. These terms describe screen behavior, not a camera rig or a prestige
+effect:
+
+| Movement family | Observable behavior | Legitimate story use | Reject when |
+|---|---|---|---|
+| Locked/static | Camera position, angle, and scale remain stable while performance or internal action carries the beat | Waiting, listening, recognition, restraint, comedy timing, or tension that becomes stronger under observation | The frame drifts without a trigger or movement is added only because stillness feels plain |
+| Push/dolly in | Camera translates toward the subject; scale and parallax change together | Narrow attention, close power distance, discover a detail, or embody a realization | It begins unnecessarily wide, substitutes enlargement for performance, or has no precise landing subject |
+| Pull/dolly out | Camera translates away; subject scale falls and spatial relations become more visible | Reveal a consequential separation, retreat, arrival, departure, or changed relation | It is a generic scene ending or widens only for atmosphere, scale, loneliness, or set display; any wider landing must pass the position-change gate |
+| Pan | A fixed camera turns horizontally | Follow necessary lateral action, transfer attention to an off-screen cause, or reveal a new relation | It inventories the room or sweeps across a cast without a dramatic handoff |
+| Tilt | A fixed camera turns vertically | Follow a real height change, connect vertically separated information, or reveal a cause/effect relation | It performs an ornamental floor-to-face inspection or merely advertises height |
+| Truck/slide | The camera translates laterally, creating parallax | Uncover information behind an occluder, alter foreground/background relations, or travel beside a short action | A pan would communicate the same event more clearly or the lateral travel has no new landing relation |
+| Track/follow | The camera travels with a moving subject from a declared lead, trail, or side relation | Keep audience point of view attached to necessary travel, pursuit, approach, or retreat | Subject-camera distance and direction are undefined, or following continues after the story-bearing movement lands |
+| Crane/jib | The camera translates vertically or along a vertical arc | Reveal a consequential level change, transfer point of view across height, or make a real spatial transition readable | Height is used only to manufacture spectacle; any wider view still has to pass the position-change gate |
+| Orbit/arc | The camera travels around a subject, changing background, profile, and spatial relation | Expose a relationship, reversal, enclosure, or point-of-view change that only the arc makes legible | Rotation merely displays the subject from more angles or accompanies close dialogue without a readable axis plan |
+| Roll | The horizon rotates around the lens axis | A rare, story-motivated loss of orientation or reality-state rupture | It supplies generic excitement, replaces character performance, or leaves the landing orientation unresolved |
+| Controlled handheld | Small irregular camera motion creates embodied instability while subject, horizon, and action remain readable | Immediate danger, pursuit, shock, or a deliberately unstable point of view | Random shake is used as shorthand for realism or obscures faces, mouths, props, geography, or edit handles |
+| Zoom/reframe | Optical scale changes without camera translation or matching parallax | A perceptual snap, surveillance-like observation, or visibly artificial compression/expansion | It is described as a push/pull, used as routine emphasis, or stacked with unrelated motion |
+
+Rack focus is a focus transfer, not a camera move. Name its current focus owner,
+trigger, destination, information change, and settling point; do not count it as a
+second movement merely to make a Shot more elaborate.
+
 The camera may move to discover information, transfer point of view, change power distance, follow necessary action, or make an emotional realization physical. It must not orbit, zoom, push, crane, or rack focus merely to add production value.
 
-Use one primary movement idea per beat. Start and stop on motivated events. Give acceleration and settling enough time. Match body movement, geography, parallax, focus, and sound perspective.
+Use one primary movement idea per beat. Start and stop on motivated events. Describe
+speed qualitatively through performance and story rhythm—controlled, steady,
+accelerating after a trigger, braking into a landing, or abrupt—rather than using
+unsupported rig speeds or angle thresholds. Give acceleration and settling enough
+time. Match body movement, geography, parallax, focus, and sound perspective.
+
+Do not stack independent movement labels. When two physical adjustments are
+inseparable, name one dominant path and one subordinate correction—for example, a
+tracking follow with a slight pan correction—and give them one trigger, stop, and
+landing. If each adjustment carries a different dramatic idea, split them into
+separate Shots.
 
 ## Composition, depth, and focus
 

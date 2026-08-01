@@ -1,17 +1,35 @@
 # Finish Postproduction
 
+First apply the shared
+[Prompt Design Standard](../../references/prompt-design-standard.md). Evidence
+inspection and plan authorship, candidate review, and exact rendering are separate
+work orders.
+
 Read the [Arabic Short Drama Production Standard](../../references/arabic-short-drama-production-standard.md),
 [Human-in-the-Loop Guided Workflow](../../references/human-in-the-loop-guided-workflow.md),
 [Editor and Restoration Master Decision Prompt](references/editor-restoration-master-prompt.md),
+[Finishing Repair Candidate Review Prompt](references/repair-candidate-review.md),
 [Model-Authored Repair Plan Contract](references/repair-plan-contract.md),
 [Finishing Contract](references/finishing-contract.md), and
 [Boundary QC Contract](references/boundary-qc-contract.md).
 
-This department owns `workflow.py`; it starts only after the separate
-`audio-review` checkpoint and human Segment acceptance pass for every dubbed
-Segment.
+## Work order router
 
-Adopt the Editor and Restoration Master role before inspecting or rendering media.
+| Invocation | One decision | One output |
+| --- | --- | --- |
+| Plan authoring or revision | choose all explicit edit/repair values from current evidence | canonical `llm-repair-plan.json` |
+| Candidate review | select a candidate, request plan revision, or route source regeneration | candidate-review receipt |
+| Exact execution | render the already validated unchanged plan | requested media artifact |
+| Final review | accept or reject unchanged delivery files | video-review result |
+
+Never combine rows. Candidate findings return to a fresh plan-authoring
+invocation; execution never invents or changes a semantic value.
+
+This department starts only after the separate `audio-review` checkpoint and
+human Segment acceptance pass for every dubbed Segment. The root Skill selects
+it; no Python stage router owns entry.
+
+Adopt the Editor and Restoration Master role only for plan authoring or revision.
 The model owns every actual edit and repair decision. Treat Python and other scripts
 only as measurement, evidence, validation, and exact rendering tools. Never accept
 a script default, threshold, automatic routing result, or fallback as a creative
@@ -36,7 +54,7 @@ corrupt, unexplained-silent, reordered, or unaccepted coverage.
 Generate the real-media evidence before writing any edit:
 
 ```bash
-./scripts/repo.py run skills/finish-postproduction/scripts/inspect_finish_media.py \
+./scripts/repo.py run skills/finish-postproduction/scripts/finish_actions.py inspect \
   --task-dir TASK_DIR
 ```
 
@@ -45,7 +63,7 @@ Read the emitted manifest and every picture-and-sound artifact. Author
 plan against the same evidence and source media:
 
 ```bash
-./scripts/repo.py run skills/finish-postproduction/scripts/validate_repair_plan.py \
+./scripts/repo.py run skills/finish-postproduction/scripts/finish_actions.py validate \
   --task-dir TASK_DIR \
   --evidence-manifest TASK_DIR/.pending/finish-postproduction/llm-evidence/evidence-manifest.json \
   --repair-plan TASK_DIR/.pending/finish-postproduction/llm-repair-plan.json
@@ -55,7 +73,7 @@ When a picture cut, action phase, dissolve, color repair, or audio handoff is no
 certain, author separate candidate plans and render each requested seam:
 
 ```bash
-./scripts/repo.py run skills/finish-postproduction/scripts/render_repair_candidate.py \
+./scripts/repo.py run skills/finish-postproduction/scripts/finish_actions.py render-candidate \
   --task-dir TASK_DIR \
   --evidence-manifest EVIDENCE_MANIFEST \
   --repair-plan CANDIDATE_PLAN \
@@ -63,7 +81,8 @@ certain, author separate candidate plans and render each requested seam:
   --output CANDIDATE.mp4
 ```
 
-The model inspects and selects candidates. The tool never ranks them.
+Run the separate candidate-review Prompt to inspect and select candidates. That
+review never edits the plan, and the tool never ranks candidates.
 
 ## Picture and sound
 
@@ -117,10 +136,29 @@ timing source: align every authoritative line to measured word timestamps after
 all picture and audio edits are complete. ASR is timing evidence only and is never
 text authority.
 
-Each line appears once, in order, under the correct speaker. Wrapping may change
+Each line appears once, in order, under the correct speaker. Before subtitle
+compilation, read every exact Arabic cue and author
+`.pending/finish-postproduction/subtitle-segmentation.json` using contract
+`model-authored-arabic-subtitle-segmentation`, authority
+`finish-postproduction-model`, and one ordered `{cue_id, chunks}` row per cue.
+Choose semantic screens from grammar, meaning, emphasis, and reading flow.
+Python must not infer boundaries from punctuation, word count, or balancing
+heuristics. It only verifies exact normalized reconstruction and wraps each
+authored screen to the style's physical line limit. Wrapping may change
 whitespace only. A long cue may split into ordered display events only if normalized
 concatenation recreates the exact text. Caption timing may extend into adjacent
 silence inside the same Segment but may not overlap another line or change audio.
+
+```json
+{
+  "contract": "model-authored-arabic-subtitle-segmentation",
+  "decision_authority": "finish-postproduction-model",
+  "cues": [
+    {"cue_id": "L-001", "chunks": ["<exact first semantic screen>", "<exact second semantic screen>"]}
+  ]
+}
+```
+
 Missing final audio, an unavailable alignment model, low token coverage, or an
 alignment outside the owning Segment blocks delivery. Never fall back to
 Storyboard speech windows or editorial timing overrides.

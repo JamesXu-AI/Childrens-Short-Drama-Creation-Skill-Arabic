@@ -38,7 +38,7 @@ class SeedanceSourceRetentionTests(unittest.TestCase):
             "language_code_sent": False,
             "tts_model_id": "eleven_multilingual_v2",
             "accent_profile_id": "saudi_arabic_neutral_urban_riyadh_v1",
-            "grammatical_gender_policy": "masculine",
+            "pronunciation_authority_policy": "model_authored_per_cue",
             "pronunciation_contract": (
                 ARABIC_PRONUNCIATION_CONTRACT
             ),

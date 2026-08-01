@@ -1,14 +1,31 @@
 # Arabic Short Drama Previsualization
 
+First apply the shared
+[Prompt Design Standard](../../references/prompt-design-standard.md). This
+department authors one Storyboard; later review and execution remain separate.
+
+## Work order contract
+
+- **Role:** previsualization director and Storyboard author.
+- **Decision:** translate released upstream authority into the one complete,
+  executable Storyboard.
+- **Authoritative inputs:** current Story, screenplay, production-design plan,
+  and visual asset catalog.
+- **Output:** `TASK_DIR/previsualize-cinematography/storyboard.md` only.
+- **Non-goals:** do not audit the Storyboard, write Segment Provider Prompts,
+  generate media, rewrite story meaning, or create a companion representation.
+- **Completion gate:** the complete Storyboard validator passes and downstream
+  independent review remains a separate invocation.
+
 Follow
 [Arabic Short Drama Production Standard](../../references/arabic-short-drama-production-standard.md)
 and
 [Human-in-the-Loop Guided Workflow](../../references/human-in-the-loop-guided-workflow.md).
-Read [Video Cinematography Reference](video-cinematography/REFERENCE.md) only when
-choosing shot size or camera movement.
+When choosing shot size, lens, camera placement, composition, lighting, or movement,
+read [Cinematography and Visual Design](references/cinematography-and-visual-design.md).
 
-This department owns `workflow.py`; the central Workflow Engine loads it through
-the fixed stage registry.
+This department owns Storyboard semantics and validation. The root Skill selects
+this department after upstream release; no Python stage registry routes it.
 
 ## Inputs and output
 
@@ -64,8 +81,10 @@ once and state:
 
 When `Narration Mode=narration`, copy that mode into Project Direction, keep
 the sole external narrator visually absent in every Segment, omit any positive
-narrator image binding, and direct every visible story character to remain
-closed-mouth while acting and reacting. Build coverage around the silent visual
+narrator image binding, and direct every visible story character not to lip-sync
+or articulate speech to the narrator while acting and reacting. Natural silent
+smiles, surprise, breathing, crying, and other non-speech mouth or beak expression
+remain allowed. Build coverage around the silent visual
 beat that complements each narrator phrase—action, discovery, reaction, decision,
 consequence, or transition—not around imaginary character speaker turns. Use
 narrator breath and semantic boundaries to time reaction Shots, inserts, J/L cuts,

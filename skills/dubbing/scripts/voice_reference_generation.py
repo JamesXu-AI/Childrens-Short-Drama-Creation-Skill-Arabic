@@ -9,6 +9,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from voice_casting import VOICE_CATALOG_RELATIVE_PATH, load_voice_catalog
+from arabic_short_drama.contracts.dubbing import validate_arabic_tts_text
 from arabic_short_drama.core.contract_ids import (
     VOICE_GENERATION_AUTHORITY_CONTRACT,
 )
@@ -63,6 +64,7 @@ def _brief(character: dict[str, Any]) -> dict[str, Any]:
         "entity_id": character["entity_id"],
         "voice_description_en": character["voice_description_en"],
         "sample_text_ar": character["voice_sample_text_ar"],
+        "sample_tts_text_ar": character["voice_sample_tts_text_ar"],
         "generation_prompt": character["voice_generation_prompt"],
         "output": {
             "sample_rate_hz": VOICE_SAMPLE_RATE_HZ,
@@ -332,6 +334,8 @@ def validate_voice_authority(
             or brief.get("entity_id") != asset_id
             or not isinstance(brief.get("sample_text_ar"), str)
             or not brief["sample_text_ar"].strip()
+            or not isinstance(brief.get("sample_tts_text_ar"), str)
+            or not brief["sample_tts_text_ar"].strip()
             or brief.get("output", {}).get("duration_policy") != VOICE_DURATION_POLICY
             or "duration_seconds" in brief.get("output", {})
             or not isinstance(brief.get("evidence"), dict)
@@ -340,6 +344,14 @@ def validate_voice_authority(
             raise VoiceAuthorityError(
                 f"character {asset_id} voice generation evidence is stale or incomplete"
             )
+        try:
+            validate_arabic_tts_text(
+                exact_text=brief["sample_text_ar"],
+                tts_text=brief["sample_tts_text_ar"],
+                context=f"character {asset_id} voice sample",
+            )
+        except ValueError as exc:
+            raise VoiceAuthorityError(str(exc)) from exc
         _validate_dynamic_timing(
             asset_id=asset_id,
             sample_text=brief["sample_text_ar"],

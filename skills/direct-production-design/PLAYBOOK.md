@@ -1,5 +1,9 @@
 # Direct Production Design
 
+First apply the shared
+[Prompt Design Standard](../../references/prompt-design-standard.md). Each row in
+the Prompt router is a separate invocation and owns only its declared output.
+
 This stage turns the released Story and screenplay into reusable visual authority.
 It owns:
 
@@ -16,14 +20,15 @@ reference audio, dialogue synthesis, or sound asset; all of those belong to
 
 ## Prompt router
 
-The current Workflow work order declares the exact Prompt to use. Read that
+Select the exact Prompt from the current evidence and action below. Read that
 Prompt and only its declared inputs.
 
 | Work order | Prompt | Codex decides |
 | --- | --- | --- |
 | Author or revise the plan | `references/production-design-authoring.md` | visual scope, stable design, and image Prompts |
 | Review reusable assets | `references/asset-semantic-reuse-review.md` | one reuse-or-regenerate decision per target |
-| Review generated images | `references/generated-visual-review.md` | accept or reject each visible candidate and whether to regenerate |
+| Review generated images | `references/generated-visual-review.md` | accept or reject each visible candidate |
+| Select a bounded image retry | `references/generated-visual-regeneration-selection.md` | authorize at most one new attempt per current retryable rejection |
 | Repair a failed gate | `references/production-design-repair.md` | which owning authority is wrong and the smallest valid repair |
 
 The Prompt performs the semantic or visual judgment. Python must not replace it
@@ -37,6 +42,9 @@ Python owns only deterministic mechanics:
 - one explicit decision for every reported target;
 - provider-attempt limits, candidate lifecycle, atomic publication, and release
   validation.
+- dependency-aware generation scheduling: ready independent assets run in
+  parallel up to `--max-workers`, while referenced assets run only after every
+  predecessor has completed.
 
 ## Authority rules
 
@@ -63,6 +71,15 @@ Use the screenplay's exact `Visual Style`. Character, prop, and costume identity
 media use one isolated subject on pure white. Location masters are dressed 16:9
 environments without independent performers or baked blocking.
 
+When the screenplay requires multiple reusable states of the same prop,
+costume, or Location, author one uniquely named asset record per state. Every
+later state must declare the immediate prior state as
+`state_predecessor_asset_id` and place that same ID last in
+`generation_prompt.continuity.reference_asset_ids`. The resulting state chain
+is generated serially; independent roots and independent chains remain
+parallel. Do not use state variants for Shot-specific pose, expression,
+blocking, or camera choices.
+
 `Kind=individual` receives one standalone character identity even when silent.
 Only `Kind=anonymous_ensemble` receives an ensemble roster. In `narration`, the
 external narrator remains absent from every visual plan and catalog record.
@@ -76,9 +93,10 @@ image.
 
 ## Execution boundary
 
-A Codex work order never calls Seedream. It writes the declared
-authority file or returns the small JSON decision required by its Prompt. The
-Workflow converts that decision into one explicit Provider action.
+A semantic review never calls Seedream. It writes the declared authority file or
+returns the small JSON decision required by its Prompt. After that decision, bind
+one explicit Provider action to its exact direct inputs through the workflow
+safety protocol.
 
 Deterministic commands are:
 

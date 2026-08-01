@@ -9,12 +9,13 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from arabic_short_drama.provider_runtime import SeedMediaError
+
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 DUBBING_SCRIPTS = REPOSITORY_ROOT / "skills" / "dubbing" / "scripts"
 sys.path.insert(0, str(DUBBING_SCRIPTS))
 
-from providers import elevenlabs  # noqa: E402
-from arabic_short_drama.providers.runtime import SeedMediaError
+import elevenlabs  # noqa: E402
 
 VOICE_SETTINGS = {
     "stability": 0.72,
@@ -99,12 +100,13 @@ class ElevenLabsEnvironmentTests(unittest.TestCase):
                 clear=True,
             ),
             mock.patch(
-                "providers.elevenlabs.urllib.request.urlopen",
+                "elevenlabs.urllib.request.urlopen",
                 return_value=_Response(),
             ),
         ):
             result = elevenlabs.synthesize_arabic_speech(
                 exact_text="م",
+                tts_text="م",
                 voice_id="voice-1",
                 seed=1,
                 voice_settings=VOICE_SETTINGS,

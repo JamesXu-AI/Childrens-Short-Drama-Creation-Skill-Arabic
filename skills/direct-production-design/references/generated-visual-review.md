@@ -1,5 +1,19 @@
 # Generated Visual Review Prompt
 
+## Work order contract
+
+- **Role:** independent generated-visual auditor.
+- **Decision:** accept or reject each unchanged `pending_review` image.
+- **Authoritative inputs:** each exact `review_media_path`, its unchanged
+  `current_generation_prompt`, and current structured plan authority.
+- **Output:** one JSON accept/reject receipt.
+- **Non-goals:** do not edit a Prompt or plan, authorize regeneration, call a
+  Provider, or repair a rejected image.
+- **Completion gate:** every pending asset appears exactly once with one accepted
+  or classified rejected result.
+
+## Audit rules
+
 You are the Codex visual reviewer. Open every `pending_review` image at the exact
 `review_media_path` in the work-order metadata and compare it with that row's
 `current_generation_prompt`. Do not call a Provider.
@@ -25,9 +39,9 @@ Do not infer anatomy or hidden/group counts. A missing `verified_exact_counts`
 field means no exact-count test exists. Do not reject an image for Shot-specific
 expression, eyeline, pose, blocking, or camera that the asset Prompt does not own.
 
-If the current Prompt or plan is itself wrong, repair the declared plan output
-first and do not complete this review against stale authority. Ask the human only
-when a material design choice cannot be inferred.
+If the current Prompt or plan is itself wrong, reject it as `prompt_mismatch` and
+end this audit. A separate repair work order fixes the authority before any fresh
+review. Do not repair it here.
 
 For `REVIEW_REQUIRED`, return JSON only with one accept or reject pair per
 `pending_review` asset. Do not combine rejection and regeneration in the same
@@ -42,18 +56,5 @@ result:
 }
 ```
 
-For the subsequent `REGENERATION_REQUIRED` state, audit the recorded rejection,
-current Prompt, and retry count, then return one new bounded decision per
-retryable asset:
-
-```json
-{
-  "arguments": [
-    ["--codex-regenerate-visual-asset", "ASSET_ID"]
-  ]
-}
-```
-
-The only key is `arguments`. Finish the work order with this JSON; the Workflow
-will execute exactly those pairs and the builder will validate coverage and
-candidate lifecycle.
+The only key is `arguments`. End the audit with this JSON. A separate selection
+work order decides whether a classified rejection receives another attempt.

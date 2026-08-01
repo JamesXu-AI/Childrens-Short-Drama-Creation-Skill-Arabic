@@ -1,6 +1,19 @@
 # Character-Dialogue Arabic Screenplay Prompt
 
-## Task
+## Work order contract
+
+- **Role:** character-dialogue screenplay author.
+- **Decision:** adapt the complete validated Story into one executable Arabic
+  screenplay in `non_narration` mode.
+- **Authoritative inputs:** complete current `story.md` and the screenplay
+  contract.
+- **Output:** `TASK_DIR/screenplay-writer/screenplay.md` only.
+- **Non-goals:** do not audit the screenplay, create narrator authority, design
+  assets or shots, author Provider Prompts, or create a sidecar.
+- **Completion gate:** every release condition below and every deterministic
+  screenplay gate can pass; independent review happens later.
+
+## Authoring decision
 
 Adapt the complete validated `TASK_DIR/story.md` into one Arabic short-drama
 screenplay for explicit `Narration Mode=non_narration`. This Prompt owns exact
@@ -16,7 +29,7 @@ Follow `screenplay-writer/references/screenplay-segment-contract.md` exactly. Do
 not create dialogue JSON, a voice plan, an alternate screenplay, a Storyboard, or
 a Seedance Prompt.
 
-## Inputs and fixed authority
+## Authoritative input rules
 
 Read the complete `story.md` and screenplay contract. Preserve source
 participants, relationships, events, knowledge flow, causal logic, climax,
@@ -73,7 +86,7 @@ delivery=<story-specific playable performance>;
 text="<exact Arabic words>"
 ```
 
-## Release conditions
+## Completion gate
 
 Release only when every source event and ending remains true; every Line has the
 correct story-character speaker, addressee, trigger, subtext, reaction, changed

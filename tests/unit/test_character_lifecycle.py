@@ -3,7 +3,6 @@ from __future__ import annotations
 import pytest
 
 from arabic_short_drama.contracts.character_lifecycle import (
-    build_prompt_presence_requirements,
     validate_frame_presence_transition,
 )
 from arabic_short_drama.contracts.screenplay.performance import (
@@ -162,24 +161,3 @@ def test_storyboard_lifecycle_truth_table_rejects_invalid_transitions(
             transition_cause="door opens",
             error_type=StoryVideoError,
         )
-
-
-def test_compiled_presence_lock_forbids_pre_entry_leak_and_pop_in() -> None:
-    locks = build_prompt_presence_requirements(
-        [
-            {
-                "screenplay_entity_id": "fox",
-                "incoming_presence": "absent",
-                "segment_presence_rule": "enter",
-                "outgoing_presence": "visible",
-                "required_visible_shots": [2],
-                "transition_cause_en": "the door opens",
-            }
-        ],
-        shot_count=2,
-    )
-
-    assert "remains fully absent" in locks["Shot 1"]
-    assert "shadow, reflection, or duplicate" in locks["Shot 1"]
-    assert "first visible in this shot only after the door opens" in locks["Shot 2"]
-    assert "no pop-in or teleportation" in locks["Shot 2"]

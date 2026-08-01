@@ -28,10 +28,6 @@ PROMPT_KEYS = {
     "style_en",
     "exclusions_en",
 }
-PROVIDER_PROMPT_KEYS = PROMPT_KEYS | {
-    "style_execution_en",
-    "style_medium_exclusions_en",
-}
 PROMPT_CONTINUITY_KEYS = {"reference_asset_ids", "locks_en"}
 CHARACTER_KEYS = {
     "type",
@@ -72,6 +68,8 @@ PROP_KEYS = {
     "media_path",
     "generation_prompt",
 }
+STATE_PREDECESSOR_KEY = "state_predecessor_asset_id"
+STATE_PREDECESSOR_KEYS = {STATE_PREDECESSOR_KEY}
 COSTUME_KEYS = {
     "type",
     "asset_id",
@@ -99,22 +97,6 @@ LOCATION_KEYS = {
     "generation_prompt",
 }
 MAX_GENERATION_PROMPT_CHARS = 3500
-PURE_WHITE_BACKGROUND_EN = (
-    "Seamless pure-white (#FFFFFF) studio backdrop; no environment, horizon, "
-    "floor line, texture, gradient, tint, or background cast shadow."
-)
-DEFAULT_STYLE_AUTHORITY_EN = "3D Healing Animation"
-DEFAULT_STYLE_EXECUTION_EN = (
-    "Execute as unmistakably stylized soft 3D healing animation: rounded appealing "
-    "proportions, enlarged expressive eyes, simplified clean forms, plush matte "
-    "fur and materials, a warm gentle palette, soft diffuse cinematic lighting, "
-    "and a polished family-friendly animated-film render."
-)
-DEFAULT_STYLE_MEDIUM_EXCLUSIONS_EN = [
-    "No live action, wildlife photography, documentary photography, or photographed animals.",
-    "No photorealism, hyperreal fur, camera-captured texture, or real-world lens artifacts.",
-    "No flat 2D illustration, painterly concept art, or mixed visual medium.",
-]
 _NO_EXPECTED_COUNTS = object()
 
 
@@ -191,6 +173,21 @@ def _media_path(value: Any, label: str) -> str:
             f"{label} must be a repository-relative PNG path under workspace/assets/"
         )
     return path.as_posix()
+
+
+def _optional_state_predecessor(
+    item: dict[str, Any], *, label: str
+) -> str | None:
+    if STATE_PREDECESSOR_KEY not in item:
+        return None
+    predecessor = _text(
+        item[STATE_PREDECESSOR_KEY], f"{label}.{STATE_PREDECESSOR_KEY}"
+    )
+    if not ASSET_ID_RE.fullmatch(predecessor):
+        raise ProductionDesignPlanError(
+            f"{label}.{STATE_PREDECESSOR_KEY} has an invalid asset ID"
+        )
+    return predecessor
 
 
 def _actor_profile(value: Any, label: str) -> dict[str, str]:
@@ -362,39 +359,10 @@ def _generation_prompt(
                 f"{label}.verified_exact_counts must exactly mirror the asset-root "
                 "verified_exact_counts authority"
             )
-    if asset_type == "location_master":
-        if result["background_en"] == PURE_WHITE_BACKGROUND_EN:
-            raise ProductionDesignPlanError(
-                f"{label}.background_en must describe the actual location"
-            )
-    elif result["background_en"] != PURE_WHITE_BACKGROUND_EN:
-        raise ProductionDesignPlanError(
-            f"{label}.background_en must exactly equal the pure-white asset backdrop"
-        )
     serialized = json.dumps(result, ensure_ascii=False, separators=(",", ":"))
     if len(serialized) > MAX_GENERATION_PROMPT_CHARS:
         raise ProductionDesignPlanError(
             f"{label} exceeds the {MAX_GENERATION_PROMPT_CHARS}-character limit"
-        )
-    exclusions = " ".join(result["exclusions_en"]).casefold()
-    required_groups = [
-        ("text", "subtitle", "typography"),
-        ("logo", "brand mark"),
-        ("watermark",),
-        ("duplicate", "clone", "repeated subject"),
-    ]
-    if asset_type == "character":
-        required_groups.extend(
-            [
-                ("multiview", "multi-view", "collage"),
-                ("single subject", "one subject", "isolated subject"),
-            ]
-        )
-    if any(not any(term in exclusions for term in group) for group in required_groups):
-        raise ProductionDesignPlanError(
-            f"{label}.exclusions_en must cover unwanted text, logos, watermarks, "
-            "duplicate subjects, and single-subject character presentation when "
-            "applicable"
         )
     return result
 
@@ -433,28 +401,10 @@ def _fixed_set_elements(
     return elements
 
 
-def _provider_generation_prompt(prompt: dict[str, Any]) -> dict[str, Any]:
-    provider_prompt = dict(prompt)
-    if prompt["style_en"] == DEFAULT_STYLE_AUTHORITY_EN:
-        provider_prompt["style_execution_en"] = DEFAULT_STYLE_EXECUTION_EN
-        provider_prompt["style_medium_exclusions_en"] = list(
-            DEFAULT_STYLE_MEDIUM_EXCLUSIONS_EN
-        )
-    else:
-        provider_prompt["style_execution_en"] = (
-            "Execute the authored visual style exactly as follows, without medium "
-            f"drift: {prompt['style_en']}"
-        )
-        provider_prompt["style_medium_exclusions_en"] = [
-            "Do not drift into a different visual medium or aesthetic treatment."
-        ]
-    return provider_prompt
-
-
 def render_generation_prompt(prompt: dict[str, Any]) -> str:
-    """Compile the validated plan into one provider-facing canonical Prompt."""
+    """Serialize the model-authored provider Prompt without semantic rewriting."""
 
-    return json.dumps(_provider_generation_prompt(prompt), ensure_ascii=False, indent=2)
+    return json.dumps(prompt, ensure_ascii=False, indent=2)
 
 
 def validate_generation_prompt_text(
@@ -469,30 +419,18 @@ def validate_generation_prompt_text(
             "Generation prompt must be one structured JSON object"
         ) from exc
     count_scoped = asset_type in {"character", "ensemble_roster"}
-    provider_prompt = _exact_optional(
+    prompt_payload = _exact_optional(
         raw,
-        PROVIDER_PROMPT_KEYS,
+        PROMPT_KEYS,
         {"verified_exact_counts"} if count_scoped else set(),
         "generation prompt",
     )
-    base_keys = PROMPT_KEYS | (
-        {"verified_exact_counts"}
-        if "verified_exact_counts" in provider_prompt
-        else set()
-    )
-    base_prompt = {key: provider_prompt[key] for key in base_keys}
     prompt = _generation_prompt(
-        base_prompt,
+        prompt_payload,
         label="generation prompt",
         asset_type=asset_type,
         task_root=task_root,
     )
-    expected_provider_prompt = _provider_generation_prompt(prompt)
-    if provider_prompt != expected_provider_prompt:
-        raise ProductionDesignPlanError(
-            "Generation prompt style execution fields must exactly match the "
-            "compiled screenplay-owned style authority"
-        )
     canonical = render_generation_prompt(prompt)
     if text.strip() != canonical:
         raise ProductionDesignPlanError(
@@ -685,14 +623,14 @@ def _parse_prop_row(
     prop_ids: set[str],
 ) -> dict[str, Any]:
     label = f"props[{index}]"
-    item = _exact(raw, PROP_KEYS, label)
+    item = _exact_optional(raw, PROP_KEYS, STATE_PREDECESSOR_KEYS, label)
     asset_id = _text(item["asset_id"], f"{label}.asset_id")
     if not ASSET_ID_RE.fullmatch(asset_id) or asset_id in prop_ids:
         raise ProductionDesignPlanError(f"Invalid/repeated prop ID {asset_id}")
     prop_ids.add(asset_id)
     if item["type"] != "prop":
         raise ProductionDesignPlanError(f"prop {asset_id}.type must be prop")
-    return {
+    prop = {
         "type": "prop",
         "asset_id": asset_id,
         "description_en": _text(
@@ -707,6 +645,10 @@ def _parse_prop_row(
             asset_type="prop",
         ),
     }
+    predecessor = _optional_state_predecessor(item, label=f"prop {asset_id}")
+    if predecessor is not None:
+        prop[STATE_PREDECESSOR_KEY] = predecessor
+    return prop
 
 
 def _parse_costume_row(
@@ -717,7 +659,7 @@ def _parse_costume_row(
     costume_ids: set[str],
 ) -> dict[str, Any]:
     label = f"costumes[{index}]"
-    item = _exact(raw, COSTUME_KEYS, label)
+    item = _exact_optional(raw, COSTUME_KEYS, STATE_PREDECESSOR_KEYS, label)
     asset_id = _text(item["asset_id"], f"{label}.asset_id")
     character_id = _text(
         item["character_id"], f"costume {asset_id}.character_id"
@@ -735,7 +677,7 @@ def _parse_costume_row(
         raise ProductionDesignPlanError(
             f"costume {asset_id}.type must be costume"
         )
-    return {
+    costume = {
         "type": "costume",
         "asset_id": asset_id,
         "character_id": character_id,
@@ -755,6 +697,12 @@ def _parse_costume_row(
             asset_type="costume",
         ),
     }
+    predecessor = _optional_state_predecessor(
+        item, label=f"costume {asset_id}"
+    )
+    if predecessor is not None:
+        costume[STATE_PREDECESSOR_KEY] = predecessor
+    return costume
 
 
 def _parse_location_row(
@@ -771,7 +719,7 @@ def _parse_location_row(
     speaking_ids: set[str],
 ) -> dict[str, Any]:
     label = f"locations[{index}]"
-    item = _exact(raw, LOCATION_KEYS, label)
+    item = _exact_optional(raw, LOCATION_KEYS, STATE_PREDECESSOR_KEYS, label)
     location_id = _text(item["location_id"], f"{label}.location_id")
     if not ASSET_ID_RE.fullmatch(location_id) or location_id in location_ids:
         raise ProductionDesignPlanError(
@@ -903,7 +851,7 @@ def _parse_location_row(
         label=f"location {location_id}.generation_prompt",
         asset_type="location_master",
     )
-    return {
+    location = {
         "type": "location_master",
         "location_id": location_id,
         "scene_ids": scene_ids,
@@ -938,6 +886,12 @@ def _parse_location_row(
         ),
         "generation_prompt": generation_prompt,
     }
+    predecessor = _optional_state_predecessor(
+        item, label=f"location {location_id}"
+    )
+    if predecessor is not None:
+        location[STATE_PREDECESSOR_KEY] = predecessor
+    return location
 
 
 def load_production_design_plan(
@@ -1123,6 +1077,8 @@ def load_production_design_plan(
     if len(paths) != len(set(paths)):
         raise ProductionDesignPlanError("production-design plan repeats a media_path")
     known_ids = set(ids)
+    assets_by_id = dict(zip(ids, all_assets, strict=True))
+    dependencies_by_id: dict[str, list[str]] = {}
     for asset in all_assets:
         asset_id = asset.get("entity_id") or asset.get("asset_id") or asset.get(
             "location_id"
@@ -1151,11 +1107,50 @@ def load_production_design_plan(
                 raise ProductionDesignPlanError(
                     f"character {asset_id} may reference only independent props"
                 )
+        predecessor_id = asset.get(STATE_PREDECESSOR_KEY)
+        if predecessor_id is not None:
+            predecessor = assets_by_id.get(predecessor_id)
+            if predecessor is None:
+                raise ProductionDesignPlanError(
+                    f"asset {asset_id} state predecessor {predecessor_id!r} is unknown"
+                )
+            if predecessor_id == asset_id or predecessor["type"] != asset["type"]:
+                raise ProductionDesignPlanError(
+                    f"asset {asset_id} state predecessor must be another asset of "
+                    f"the same type"
+                )
+            if (
+                asset["type"] == "costume"
+                and predecessor["character_id"] != asset["character_id"]
+            ):
+                raise ProductionDesignPlanError(
+                    f"costume {asset_id} state predecessor must belong to the same "
+                    "character"
+                )
+            expected_references = [*expected_references, predecessor_id]
         if references != expected_references:
             raise ProductionDesignPlanError(
                 f"asset {asset_id} reference order must be fully model-authored and "
                 f"consistent; expected={expected_references}, actual={references}"
             )
+        dependencies_by_id[asset_id] = references
+
+    resolved: set[str] = set()
+    pending = dict(dependencies_by_id)
+    while pending:
+        ready = [
+            asset_id
+            for asset_id, dependencies in pending.items()
+            if set(dependencies).issubset(resolved)
+        ]
+        if not ready:
+            raise ProductionDesignPlanError(
+                "production-design generation dependencies contain a cycle: "
+                f"{pending}"
+            )
+        resolved.update(ready)
+        for asset_id in ready:
+            pending.pop(asset_id)
 
     return {
         "contract": PRODUCTION_DESIGN_PLAN_CONTRACT,

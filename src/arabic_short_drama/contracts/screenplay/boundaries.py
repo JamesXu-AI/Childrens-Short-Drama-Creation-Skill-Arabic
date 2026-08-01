@@ -5,16 +5,9 @@ from __future__ import annotations
 from typing import Any
 
 from arabic_short_drama.contracts.boundary import EDITORIAL_CUT_TYPES
-from arabic_short_drama.contracts.screenplay.schema import (
-    BEAT_ID_RE,
-    TIGHT_ATTENTION_VIEWS,
-    WIDE_SCALE_VIEWS,
-)
+from arabic_short_drama.contracts.screenplay.schema import BEAT_ID_RE
 from arabic_short_drama.contracts.screenplay.schema import (
     present as _present,
-)
-from arabic_short_drama.contracts.storyboard import (
-    POSITION_CHANGE_EXCEPTION_PREFIX,
 )
 from arabic_short_drama.core.validation import StoryVideoError
 
@@ -79,11 +72,6 @@ def validate_adjacent_visual_boundary_contract(
             raise StoryVideoError(
                 f"{segment_id} strong_coverage_reset requires a decisive editorial cut"
             )
-        if current_first_shot["scale_view"] not in TIGHT_ATTENTION_VIEWS:
-            raise StoryVideoError(
-                f"{segment_id} strong_coverage_reset must open on a close-up, "
-                "reaction, insert, or POV attention beat"
-            )
 
 
 def _validate_predecessor_inheritance_budget(
@@ -110,44 +98,3 @@ def _validate_predecessor_inheritance_budget(
                 "predecessor-media boundary and must use strong_coverage_reset"
             )
         prior_same_scene_inherited = inherited
-
-
-def _validate_shot_scale_grammar(segments: list[dict[str, Any]]) -> None:
-    """Enforce few-character, close-up-led coverage and narrow wide exceptions."""
-
-    shots_by_scene: dict[str, list[dict[str, Any]]] = {}
-    all_shots: list[dict[str, Any]] = []
-    for segment in segments:
-        scene_id = segment["story_plan"]["scene_id"]
-        shots_by_scene.setdefault(scene_id, []).extend(segment["shots"])
-        all_shots.extend(segment["shots"])
-
-    for scene_id, shots in shots_by_scene.items():
-        for index, shot in enumerate(shots):
-            if shot["scale_view"] in WIDE_SCALE_VIEWS:
-                blocking = str(shot.get("blocking_movement_en", ""))
-                if not blocking.casefold().startswith(
-                    POSITION_CHANGE_EXCEPTION_PREFIX
-                ):
-                    raise StoryVideoError(
-                        f"{shot['shot_id']} {shot['scale_view']} must prefix "
-                        "Blocking / Movement with 'position-change exception:'"
-                    )
-                if (
-                    index + 1 < len(shots)
-                    and shots[index + 1]["scale_view"] in WIDE_SCALE_VIEWS
-                ):
-                    raise StoryVideoError(
-                        f"{scene_id} contains consecutive establishing/wide Shots; "
-                        "the position-change exception must be brief"
-                    )
-
-    if len(all_shots) >= 2:
-        tight_count = sum(
-            shot["scale_view"] in TIGHT_ATTENTION_VIEWS for shot in all_shots
-        )
-        if tight_count <= len(all_shots) - tight_count:
-            raise StoryVideoError(
-                "Close-up, reaction, insert, and POV Shots must outnumber medium "
-                "and wide coverage across the complete screenplay"
-            )

@@ -308,27 +308,28 @@ escaped into source directories and metadata for obsolete distribution names.
 When Python paths move, it resets only the disposable `.cache/pycache`; it never
 touches `.venv`, `workspace/`, or provider outputs.
 
-Codex no longer discovers task state or selects departments manually. Creation,
-resume, and recovery always begin in the deterministic Workflow Engine:
+The root `SKILL.md` selects the current department from the creative authority
+chain and release conditions. Python does not choose a "next stage"; it provides
+task isolation, deterministic validation, action fingerprints, and idempotent
+Provider execution:
 
 ```bash
 ./scripts/repo.py workflow init --task my-fable
-./scripts/repo.py workflow status --task my-fable
-./scripts/repo.py workflow next --task my-fable
-./scripts/repo.py workflow continue --task my-fable
+./scripts/repo.py workflow inspect --task my-fable
 ```
 
-`next` reads only the direct artifacts and validators declared by the eight-stage
-registry, then returns one current stage, Playbook, input set, output set, blocker,
-and work order. `continue` executes safe local actions only. Use `complete` for a
-Codex review result, `approve` / `reject` for human gates, and explicit
-`execute --allow-provider` only for the exact current remote action. The eight-stage
-runbook below explains department contracts; it is no longer the runtime router.
+On resume, the Skill starts at `story.md`, selects the first missing, stale, or
+failing authority, and reads only that department Playbook and direct inputs. Run
+safe local actions directly. `approve` / `reject` bind a human decision to an
+exact action ID and inputs. Remote actions also bind the complete command and use
+the identical parameters with `execute --allow-provider`. An input or command
+change invalidates approval, and one approval can be consumed only once.
 
 ### Creating a Task
 
-Run `workflow init --task TASK` to create the task boundary; its first Codex work
-order authors `story.md`. Tasks live under `workspace/tasks/`. After intake, the
+Run `workflow init --task TASK` to create the task boundary, then let the root
+Skill author `story.md` from the user's direction. Tasks live under
+`workspace/tasks/`. After intake, the
 task root contains only one non-empty, UTF-8 `story.md`; it must follow the fixed
 title, Production Requirements table,
 and Story body in
@@ -384,6 +385,11 @@ skills/dubbing/PLAYBOOK.md
 skills/finish-postproduction/PLAYBOOK.md
 ```
 
+Every model work order first follows the shared
+[Prompt single-responsibility standard](references/prompt-design-standard.md):
+Authoring, Audit, Repair, Selection, and Execution stay separate, and each
+invocation owns one decision and one output.
+
 ### Eight-Stage Runbook
 
 #### Stage 1: Intake and Screenplay
@@ -399,7 +405,7 @@ shootability. The file includes `Target Country = Saudi Arabia`, a supported
 Validate intake first:
 
 ```bash
-./scripts/repo.py run skills/screenplay-writer/scripts/task_input.py \
+./scripts/repo.py run skills/screenplay-writer/scripts/build_screenplay.py input \
   --task-dir TASK_DIR
 ```
 
@@ -425,7 +431,7 @@ the screenplay Codex already authored; they do not create it:
   --task-dir TASK_DIR
 ./scripts/repo.py run skills/screenplay-writer/scripts/build_screenplay.py check \
   --task-dir TASK_DIR
-./scripts/repo.py run skills/screenplay-writer/scripts/character_performance_map.py \
+./scripts/repo.py run skills/screenplay-writer/scripts/build_screenplay.py \
   role-asset-scope --task-dir TASK_DIR
 ```
 
@@ -547,11 +553,22 @@ Preflight the current Segment:
   --segment-script TASK_DIR/.pending/virtual-production/seedance-segment-scripts/segment-NNN.md
 ```
 
-After the Workflow Engine records one explicit confirmation for the current
-Prompt digest, submit exactly one attempt for that Segment:
+Bind the current Prompt, direct inputs, and complete Provider command to one
+explicit confirmation, then submit exactly one attempt for that Segment:
 
 ```bash
-./scripts/repo.py run skills/virtual-production/scripts/generate_segment_videos.py \
+./scripts/repo.py workflow approve --task TASK \
+  --action-id seedance.segment-NNN.attempt-NNNN \
+  --confirmation-class provider --input SEGMENT_PROMPT -- PROVIDER_COMMAND
+./scripts/repo.py workflow execute --task TASK \
+  --action-id seedance.segment-NNN.attempt-NNNN \
+  --input SEGMENT_PROMPT --allow-provider -- PROVIDER_COMMAND
+```
+
+Here `PROVIDER_COMMAND` is the complete command below:
+
+```bash
+./scripts/repo.py run skills/virtual-production/scripts/preflight_segment.py generate \
   --task-dir TASK_DIR \
   --segments segment-NNN \
   --human-confirmed-segment segment-NNN
@@ -590,7 +607,7 @@ production. Dubbing remains closed until the complete set receives `NO_ISSUES`.
 `dubbing` first authors the single task-level
 `TASK_DIR/dubbing/voice-casting.json` from the Story, screenplay, and approved
 pictures, defining timbre direction and Arabic preview text for every actual
-speaker. The Workflow generates three ElevenLabs previews per speaker and lets
+speaker. The Skill declares three bounded ElevenLabs preview actions per speaker and lets
 Codex listen and select before publishing the unique Voice ID, authoritative WAV,
 and word timing to dubbing-owned `workspace/voices/voices.json` and
 `workspace/voices/<entity-id>/voice.wav`:
@@ -627,7 +644,7 @@ After every current Segment has an accepted `video.mp4` and matching
 media evidence:
 
 ```bash
-./scripts/repo.py run skills/finish-postproduction/scripts/inspect_finish_media.py \
+./scripts/repo.py run skills/finish-postproduction/scripts/finish_actions.py inspect \
   --task-dir TASK_DIR
 ```
 
@@ -636,7 +653,7 @@ boundary, writes
 `TASK_DIR/.pending/finish-postproduction/llm-repair-plan.json`, and validates it:
 
 ```bash
-./scripts/repo.py run skills/finish-postproduction/scripts/validate_repair_plan.py \
+./scripts/repo.py run skills/finish-postproduction/scripts/finish_actions.py validate \
   --task-dir TASK_DIR \
   --evidence-manifest \
     TASK_DIR/.pending/finish-postproduction/llm-evidence/evidence-manifest.json \
@@ -680,10 +697,10 @@ JSON may record only asset planning/lookup, current provider attempts, generated
 media, technical QC/repair parameters, and the final delivery manifest. Do not
 create a second screenplay, Storyboard JSON, duplicate narration/voice plan, translation
 tracker, Prompt manifest, or private creative ledger. The sole exception is
-`.pending/workflow/events.jsonl`: it stores only technical control facts such as
-`action_id`, direct-input digest, execution result, and human decision. It never
-copies story, dialogue, shots, or creative plans, and upstream input changes make
-old decisions inapplicable.
+`.pending/workflow/events.jsonl`: it stores only `action_id`, direct-input digest,
+command digest, technical exit status, and human decision. It never copies story,
+dialogue, shots, Prompts, command output, or creative plans. Input or command
+changes make old decisions inapplicable.
 
 ### Repository and Task Layout
 
@@ -691,12 +708,12 @@ old decisions inapplicable.
 arabic-short-drama/
 ├── AGENTS.md                         # Locating, search, and editing rules
 ├── README.md / README.en.md          # User guide + developer reference
-├── SKILL.md                          # Sole entrypoint, stage router, confirmations
+├── SKILL.md                          # Sole entrypoint, semantic stage selection, confirmations
 ├── agents/                           # Root Skill interface metadata
 ├── references/                       # Project-wide standards
 ├── scripts/validate_repository.py    # Repository structure validation
-├── src/arabic_short_drama/          # Control kernel, cross-department contracts, shared infrastructure
-├── skills/                           # Seven departments and eight registered stage checkpoints
+├── src/arabic_short_drama/          # Safety protocol, cross-department contracts, shared infrastructure
+├── skills/                           # Seven department Playbooks and deterministic implementations
 ├── tests/unit/                       # Unit tests
 └── workspace/
     ├── assets/                       # Cross-task shared visual asset library
@@ -704,12 +721,12 @@ arabic-short-drama/
     └── tasks/                        # Production tasks
 ```
 
-`src/arabic_short_drama/` contains no department business implementation. The
-central Workflow loads eight fixed stage drivers; `video-review` supplies the
-pre-dubbing and post-dubbing checkpoints. ElevenLabs and dubbing business stay in
-`skills/dubbing/`; Seedance and Seedream stay with their respective owners. Only
-provider transport, media utilities, and cross-department artifact contracts remain
-under `src/`.
+`src/arabic_short_drama/` contains no department business implementation or stage
+registry. The root Skill enters department Playbooks from the authority chain;
+`video-review` supplies both pre-dubbing and post-dubbing checkpoints. ElevenLabs
+and dubbing business stay in `skills/dubbing/`; Seedance and Seedream stay with
+their respective owners. Only the action safety protocol, Provider transport,
+media utilities, and cross-department artifact contracts remain under `src/`.
 
 ```text
 TASK_DIR/
@@ -761,14 +778,14 @@ provider TTS rendering without changing authoritative dialogue.
 Inspect configuration without printing secrets:
 
 ```bash
-./scripts/repo.py run skills/direct-production-design/scripts/production_design/providers/seedream.py --pretty config
+./scripts/repo.py run skills/direct-production-design/scripts/production_design/seedream.py --pretty config
 ./scripts/repo.py run skills/virtual-production/scripts/generation/seedance.py --pretty config
-./scripts/repo.py run skills/dubbing/scripts/providers/elevenlabs.py --pretty config
+./scripts/repo.py run skills/dubbing/scripts/elevenlabs.py --pretty config
 ```
 
 Remote access is allowed only through shared provider modules or department-owned
 provider adapters. Every adapter must reuse
-`src/arabic_short_drama/providers/runtime.py`; business scripts may not duplicate
+`src/arabic_short_drama/provider_runtime.py`; business scripts may not duplicate
 authentication, HTTP, upload, or persistence logic. To move the repository or
 workspace, set `ARABIC_SHORT_DRAMA_ROOT` or `ARABIC_SHORT_DRAMA_WORKSPACE`; a
 custom root must contain `pyproject.toml` and `SKILL.md`.
@@ -812,13 +829,13 @@ large `workspace/` by default.
 
 ### Further Reading
 
-- [`SKILL.md`](SKILL.md): sole public entrypoint, authority chain, stage router,
+- [`SKILL.md`](SKILL.md): sole public entrypoint, authority chain, semantic stage selection,
   and human-confirmation classes;
 - [`references/arabic-short-drama-production-standard.md`](references/arabic-short-drama-production-standard.md):
   project-wide production standard;
 - [`references/human-in-the-loop-guided-workflow.md`](references/human-in-the-loop-guided-workflow.md):
   conversational directorial control and per-Segment authorization;
-- [`src/arabic_short_drama/providers/README.md`](src/arabic_short_drama/providers/README.md):
-  shared provider infrastructure and department-adapter boundary;
+- [`src/arabic_short_drama/provider_runtime.py`](src/arabic_short_drama/provider_runtime.py):
+  shared Provider transport, credentials, TOS, and redaction infrastructure;
 - `skills/<department>/PLAYBOOK.md`: current-stage inputs, outputs,
   responsibilities, and hard rules.

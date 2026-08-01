@@ -37,8 +37,8 @@ Before Shot 1, state the exact visible-character economy, eyeline axis/screen
 directions, and close-up-led policy from the Storyboard. Begin every beat
 `Shot N: <Storyboard-authorized English shot size>.` Keep one story-active subject or one
 speaker/listener pair visible whenever authority permits. Copy the exact
-compiler-generated `Character Presence:` value into every Shot; never paraphrase
-or weaken it. Preserve A/B screen
+Storyboard-derived `Character Presence:` meaning into every Shot; never omit or
+weaken it. Preserve A/B screen
 sides, opposed look directions, and the same camera side of the axis through
 reverses. ECU/CU/MCU dominate. A medium-wide/wide/extreme-wide beat is legal only
 as a literal `Position-change exception:` covering the shortest readable
@@ -52,8 +52,8 @@ facts unmistakable:
 - absent external-narrator status in `narration`, or visible story-character
   status in `non_narration`;
 - in `narration`, no Seedance audio and later ElevenLabs narration ownership; in
-  `non_narration`, audible disposable guide-performance ownership and closed-mouth
-  listeners;
+  `non_narration`, audible disposable guide-performance ownership and
+  non-speaking listeners;
 - `external_voiceover` in `narration`, or on-camera/embedded-character dialogue in
   `non_narration`;
 - the phrase/breath trigger and J-cut/L-cut or visual handoff;

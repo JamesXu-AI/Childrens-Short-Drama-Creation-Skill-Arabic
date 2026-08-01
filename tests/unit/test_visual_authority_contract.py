@@ -15,9 +15,9 @@ sys.path.insert(
 
 from build_initial_production_design import (  # noqa: E402
     _final_catalog,
+    _jobs_from_model_plan,
 )
 from production_design.contract import (  # noqa: E402
-    PURE_WHITE_BACKGROUND_EN,
     ProductionDesignPlanError,
     _generation_prompt,
     load_production_design_plan,
@@ -33,6 +33,10 @@ from arabic_short_drama.core.contract_ids import (  # noqa: E402
 from arabic_short_drama.core.validation import StoryVideoError  # noqa: E402
 
 _OMIT = object()
+PURE_WHITE_BACKGROUND_EN = (
+    "Seamless pure-white (#FFFFFF) studio backdrop; no environment, horizon, "
+    "floor line, texture, gradient, tint, or background cast shadow."
+)
 
 
 def _task_root(
@@ -153,6 +157,26 @@ def _ensemble(
     return result
 
 
+def _prop(
+    asset_id: str,
+    *,
+    references: list[str] | None = None,
+    predecessor: object = _OMIT,
+) -> dict[str, object]:
+    prompt = _prompt(subject=f"One reusable {asset_id} prop state.")
+    prompt["continuity"]["reference_asset_ids"] = list(references or [])
+    result: dict[str, object] = {
+        "type": "prop",
+        "asset_id": asset_id,
+        "description_en": f"The reusable {asset_id} prop state.",
+        "media_path": f"workspace/assets/props/{asset_id}.png",
+        "generation_prompt": prompt,
+    }
+    if predecessor is not _OMIT:
+        result["state_predecessor_asset_id"] = predecessor
+    return result
+
+
 def _plan(
     character: dict[str, object], ensemble: dict[str, object]
 ) -> dict[str, object]:
@@ -208,11 +232,14 @@ def _load_plan(
     task_root: Path,
     character: dict[str, object],
     ensemble: dict[str, object],
+    *,
+    props: list[dict[str, object]] | None = None,
 ) -> dict[str, object]:
     payload = {
         "contract": PRODUCTION_DESIGN_PLAN_CONTRACT,
         **_plan(character, ensemble),
     }
+    payload["props"] = list(props or [])
     path = task_root / "direct-production-design/production-design-plan.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload), encoding="utf-8")
@@ -221,6 +248,56 @@ def _load_plan(
         performance=_performance(),
         screenplay=_screenplay(),
     )
+
+
+def test_prop_state_predecessor_authorizes_a_serial_generation_chain(
+    tmp_path: Path,
+) -> None:
+    task_root = _task_root(tmp_path, include_exact_counts=False)
+    base = _prop("lantern-unlit")
+    lit = _prop(
+        "lantern-lit",
+        references=["lantern-unlit"],
+        predecessor="lantern-unlit",
+    )
+
+    parsed = _load_plan(
+        task_root,
+        _character(_prompt(subject="A reusable bee identity.")),
+        _ensemble(_prompt(subject="A reusable rescue-bird group identity.")),
+        props=[base, lit],
+    )
+
+    assert parsed["props"][1]["state_predecessor_asset_id"] == "lantern-unlit"
+    assert parsed["props"][1]["generation_prompt"]["continuity"][
+        "reference_asset_ids"
+    ] == ["lantern-unlit"]
+    jobs = {job["asset_id"]: job for job in _jobs_from_model_plan(parsed)}
+    assert jobs["lantern-unlit"]["generation_mode"] == "parallel"
+    assert jobs["lantern-lit"]["generation_mode"] == "serial"
+    assert jobs["lantern-lit"]["depends_on"] == ["lantern-unlit"]
+
+
+def test_asset_state_predecessors_must_not_form_a_cycle(tmp_path: Path) -> None:
+    task_root = _task_root(tmp_path, include_exact_counts=False)
+    first = _prop(
+        "lantern-unlit",
+        references=["lantern-lit"],
+        predecessor="lantern-lit",
+    )
+    second = _prop(
+        "lantern-lit",
+        references=["lantern-unlit"],
+        predecessor="lantern-unlit",
+    )
+
+    with pytest.raises(ProductionDesignPlanError, match="contain a cycle"):
+        _load_plan(
+            task_root,
+            _character(_prompt(subject="A reusable bee identity.")),
+            _ensemble(_prompt(subject="A reusable rescue-bird group identity.")),
+            props=[first, second],
+        )
 
 
 def _write_catalog(

@@ -1,4 +1,4 @@
-"""Repository-owned ElevenLabs adapter for exact Arabic dialogue dubbing."""
+"""Dubbing-owned ElevenLabs adapter for exact Arabic dialogue."""
 
 from __future__ import annotations
 
@@ -18,15 +18,15 @@ from voice_casting import (
     MIN_REVIEWED_STYLE,
 )
 
+from arabic_short_drama import provider_runtime as core
 from arabic_short_drama.contracts.dubbing import (
     ACCENT_PROFILE_ID,
-    GRAMMATICAL_GENDER_POLICY,
     LANGUAGE_CODE,
+    PRONUNCIATION_AUTHORITY_POLICY,
     TTS_MODEL_ID,
-    compile_arabic_tts_text,
+    validate_arabic_tts_text,
 )
 from arabic_short_drama.core.contract_ids import ARABIC_PRONUNCIATION_CONTRACT
-from arabic_short_drama.providers import runtime as core
 
 ELEVENLABS_ENV = (
     "ELEVENLABS_API_KEY",
@@ -367,14 +367,14 @@ def _validated_character_alignment(
 def synthesize_arabic_speech(
     *,
     exact_text: str,
+    tts_text: str,
     voice_id: str,
     speed: float = 1.0,
     seed: int | None = None,
     voice_settings: dict[str, Any],
-    grammatical_gender: str = GRAMMATICAL_GENDER_POLICY,
     timeout: int = core.DEFAULT_TIMEOUT,
 ) -> dict[str, Any]:
-    """Synthesize exact Arabic via a pronunciation-only derived TTS string."""
+    """Synthesize exact Arabic using reversible model-authored TTS text."""
 
     core.require_environment(*ELEVENLABS_ENV)
     if not voice_id.strip():
@@ -384,9 +384,9 @@ def synthesize_arabic_speech(
             "ElevenLabs voice speed must be between 0.7 and 1.2"
         )
     output_format = _output_format()
-    pronunciation = compile_arabic_tts_text(
-        exact_text,
-        grammatical_gender=grammatical_gender,
+    pronunciation = validate_arabic_tts_text(
+        exact_text=exact_text,
+        tts_text=tts_text,
         context="ElevenLabs Arabic cue",
     )
     seed_source = "explicit"
@@ -474,7 +474,7 @@ def synthesize_arabic_speech(
         "language_code": LANGUAGE_CODE,
         "language_code_sent": False,
         "accent_profile_id": ACCENT_PROFILE_ID,
-        "grammatical_gender": grammatical_gender,
+        "pronunciation_authority": PRONUNCIATION_AUTHORITY_POLICY,
         "pronunciation_contract": ARABIC_PRONUNCIATION_CONTRACT,
         "exact_text": pronunciation["exact_text"],
         "tts_text": pronunciation["tts_text"],

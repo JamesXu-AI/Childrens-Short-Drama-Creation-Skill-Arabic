@@ -1,5 +1,23 @@
 # Dubbing
 
+First apply the shared
+[Prompt Design Standard](../../references/prompt-design-standard.md). Voice
+casting, performance direction, candidate selection, and execution are distinct
+work orders with distinct outputs.
+
+## Work order router
+
+| Invocation | Prompt | One output |
+| --- | --- | --- |
+| Voice-casting authoring or repair | `references/voice-casting-authoring.md` | canonical `voice-casting.json` |
+| Voice-preview selection | `references/voice-preview-review.md` | one preview-selection receipt |
+| Post-picture performance direction | `references/post-picture-performance-direction.md` | one cue-bundle receipt |
+| Dubbing-candidate selection | `references/dubbing-candidate-review.md` | one candidate-selection receipt |
+| Provider execution or publication | approved unchanged receipt plus department script | one exact attempt or publication |
+
+Never combine rows. Selection never generates or publishes media, and execution
+never changes an authored or reviewed decision.
+
 Read the [Arabic Short Drama Production Standard](../../references/arabic-short-drama-production-standard.md),
 the [Storyboard Contract](../previsualize-cinematography/references/storyboard-contract.md),
 and the department's [Post-Picture ElevenLabs Dubbing Contract](references/elevenlabs-segment-audio-contract.md).
@@ -7,7 +25,7 @@ For Segment performance decisions and take selection, also read
 [Post-Picture Performance Direction](references/post-picture-performance-direction.md)
 and [Dubbing Candidate Review](references/dubbing-candidate-review.md).
 
-This department owns `workflow.py`, `dubbing/voice-casting.json`,
+This department owns `dubbing/voice-casting.json`,
 `workspace/voices/voices.json`, `workspace/voices/<entity-id>/voice.wav`, all
 ElevenLabs adapters and voice selection, `scripts/build_segment_audio.py`,
 `scripts/dubbing/`, and the approved-reference acoustic voice gate configuration.
@@ -47,11 +65,12 @@ speed, and exact placement. A visible action, reaction, breath, cut, mouth
 performance, or landing may justify a reviewed technical timing override. It may
 not justify paraphrasing, reordering, changing speakers, changing delivery mode,
 or inventing a new line. Do not create a narration plan, dubbing plan, or creative
-JSON sidecar; the Workflow event may retain only bounded technical arguments.
+JSON sidecar; workflow events retain only action and input/command digests.
 
 ## Build
 
-Voice casting and selection run through the current Workflow actions:
+Voice casting and selection use the following department commands; every remote
+call is separately bound by the workflow safety protocol:
 
 ```text
 ./scripts/repo.py run skills/dubbing/scripts/generate_elevenlabs_role_voices.py \
@@ -74,7 +93,7 @@ TASK_DIR/.pending/virtual-production/generation-segments/segment-NNN/video.mp4
 TASK_DIR/.pending/virtual-production/generation-segments/segment-NNN/arabic-embedding-record.json
 ```
 
-Candidate generation runs only through the current Workflow provider action. It
+Candidate generation runs only through an exact approved Provider action. It
 must not receive `--production-record`, because an unreviewed take may not claim
 `GENERATED`:
 
@@ -87,13 +106,22 @@ must not receive `--production-record`, because an unreviewed take may not claim
   --record-out .../speech-candidates/.../candidate-0.json
 ```
 
-After generating all three takes, the Workflow measures every take against the
-approved reference and writes `candidate-voice-gates.json`. Candidate review may
+After generating all three takes, run the department gate to measure every take against the
+approved reference and write `candidate-voice-gates.json`. Candidate review may
 select only an acoustically eligible index and must submit a complete normal-speed
 playback receipt covering the picture, all three candidates, approved reference,
 and adjacent continuity. There is no default candidate index.
 
-If all three takes fail, the next Workflow work order may revise only bounded
+```bash
+./scripts/repo.py run skills/dubbing/scripts/prepare_voice_gates.py candidates \
+  --task-dir TASK_DIR --segment-id segment-NNN \
+  --candidate-video 0=CANDIDATE_0.mp4 --candidate-record 0=CANDIDATE_0.json \
+  --candidate-video 1=CANDIDATE_1.mp4 --candidate-record 1=CANDIDATE_1.json \
+  --candidate-video 2=CANDIDATE_2.mp4 --candidate-record 2=CANDIDATE_2.json \
+  --output candidate-voice-gates.json
+```
+
+If all three takes fail, revise only bounded
 cue windows, speeds, stability, style, or recorded retry seeds and generates a
 new three-take round. Text, speaker, Voice ID, delivery mode, and picture stay
 immutable. After three failed rounds, stop for authority or timing escalation.
@@ -105,8 +133,18 @@ record, changes the production record to `GENERATED`, and initializes the voice
 identity gate. Unselected candidates remain technical evidence and never enter
 delivery.
 
+Recheck the published result through the same consolidated gate:
+
+```bash
+./scripts/repo.py run skills/dubbing/scripts/prepare_voice_gates.py identity \
+  --task-dir TASK_DIR --segment segment-NNN \
+  --video SEGMENT_DIR/video.mp4 \
+  --embedding-record SEGMENT_DIR/arabic-embedding-record.json \
+  --production-record SEGMENT_DIR/production-record.json
+```
+
 For `narration`, keep Seedance picture-only, place the one invisible narrator's
-exact ElevenLabs Arabic over digital silence, and place natural phrases inside
+exact ElevenLabs Arabic over digital silence, and place model-authored natural phrases inside
 the reviewed story window without stretching short narration to fill it. Every
 visible mouth remains closed. For
 `non_narration`, detect actual disposable Seedance speech and mouth performance,
@@ -127,8 +165,9 @@ After every candidate publication:
    explicit normal-speed candidate selection receipt;
 2. verify the output contains unchanged picture duration and one readable final
    audio stream;
-3. validate exact Arabic text, pronunciation-only tashkeel reversibility, speaker
-   Voice ID, model/settings provenance, phrase timing, and mode-specific audio
+3. validate exact Arabic text, model-authored pronunciation-only `tts_text`
+   reversibility, model-authored phrase boundaries, speaker Voice ID,
+   model/settings provenance, phrase timing, and mode-specific audio
    ownership;
 4. run the same approved-reference voice gate before candidate selection and
    again against the published candidate;

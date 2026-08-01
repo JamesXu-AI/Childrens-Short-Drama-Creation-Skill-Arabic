@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -37,8 +38,6 @@ from build_initial_production_design import (  # noqa: E402
     _write_candidate_state,
 )
 from production_design.contract import (  # noqa: E402
-    DEFAULT_STYLE_EXECUTION_EN,
-    DEFAULT_STYLE_MEDIUM_EXCLUSIONS_EN,
     render_generation_prompt,
     validate_generation_prompt_text,
 )
@@ -88,23 +87,14 @@ def _count_authority(
 
 
 class AssetReuseAndStyleTests(unittest.TestCase):
-    def test_provider_prompt_expands_default_3d_style(self) -> None:
+    def test_provider_prompt_preserves_model_authored_fields(self) -> None:
         rendered = render_generation_prompt(_prop_prompt())
         validated = validate_generation_prompt_text(rendered, asset_type="prop")
         payload = json.loads(validated)
 
-        self.assertEqual(payload["style_execution_en"], DEFAULT_STYLE_EXECUTION_EN)
-        self.assertEqual(
-            payload["style_medium_exclusions_en"],
-            DEFAULT_STYLE_MEDIUM_EXCLUSIONS_EN,
-        )
-        self.assertIn("stylized soft 3D", payload["style_execution_en"])
-        self.assertTrue(
-            any(
-                "photorealism" in exclusion.casefold()
-                for exclusion in payload["style_medium_exclusions_en"]
-            )
-        )
+        self.assertEqual(payload, _prop_prompt())
+        self.assertNotIn("style_execution_en", payload)
+        self.assertNotIn("style_medium_exclusions_en", payload)
 
     def test_generated_visual_rejection_parser_only_accepts_current_classes(
         self,
@@ -253,6 +243,77 @@ class AssetReuseAndStyleTests(unittest.TestCase):
         )
         self.assertIn('"verified_exact_counts"', jobs[0]["prompt"])
         self.assertNotIn('"verified_exact_counts"', jobs[1]["prompt"])
+        self.assertEqual(jobs[0]["generation_mode"], "parallel")
+
+    def test_dependency_graph_parallelizes_roots_and_serializes_state_chains(
+        self,
+    ) -> None:
+        jobs = [
+            {
+                "asset_id": "lantern-unlit",
+                "kind": "prop",
+                "depends_on": [],
+            },
+            {
+                "asset_id": "crown-clean",
+                "kind": "prop",
+                "depends_on": [],
+            },
+            {
+                "asset_id": "lantern-lit",
+                "kind": "prop",
+                "depends_on": ["lantern-unlit"],
+            },
+            {
+                "asset_id": "crown-broken",
+                "kind": "prop",
+                "depends_on": ["crown-clean"],
+            },
+        ]
+        root_barrier = threading.Barrier(2)
+        lock = threading.Lock()
+        started: list[str] = []
+        finished: set[str] = set()
+
+        def fake_generate(
+            _root: Path,
+            job: dict[str, object],
+            _timeout: int,
+            **kwargs: object,
+        ) -> dict[str, str]:
+            asset_id = str(job["asset_id"])
+            with lock:
+                started.append(asset_id)
+            if not job["depends_on"]:
+                root_barrier.wait(timeout=2)
+            input_by_asset = kwargs["input_by_asset"]
+            with lock:
+                self.assertTrue(set(job["depends_on"]).issubset(finished))
+                self.assertTrue(
+                    set(job["depends_on"]).issubset(input_by_asset)
+                )
+                finished.add(asset_id)
+            return {
+                "path": f"workspace/assets/props/{asset_id}.png",
+                "uri": f"https://example.com/{asset_id}.png",
+            }
+
+        with tempfile.TemporaryDirectory() as temporary, mock.patch.object(
+            builder, "_generate_job", side_effect=fake_generate
+        ):
+            completed = builder._run_dependency_graph(
+                Path(temporary),
+                jobs,
+                reusable={},
+                timeout=30,
+                max_workers=4,
+            )
+
+        self.assertEqual(set(started[:2]), {"lantern-unlit", "crown-clean"})
+        self.assertEqual(
+            set(started[2:]), {"lantern-lit", "crown-broken"}
+        )
+        self.assertEqual(set(completed), {job["asset_id"] for job in jobs})
 
     def test_semantic_reuse_review_supports_cross_id_candidates_without_images(
         self,
@@ -402,6 +463,72 @@ class AssetReuseAndStyleTests(unittest.TestCase):
             self.assertRegex(
                 recovered["assets"]["new-crown"]["prompt_sha256"],
                 r"^[0-9a-f]{64}$",
+            )
+
+            _apply_generated_visual_decisions(
+                state=recovered,
+                jobs=jobs,
+                accepted={"new-crown"},
+                rejected={},
+                regenerate=set(),
+                repository_root=repository_root,
+                session_relative_root=session_relative_root,
+            )
+            self.assertEqual(
+                recovered["assets"]["new-crown"]["status"], "accepted"
+            )
+
+    def test_generated_visual_rejection_replay_is_idempotent(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            repository_root = Path(temporary)
+            task_root = repository_root / "workspace" / "tasks" / "crown-story"
+            task_root.mkdir(parents=True)
+            session_relative_root = _candidate_session_relative_root(
+                task_root, repository_root
+            )
+            review_relative_path = (
+                session_relative_root
+                / "candidates"
+                / "prop"
+                / "new-crown"
+                / "attempt-001.png"
+            )
+            review_path = repository_root / review_relative_path
+            review_path.parent.mkdir(parents=True)
+            review_path.write_bytes(b"reviewed-image")
+            job = {
+                "asset_id": "new-crown",
+                "kind": "prop",
+                "relative_path": Path("workspace/assets/props/new-crown.png"),
+                "prompt": render_generation_prompt(_prop_prompt()),
+            }
+            state = _empty_candidate_state(task_root, repository_root)
+            entry = _candidate_entry_for_job(
+                job, attempt_count=1, status="pending_review"
+            )
+            entry["candidate"] = {
+                "review_media_path": review_relative_path.as_posix(),
+                "source_uri": "https://example.com/generated/new-crown.png",
+            }
+            state["assets"]["new-crown"] = entry
+            rejection = _parse_generated_visual_rejections(
+                ["new-crown=visible_defect:fused crown outline"]
+            )
+
+            for _ in range(2):
+                _apply_generated_visual_decisions(
+                    state=state,
+                    jobs=[job],
+                    accepted=set(),
+                    rejected=rejection,
+                    regenerate=set(),
+                    repository_root=repository_root,
+                    session_relative_root=session_relative_root,
+                )
+
+            self.assertEqual(state["assets"]["new-crown"]["status"], "retry_required")
+            self.assertEqual(
+                len(state["assets"]["new-crown"]["rejected_candidates"]), 1
             )
 
     def test_verified_exact_count_rejection_resolves_and_archives_authority(

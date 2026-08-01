@@ -1,5 +1,21 @@
 # Post-Picture Performance Direction
 
+## Work order contract
+
+- **Role:** post-picture Arabic performance director.
+- **Decision:** author one complete technical performance bundle for every cue in
+  the target Segment.
+- **Authoritative inputs:** unchanged Storyboard, complete reviewed picture set,
+  target source video/last frame/production record, adjacent Segment evidence,
+  and approved voice authority.
+- **Output:** one JSON `arguments` receipt containing cue decisions only.
+- **Non-goals:** do not rewrite narration/dialogue, select or synthesize a take,
+  edit picture, audit the resulting candidate, or create a dubbing sidecar.
+- **Completion gate:** every cue has all six required authored rows; any timing
+  conflict ends this work order and routes upstream without a fallback.
+
+## Direction scope
+
 Use this instruction only after every current picture has been generated and the
 complete picture-review checkpoint has returned `NO_ISSUES`.
 
@@ -22,7 +38,8 @@ performance bundle for every cue before any candidate audio is generated. It
 never invents or rewrites narration.
 
 Actual picture execution is technical performance evidence. It may refine a cue
-window, ElevenLabs request speed, stability, style, or a recorded seed used for
+window, ElevenLabs request speed, stability, style, model-authored reversible
+Arabic `tts_text`, semantic phrase boundaries, or a recorded seed used for
 an intentional retry. It never permits paraphrase, omission, repetition,
 reordered words, a new speaker, or a new delivery mode.
 
@@ -44,7 +61,14 @@ reordered words, a new speaker, or a new delivery mode.
   continuity; do not copy one generic pair across the film. Voice ID,
   similarity boost, and speaker boost remain locked by the approved voice
   catalog.
-- Every cue must receive one complete window/speed/stability/style bundle. A
+- Author one `tts_text` per cue. It may add Arabic diacritics only; removing all
+  diacritics must recreate the exact Storyboard text without changing letters,
+  punctuation, spacing, or word order.
+- Author phrase breaks as increasing one-based end-word indices whose final
+  index equals the cue's exact word count. Choose them from meaning, breath,
+  emphasis, and the observed mouth windows. When the picture has multiple
+  detected mouth windows, author exactly one phrase group per window.
+- Every cue must receive one complete window/speed/stability/style/tts-text/phrase-breaks bundle. A
   missing value is not an instruction to fall back to a generic delivery.
 - The first direction result may not contain `--reviewed-cue-seed`, ensuring all
   three candidates contain fresh takes. Reuse a seed only in a later
@@ -53,12 +77,12 @@ reordered words, a new speaker, or a new delivery mode.
 - If exact text cannot fit naturally, return no workaround and route the timing
   defect upstream. Never solve it by changing words or retiming picture.
 
-## Exact result
+## Output contract
 
 Return one JSON object and nothing else:
 
 ```json
-{"arguments":[["--reviewed-cue-window","L-001=3.0,8.7"],["--reviewed-cue-speed","L-001=0.96"],["--reviewed-cue-stability","L-001=0.66"],["--reviewed-cue-style","L-001=0.18"]]}
+{"arguments":[["--reviewed-cue-window","L-001=3.0,8.7"],["--reviewed-cue-speed","L-001=0.96"],["--reviewed-cue-stability","L-001=0.66"],["--reviewed-cue-style","L-001=0.18"],["--reviewed-cue-tts-text","L-001=النَّصُّ الْعَرَبِيُّ"],["--reviewed-cue-phrase-breaks","L-001=3,7"]]}
 ```
 
 `arguments` contains only unique two-string arrays using these flags:
@@ -68,10 +92,13 @@ Return one JSON object and nothing else:
 ["--reviewed-cue-speed", "LINE_ID=SPEED"]
 ["--reviewed-cue-stability", "LINE_ID=STABILITY"]
 ["--reviewed-cue-style", "LINE_ID=STYLE"]
+["--reviewed-cue-tts-text", "LINE_ID=REVERSIBLE_ARABIC_TTS_TEXT"]
+["--reviewed-cue-phrase-breaks", "LINE_ID=END_WORD_INDEX[,END_WORD_INDEX...]"]
 ["--reviewed-cue-seed", "LINE_ID=SEED"]
 ```
 
-Return the four required rows for every cue, even when they preserve the
+Return the six required rows for every cue, even when they preserve the
 Storyboard window and approved base values. A seed row is optional and permitted
-only for an intentional later retry. Do not return explanatory prose, alternate
-Arabic text, emotion labels, or a creative narration sidecar.
+only for an intentional later retry. `tts_text` is pronunciation notation, not
+alternate dialogue. Do not return explanatory prose, paraphrased Arabic, emotion
+labels, or a creative narration sidecar.

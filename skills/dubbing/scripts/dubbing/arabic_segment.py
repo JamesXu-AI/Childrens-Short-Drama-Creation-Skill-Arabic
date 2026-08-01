@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from providers import elevenlabs
+import elevenlabs
 from voice_casting import (
     MAX_NARRATION_WINDOW_ADJUSTMENT_SECONDS,
     MAX_REVIEWED_STABILITY,
@@ -23,7 +23,7 @@ from voice_casting import (
 
 from arabic_short_drama.contracts.dubbing import (
     ACCENT_PROFILE_ID,
-    GRAMMATICAL_GENDER_POLICY,
+    PRONUNCIATION_AUTHORITY_POLICY,
     TTS_MODEL_ID,
     dubbing_contract_for_narration_mode,
     strip_arabic_diacritics,
@@ -60,7 +60,6 @@ from .seedance_speech_gate import (
 SAMPLE_RATE_HZ = 48000
 PHRASE_EDGE_PADDING_SECONDS = 0.03
 PHRASE_FADE_SECONDS = 0.012
-PHRASE_BREAK_GAP_SECONDS = 0.18
 DIALOGUE_PHRASE_LOUDNESS_LUFS = -20.0
 DIALOGUE_PHRASE_LOUDNESS_RANGE_LU = 11.0
 DIALOGUE_PHRASE_TRUE_PEAK_DBFS = -3.0
@@ -69,7 +68,6 @@ DIALOGUE_COMPRESSOR_RATIO = 2.0
 DIALOGUE_COMPRESSOR_ATTACK_MS = 15.0
 DIALOGUE_COMPRESSOR_RELEASE_MS = 150.0
 DIALOGUE_COMPRESSOR_MAKEUP_DB = 0.0
-MAX_WORDS_PER_PHRASE = 5
 MIN_TEMPO_FACTOR = 0.75
 MIN_MOUTH_WINDOW_TEMPO_FACTOR = 0.65
 MAX_TEMPO_FACTOR = 1.30
@@ -80,7 +78,6 @@ DETECTED_SPEECH_VISUAL_ONSET_GUARD_SECONDS = 0.55
 DETECTED_SPEECH_PAUSE_SECONDS = 0.45
 DETECTED_START_STORYBOARD_JITTER_SECONDS = 0.10
 MAX_DETECTED_SPEECH_LEAD_SECONDS = 1.0
-PHRASE_END_RE = re.compile(r"[،؛؟.!…]+[\"'»”)]*$")
 WORD_RE = re.compile(r"\S+")
 
 
@@ -247,31 +244,28 @@ def _source_word_spans(
     return spans
 
 
-def _phrase_groups(
-    words: list[dict[str, Any]],
+def _phrase_groups_from_end_indices(
+    end_indices: list[int],
     *,
-    break_on_alignment_gap: bool = True,
+    word_count: int,
+    line_id: str,
 ) -> list[tuple[int, int]]:
-    groups: list[tuple[int, int]] = []
-    start = 0
-    for index, word in enumerate(words):
-        is_last = index == len(words) - 1
-        gap_after = (
-            0.0 if is_last else float(words[index + 1]["start"]) - float(word["end"])
+    """Validate model-authored phrase boundaries against the exact word count."""
+
+    if (
+        not isinstance(end_indices, list)
+        or not end_indices
+        or any(isinstance(value, bool) or not isinstance(value, int) for value in end_indices)
+        or end_indices != sorted(set(end_indices))
+        or end_indices[0] < 1
+        or end_indices[-1] != word_count
+    ):
+        raise ArabicSegmentEmbeddingError(
+            f"{line_id} phrase end indices must be unique increasing integers "
+            f"ending at exact word count {word_count}"
         )
-        word_count = index - start + 1
-        if (
-            is_last
-            or PHRASE_END_RE.search(str(word["text"])) is not None
-            or (
-                break_on_alignment_gap
-                and gap_after >= PHRASE_BREAK_GAP_SECONDS
-            )
-            or word_count >= MAX_WORDS_PER_PHRASE
-        ):
-            groups.append((start, index + 1))
-            start = index + 1
-    return groups
+    starts = [0, *end_indices[:-1]]
+    return list(zip(starts, end_indices, strict=True))
 
 
 def _edge_padding(
@@ -309,95 +303,12 @@ def _edge_padding(
     return before, after
 
 
-def _coalesce_phrase_groups_to_mouth_windows(
-    phrase_groups: list[tuple[int, int]],
-    *,
-    source_words: list[dict[str, Any]],
-    target_windows: list[tuple[float, float]],
-) -> list[tuple[int, int]]:
-    """Merge adjacent Arabic phrase groups to fit fewer mouth windows."""
-
-    window_count = len(target_windows)
-    group_count = len(phrase_groups)
-    if group_count < window_count:
-        raise ArabicSegmentEmbeddingError(
-            f"Detected {window_count} mouth windows but only "
-            f"{group_count} Arabic phrase groups."
-        )
-    if group_count == window_count:
-        return phrase_groups
-
-    source_total = (
-        float(source_words[phrase_groups[-1][1] - 1]["end"])
-        - float(source_words[phrase_groups[0][0]]["start"])
-    )
-    target_total = sum(end - start for start, end in target_windows)
-    if source_total <= 0 or target_total <= 0:
-        raise ArabicSegmentEmbeddingError(
-            "Cannot coalesce Arabic phrases across invalid mouth windows."
-        )
-
-    infinity = float("inf")
-    costs = [
-        [infinity] * (window_count + 1)
-        for _ in range(group_count + 1)
-    ]
-    previous = [
-        [-1] * (window_count + 1)
-        for _ in range(group_count + 1)
-    ]
-    costs[0][0] = 0.0
-    for used_groups in range(1, group_count + 1):
-        for used_windows in range(1, min(used_groups, window_count) + 1):
-            first_group_minimum = used_windows - 1
-            for first_group in range(first_group_minimum, used_groups):
-                if costs[first_group][used_windows - 1] == infinity:
-                    continue
-                source_start = float(
-                    source_words[phrase_groups[first_group][0]]["start"]
-                )
-                source_end = float(
-                    source_words[
-                        phrase_groups[used_groups - 1][1] - 1
-                    ]["end"]
-                )
-                source_share = (source_end - source_start) / source_total
-                target_start, target_end = target_windows[used_windows - 1]
-                target_share = (target_end - target_start) / target_total
-                candidate = (
-                    costs[first_group][used_windows - 1]
-                    + (source_share - target_share) ** 2
-                )
-                if candidate < costs[used_groups][used_windows]:
-                    costs[used_groups][used_windows] = candidate
-                    previous[used_groups][used_windows] = first_group
-
-    if previous[group_count][window_count] < 0:
-        raise ArabicSegmentEmbeddingError(
-            "Could not map Arabic phrase groups to detected mouth windows."
-        )
-    partitions: list[tuple[int, int]] = []
-    used_groups = group_count
-    used_windows = window_count
-    while used_windows > 0:
-        first_group = previous[used_groups][used_windows]
-        partitions.append(
-            (
-                phrase_groups[first_group][0],
-                phrase_groups[used_groups - 1][1],
-            )
-        )
-        used_groups = first_group
-        used_windows -= 1
-    partitions.reverse()
-    return partitions
-
-
 def _cue_phrase_plans(
     *,
     cue: dict[str, Any],
     cue_index: int,
     source_words: list[dict[str, Any]],
+    phrase_groups: list[tuple[int, int]],
     source_duration: float,
     picture_duration: float,
     fill_target_window: bool = False,
@@ -430,24 +341,12 @@ def _cue_phrase_plans(
     source_span = reference_end - reference_start
     target_span = cue_end - cue_start
     required_tempo_factor = source_span / target_span
-    phrase_groups = _phrase_groups(
-        source_words,
-        break_on_alignment_gap=not (
-            target_windows and len(target_windows) > 1
-        ),
-    )
     if target_windows and len(target_windows) > 1:
-        try:
-            phrase_groups = _coalesce_phrase_groups_to_mouth_windows(
-                phrase_groups,
-                source_words=source_words,
-                target_windows=target_windows,
-            )
-        except ArabicSegmentEmbeddingError as exc:
+        if len(phrase_groups) != len(target_windows):
             raise ArabicSegmentEmbeddingError(
                 f"{cue['line_id']} has {len(target_windows)} detected mouth "
-                f"windows but {len(phrase_groups)} Arabic phrase groups: {exc}"
-            ) from exc
+                f"windows but {len(phrase_groups)} model-authored phrase groups"
+            )
         result: list[dict[str, Any]] = []
         for phrase_index, ((start, end), target_window) in enumerate(
             zip(phrase_groups, target_windows, strict=True),
@@ -522,12 +421,11 @@ def _cue_phrase_plans(
         raise ArabicSegmentEmbeddingError(
             f"{cue['line_id']} needs {required_tempo_factor:.3f}x tempo to fit its "
             f"target window; allowed natural range is "
-            f"{minimum_tempo_factor:.2f}–{MAX_TEMPO_FACTOR:.2f}. "
-            "Shorten the Arabic line or widen its window upstream."
+            f"{minimum_tempo_factor:.2f}–{MAX_TEMPO_FACTOR:.2f}."
         )
     # A dialogue window is the maximum authored envelope, not an instruction to
     # stretch short speech across every available frame. When the line already has
-    # natural phrase boundaries, preserve the generated speech at native tempo and
+    # multiple model-authored phrase boundaries, preserve generated speech at native tempo and
     # turn the remaining duration into real inter-phrase holds. A single continuous
     # phrase may still slow to the natural lower bound; long speech must still fit
     # at or below the upper tempo bound.
@@ -1295,6 +1193,8 @@ def embed_arabic_segment(
     reviewed_cue_seeds: dict[str, int] | None = None,
     reviewed_cue_stabilities: dict[str, float] | None = None,
     reviewed_cue_styles: dict[str, float] | None = None,
+    reviewed_cue_tts_texts: dict[str, str] | None = None,
+    reviewed_cue_phrase_breaks: dict[str, list[int]] | None = None,
     require_reviewed_performance: bool = False,
 ) -> dict[str, Any]:
     """Add exact ElevenLabs speech under the mode-selected Seedance policy."""
@@ -1321,6 +1221,8 @@ def embed_arabic_segment(
     reviewed_cue_seeds = reviewed_cue_seeds or {}
     reviewed_cue_stabilities = reviewed_cue_stabilities or {}
     reviewed_cue_styles = reviewed_cue_styles or {}
+    reviewed_cue_tts_texts = reviewed_cue_tts_texts or {}
+    reviewed_cue_phrase_breaks = reviewed_cue_phrase_breaks or {}
     cue_line_ids = {str(cue["line_id"]) for cue in cues}
     unknown_reviewed_lines = sorted(
         (
@@ -1329,6 +1231,8 @@ def embed_arabic_segment(
             | set(reviewed_cue_seeds)
             | set(reviewed_cue_stabilities)
             | set(reviewed_cue_styles)
+            | set(reviewed_cue_tts_texts)
+            | set(reviewed_cue_phrase_breaks)
         )
         - cue_line_ids
     )
@@ -1336,6 +1240,17 @@ def embed_arabic_segment(
         raise ArabicSegmentEmbeddingError(
             f"{segment_id} reviewed cue windows name unknown lines: "
             + ", ".join(unknown_reviewed_lines)
+        )
+    missing_language_authority = sorted(
+        line_id
+        for line_id in cue_line_ids
+        if line_id not in reviewed_cue_tts_texts
+        or line_id not in reviewed_cue_phrase_breaks
+    )
+    if missing_language_authority:
+        raise ArabicSegmentEmbeddingError(
+            f"{segment_id} requires model-authored reversible tts_text and phrase "
+            "breaks for every cue: " + ", ".join(missing_language_authority)
         )
     if require_reviewed_performance:
         incomplete_performance = sorted(
@@ -1579,6 +1494,7 @@ def embed_arabic_segment(
             voice_profile = voice_profiles[speaker_id]
             approved_voice_settings = voice_profile["voice_settings"]
             line_id = str(cue["line_id"])
+            authored_tts_text = reviewed_cue_tts_texts[line_id]
             reviewed_tts_speed = reviewed_cue_speeds.get(
                 line_id
             )
@@ -1602,6 +1518,7 @@ def embed_arabic_segment(
             tts_generation_count = 1
             response = elevenlabs.synthesize_arabic_speech(
                 exact_text=exact_text,
+                tts_text=authored_tts_text,
                 voice_id=voices[speaker_id],
                 speed=requested_tts_speed,
                 seed=reviewed_tts_seed,
@@ -1649,6 +1566,7 @@ def embed_arabic_segment(
                 )
                 response = elevenlabs.synthesize_arabic_speech(
                     exact_text=exact_text,
+                    tts_text=authored_tts_text,
                     voice_id=voices[speaker_id],
                     speed=requested_tts_speed,
                     seed=cue_seed,
@@ -1664,11 +1582,17 @@ def embed_arabic_segment(
                     alignment=response["alignment"],
                     context=str(cue["line_id"]),
                 )
+            phrase_groups = _phrase_groups_from_end_indices(
+                reviewed_cue_phrase_breaks[line_id],
+                word_count=len(source_words),
+                line_id=line_id,
+            )
             try:
                 cue_phrases = _cue_phrase_plans(
                     cue=timed_cue,
                     cue_index=cue_index,
                     source_words=source_words,
+                    phrase_groups=phrase_groups,
                     source_duration=source_duration,
                     picture_duration=duration,
                     fill_target_window=seedance_generate_audio,
@@ -1683,6 +1607,7 @@ def embed_arabic_segment(
                 requested_tts_speed = MIN_ELEVENLABS_SPEED
                 response = elevenlabs.synthesize_arabic_speech(
                     exact_text=exact_text,
+                    tts_text=authored_tts_text,
                     voice_id=voices[speaker_id],
                     speed=requested_tts_speed,
                     seed=cue_seed,
@@ -1698,10 +1623,16 @@ def embed_arabic_segment(
                     alignment=response["alignment"],
                     context=str(cue["line_id"]),
                 )
+                phrase_groups = _phrase_groups_from_end_indices(
+                    reviewed_cue_phrase_breaks[line_id],
+                    word_count=len(source_words),
+                    line_id=line_id,
+                )
                 cue_phrases = _cue_phrase_plans(
                     cue=timed_cue,
                     cue_index=cue_index,
                     source_words=source_words,
+                    phrase_groups=phrase_groups,
                     source_duration=source_duration,
                     picture_duration=duration,
                     fill_target_window=seedance_generate_audio,
@@ -1723,8 +1654,8 @@ def embed_arabic_segment(
                     "language_code": response["language_code"],
                     "language_code_sent": response["language_code_sent"],
                     "accent_profile_id": response["accent_profile_id"],
-                    "grammatical_gender": response[
-                        "grammatical_gender"
+                    "pronunciation_authority": response[
+                        "pronunciation_authority"
                     ],
                     "pronunciation_contract": response[
                         "pronunciation_contract"
@@ -1732,6 +1663,7 @@ def embed_arabic_segment(
                     "text_sha256": hashlib.sha256(
                         exact_text.encode("utf-8")
                     ).hexdigest(),
+                    "tts_text": response["tts_text"],
                     "tts_text_sha256": response["tts_text_sha256"],
                     "tts_text_diacritic_count": response[
                         "tts_text_diacritic_count"
@@ -1741,6 +1673,9 @@ def embed_arabic_segment(
                     ],
                     "word_count": len(source_words),
                     "phrase_count": len(cue_phrases),
+                    "model_authored_phrase_end_word_indices": list(
+                        reviewed_cue_phrase_breaks[line_id]
+                    ),
                     "source_duration_seconds": round(source_duration, 6),
                     "elevenlabs_speed": round(requested_tts_speed, 6),
                     "elevenlabs_seed": response["seed"],
@@ -1835,7 +1770,7 @@ def embed_arabic_segment(
         "language_code_sent": False,
         "tts_model_id": TTS_MODEL_ID,
         "accent_profile_id": ACCENT_PROFILE_ID,
-        "grammatical_gender_policy": GRAMMATICAL_GENDER_POLICY,
+        "pronunciation_authority_policy": PRONUNCIATION_AUTHORITY_POLICY,
         "pronunciation_contract": ARABIC_PRONUNCIATION_CONTRACT,
         "speech_audio_source": SPEECH_AUDIO_SOURCE,
         "sound_effects_audio_source": expected_sound_effects_source,

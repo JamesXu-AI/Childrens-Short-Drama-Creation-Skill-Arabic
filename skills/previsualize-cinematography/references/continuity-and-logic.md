@@ -137,7 +137,10 @@ Track each speaker's:
 - Current line, whether it is complete, mouth open/closed state, and whether the speaker is on-screen or off-screen.
 - Relationship to room tone, music, and sound effects.
 
-Keep visible non-speakers' lips closed unless timed overlap is intentional. A cut to a listener may carry the speaker's voice off-screen, but the listener must not inherit the lip-sync.
+Keep visible non-speakers free of speech-like articulation or inherited lip-sync.
+Natural silent smiles, surprise, breathing, crying, and other non-speech mouth or
+beak expression remain allowed. A cut to a listener may carry the speaker's voice
+off-screen, but the listener must not inherit the lip-sync.
 
 Preserve sound perspective: room size, reverberation, source direction, distance, ambience, music phase, and effect tails. Use J-cuts, L-cuts, sound bridges, or deliberate silence rather than allowing every generated segment to restart its sound world.
 

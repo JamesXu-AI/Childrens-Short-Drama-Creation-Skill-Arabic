@@ -279,9 +279,7 @@ def environment_status(
         return False, "environment state schema changed"
     if state.get("repository_root") != str(repository_root.resolve()):
         return False, "editable installation belongs to another checkout"
-    if state.get("dependency_fingerprint") != dependency_fingerprint(
-        repository_root
-    ):
+    if state.get("dependency_fingerprint") != dependency_fingerprint(repository_root):
         return False, "pyproject dependencies changed"
 
     probe, error = _probe(python)
@@ -580,7 +578,8 @@ def main(argv: list[str] | None = None) -> int:
             python,
             [
                 "-m",
-                "arabic_short_drama.workflow.cli",
+                "arabic_short_drama.cli",
+                "workflow",
                 *(arguments or ["--help"]),
             ],
         )

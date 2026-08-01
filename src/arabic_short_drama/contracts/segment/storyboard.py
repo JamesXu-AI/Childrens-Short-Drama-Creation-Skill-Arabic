@@ -8,7 +8,6 @@ from typing import Any
 
 from arabic_short_drama.contracts.asset_catalog import load_asset_catalog
 from arabic_short_drama.contracts.character_lifecycle import (
-    build_prompt_presence_requirements,
     validate_frame_presence_transition,
 )
 from arabic_short_drama.contracts.screenplay import load_screenplay_file
@@ -18,27 +17,17 @@ from arabic_short_drama.contracts.segment.common import (
     ALLOWED_PROVIDER_ROLES,
     CHARACTER_STATE_HEADERS,
     DIALOGUE_CELL_RE,
-    ENGINEERED_SECTION_LABELS,
     GENERATION_PLAN_HEADERS,
     LOCATION_STATE_HEADERS,
-    OPERATION_BY_ENUM,
     ORDERED_SHOT_HEADERS,
-    QUALITY_FALLBACK_DIRECTIVE,
     REFERENCE_PLAN_HEADERS,
-    SHOT_AUTHORITY_LABELS,
-    SHOT_ELEMENT_LABELS,
     SPEECH_TRANSITION_HEADERS,
     TOKEN_RE,
     SegmentRuntimeError,
-    seedance_audio_directive_for_narration_mode,
     sha256_file,
-    token_sort_key,
     validate_seedance_prompt_language,
 )
 from arabic_short_drama.contracts.storyboard import (
-    POSITION_CHANGE_EXCEPTION_PREFIX,
-    STRONG_RESET_SHOT_SIZES,
-    WIDE_EXCEPTION_SHOT_SIZES,
     StoryboardDocument,
     table_after_heading,
 )
@@ -53,12 +42,6 @@ from arabic_short_drama.core.speech_rate import (
 )
 
 POSITIVE_VISUAL_REFERENCE_ROLES = {"reference_image", "reference_video"}
-
-
-def _provider_visual_style_en(visual_style: str) -> str:
-    value = " ".join(visual_style.split())
-    validate_seedance_prompt_language(value, label="Visual Style")
-    return value
 
 
 def _field_table(section: str, heading: str) -> dict[str, str]:
@@ -179,11 +162,6 @@ def _reference_bindings(
                     else ["all"]
                 ),
                 "forbidden_inheritance_en": forbidden,
-                "prompt_declaration_en": (
-                    f"{token} ({subject}) is the approved reference; use it only "
-                    f"for {purpose}; "
-                    f"do not inherit {forbidden}."
-                ),
             }
         )
     return result
@@ -223,11 +201,6 @@ def _character_states(
                 "allowed_occlusion_en": occlusion,
                 "transition_cause_en": cause,
                 "position_and_condition_en": condition,
-                "prompt_presence_lock_en": (
-                    f"{entity_id}: incoming {incoming}; rule {rule}; outgoing "
-                    f"{outgoing}; preserve {condition}; occlusion {occlusion}; "
-                    f"transition only by {cause}."
-                ),
             }
         )
     return result
@@ -369,7 +342,6 @@ def storyboard_segment_rows(
     if list(location_by_segment) != expected:
         raise SegmentRuntimeError("Location State Plan must cover every Segment in order")
     rows: list[dict[str, Any]] = []
-    ordered_visual_grammar: list[tuple[str, str, str]] = []
     wave_by_id: dict[str, int] = {}
     latest_character_state_by_chain: dict[
         str, dict[str, dict[str, Any]]
@@ -410,6 +382,9 @@ def storyboard_segment_rows(
         for field in (
             "Visible Character Economy",
             "Eyeline Axis and Screen Direction",
+            "Concise Constraints",
+            "Authorized Population",
+            "Outgoing State",
         ):
             if not direction.get(field, "").strip():
                 raise SegmentRuntimeError(f"{segment_id} lacks {field}")
@@ -422,19 +397,6 @@ def storyboard_segment_rows(
             raise SegmentRuntimeError(
                 f"{segment_id} Ordered Shots differ from Generation Plan"
             )
-        for shot in ordered_rows:
-            shot_size = shot[2]
-            ordered_visual_grammar.append((segment_id, shot[0], shot_size))
-            if (
-                shot_size in WIDE_EXCEPTION_SHOT_SIZES
-                and not shot[5].casefold().startswith(
-                    POSITION_CHANGE_EXCEPTION_PREFIX
-                )
-            ):
-                raise SegmentRuntimeError(
-                    f"{segment_id} {shot[0]} wider framing lacks the literal "
-                    "position-change exception"
-                )
         bindings = _reference_bindings(
             root,
             segment_id,
@@ -509,15 +471,6 @@ def storyboard_segment_rows(
                 "segment_id": segment_id,
                 "outgoing_presence": character_state["outgoing_presence"],
             }
-        presence_requirements_by_shot = build_prompt_presence_requirements(
-            character_states,
-            shot_count=declared_shots,
-        )
-        for shot_label, presence_lock in presence_requirements_by_shot.items():
-            validate_seedance_prompt_language(
-                presence_lock,
-                label=f"{segment_id} {shot_label} Character Presence lock",
-            )
         visual_performers = [
             item["character_asset_id"]
             for item in character_states
@@ -564,121 +517,7 @@ def storyboard_segment_rows(
                 f"{segment_id} Reference Plan must bind an explicit "
                 "location_master image"
             )
-        visual_style_en = _provider_visual_style_en(
-            str(project_context["visual_style"])
-        )
         narration_mode = str(project_context["narration_mode"])
-        seedance_audio_directive = seedance_audio_directive_for_narration_mode(
-            narration_mode
-        )
-        performance_constraints_en = (
-            "Keep the sole narrator external and invisible; every visible "
-            "character keeps a closed mouth and no character speaks; Seedance "
-            "generates no audio, and the exact Arabic narration is added later "
-            "with the approved ElevenLabs voice"
-            if narration_mode == "narration"
-            else (
-                "Preserve the exact speaker, character identity, mouth motion, "
-                "speech handoffs, references, and continuity; the visible "
-                "speaker articulates the exact Arabic dialogue once with a "
-                "temporary audible guide for mouth motion"
-            )
-        )
-        prompt_contract = {
-            "authoring_ruleset": (
-                "skills/virtual-production/references/"
-                "seedance-2-prompt-authoring-contract.md"
-            ),
-            "language": "English production directions with exact Arabic speech",
-            "model_prompt_language": "English",
-            "language_code": "en",
-            "spoken_language": "Arabic",
-            "spoken_language_code": "ar",
-            "english_text_policy": (
-                "required_except_exact_arabic_dialogue_inside_braces"
-            ),
-            "operation_instruction_en": OPERATION_BY_ENUM[operation],
-            "visual_style_instruction_en": visual_style_en,
-            "authoring_sequence": [
-                "resolve authored operation and dynamics",
-                "map atomic provider references",
-                "confirm eight Storyboard-authorized core elements",
-                "write engineered three-part Prompt",
-                "run independent final Prompt audit",
-            ],
-            "missing_or_conflicting_information_policy": (
-                "return_to_owning_upstream_department_without_silent_modification"
-            ),
-            "composite_reference_policy": (
-                "split_and_approve_atomic_images_upstream"
-            ),
-            "global_constraints_en": (
-                f"16:9 aspect ratio; approved visual style: {visual_style_en}; "
-                "show the minimum active character population; preserve the "
-                "eyeline axis and screen direction; use close-up-led coverage "
-                "and widen only for a labeled position-change exception; "
-                f"{performance_constraints_en}; preserve authored character "
-                "occupancy and execute every entrance, reveal, concealment, or "
-                "exit only at its compiled Shot trigger; do not create, delete, "
-                "duplicate, teleport, or silently replace any character; no "
-                "music, generated captions, subtitles, or visible text."
-            ),
-            "visible_character_economy_source_en": direction.get(
-                "Visible Character Economy", ""
-            ),
-            "eyeline_axis_and_screen_direction_source_en": direction.get(
-                "Eyeline Axis and Screen Direction", ""
-            ),
-            "shot_size_policy_en": (
-                "Extreme close-ups, close-ups, and medium close-ups dominate; "
-                "use wider framing only for the shortest labeled position-change "
-                "exception, then return directly to tight coverage."
-            ),
-            "reference_priority_order": [
-                item["provider_token"]
-                for item in sorted(bindings, key=lambda value: token_sort_key(value["provider_token"]))
-            ],
-            "dialogue_delimiter": "{}",
-            "music_delimiter": "()",
-            "subtitle_delimiter": "【】",
-            "background_music_policy": "forbidden",
-            "seedance_audio_directive": seedance_audio_directive,
-            "dubbing_source": (
-                (
-                    "No Seedance audio; exact ElevenLabs Arabic narration over "
-                    "digital silence immediately after this Segment is generated"
-                )
-                if narration_mode == "narration"
-                else (
-                    "Seedance native ambience and action sound, with speech-free "
-                    "Seedance native audio repairing dialogue cuts, plus exact "
-                    "ElevenLabs Arabic dialogue embedded immediately after this "
-                    "Segment is generated"
-                )
-            ),
-            "generated_subtitle_policy": "forbidden",
-            "avoid_precise_time_ranges": True,
-            "single_dominant_camera_move_per_shot": True,
-            "engineered_prompt_sections": [
-                ENGINEERED_SECTION_LABELS[0],
-                "Shot N: <Storyboard-authorized English shot size>.",
-                ENGINEERED_SECTION_LABELS[1],
-            ],
-            "eight_core_elements": [
-                "precise subject",
-                "action details",
-                "setting and environment",
-                "lighting and tone",
-                "dominant camera behavior",
-                "approved visual style",
-                "image quality",
-                "constraints and anti-distortion fallback",
-            ],
-            "reference_noun_after_every_token": True,
-            "shot_element_labels": list(SHOT_ELEMENT_LABELS),
-            "shot_authority_labels": list(SHOT_AUTHORITY_LABELS),
-            "quality_and_fallback_directive": QUALITY_FALLBACK_DIRECTIVE,
-        }
         row = {
             "segment_id": segment_id,
             "visual_style": project_context["visual_style"],
@@ -702,13 +541,11 @@ def storyboard_segment_rows(
             "predecessor_review_required": bool(dependencies),
             "required_predecessor_evidence": required_evidence,
             "successor_recompile_required": bool(dependencies),
-            "fallback_operation_and_story_cost": direction.get(
-                "Concise Constraints", "Repack at a motivated boundary."
-            ),
+            "fallback_operation_and_story_cost": direction["Concise Constraints"],
             "seam_class": seam,
             "seam_resynthesis_allowed": False,
             "seam_story_reason": packing_reason,
-            "editorial_intent": direction.get("Outgoing State", packing_reason),
+            "editorial_intent": direction["Outgoing State"],
             "reference_video_scope": (
                 "complete_predecessor"
                 if operation == "video_extension"
@@ -731,43 +568,15 @@ def storyboard_segment_rows(
                 "embedded_npc_asset_ids": [],
                 "authorized_independent_performer_asset_ids": visual_performers,
                 "character_segment_states": character_states,
-                "population_lock_en": direction.get(
-                    "Authorized Population", "No unapproved people or creatures."
-                ),
+                "population_lock_en": direction["Authorized Population"],
             },
-            "prompt_contract": prompt_contract,
-            "presence_requirements_by_shot": presence_requirements_by_shot,
             "bindings": bindings,
             "dialogue_cues": dialogue_cues,
-            "final_visible_state": direction.get(
-                "Outgoing State", ordered_rows[-1][9]
-            ),
+            "final_visible_state": direction["Outgoing State"],
             "final_sound_state": ordered_rows[-1][8],
             "ordered_shots": ordered_rows,
         }
         rows.append(row)
-    for index, (segment_id, shot_label, shot_size) in enumerate(
-        ordered_visual_grammar[:-1]
-    ):
-        if (
-            shot_size in WIDE_EXCEPTION_SHOT_SIZES
-            and ordered_visual_grammar[index + 1][2] not in STRONG_RESET_SHOT_SIZES
-        ):
-            raise SegmentRuntimeError(
-                f"{segment_id} {shot_label} position-change exception must return "
-                "directly to ECU/CU/MCU"
-            )
-    tight_count = sum(
-        shot_size in STRONG_RESET_SHOT_SIZES
-        for _, _, shot_size in ordered_visual_grammar
-    )
-    if (
-        len(ordered_visual_grammar) >= 2
-        and tight_count <= len(ordered_visual_grammar) - tight_count
-    ):
-        raise SegmentRuntimeError(
-            "ECU/CU/MCU Shots must outnumber all other Storyboard Shot sizes"
-        )
     if validation_through_segment_id is not None:
         ids = [row["segment_id"] for row in rows]
         if validation_through_segment_id not in ids:

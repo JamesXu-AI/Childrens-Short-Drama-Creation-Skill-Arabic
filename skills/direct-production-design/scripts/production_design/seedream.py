@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Production-design-owned Seedream provider adapter."""
+"""Production-design-owned Seedream adapter."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import argparse
 import os
 from typing import Any
 
-from arabic_short_drama.providers import runtime as core
+from arabic_short_drama import provider_runtime as core
 
 SEEDREAM_ENV = ("ARK_BASE_URL", "SEEDREAM_API_KEY", "SEEDREAM_MODEL")
 SEEDREAM_MODEL_ID = "dola-seedream-5-0-pro-260628"

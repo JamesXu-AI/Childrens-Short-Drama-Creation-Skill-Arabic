@@ -57,7 +57,9 @@ adjective such as `cinematic`, `epic`, or `beautiful`.
 Use exact rows `Target Country`, `Target Language`, `Visual Style`, `Resolution`,
 `Narration Mode`, and `Aspect Ratio`; Aspect Ratio is `16:9`. In
 `narration`, every speech-transition row keeps the same external narrator
-visually absent and directs all visible characters to remain closed-mouth. In
+visually absent and directs all visible characters not to lip-sync or articulate
+speech to the narrator. Silent non-speech mouth or beak expression remains
+allowed. In
 `non_narration`, every speech row is on-camera story-character dialogue and no
 narrator/storytelling row is allowed.
 
@@ -237,7 +239,8 @@ Transition ID | Segment | Line | Speaker and Mode | Trigger and Phrase Boundary 
 ```
 
 Every remaining cell is concrete. State the completed phrase or breath point,
-listener reaction, active and closed mouths, J/L cut or other handoff, visual-world
+listener reaction, speaking and non-speaking mouth ownership, J/L cut or other
+handoff, visual-world
 change, voice identity, acoustic perspective, ambience crossfade, and music
 behavior. In `narration`, every row keeps the one external narrator absent and
 uses no positive narrator image/video reference. In `non_narration`, every row is
@@ -289,7 +292,8 @@ Provider Token | Provider Role | Asset Namespace | Readable Subject | Purpose | 
 Provider tokens use `@ImageN` or `@VideoN`; `@AudioN` remains forbidden.
 Storyboard speech windows provide timing authority for final voice placement;
 they are not wholesale audio-cut intervals. In `narration`, Seedance generation
-must be picture-only with every visible mouth closed, and ElevenLabs later owns
+must be picture-only with no narrator-synchronized or speech-like character
+articulation, and ElevenLabs later owns
 the sole external narration. In `non_narration`, only detected character speech
 is removed, the mixed Seedance track is digitally silent inside those cuts and
 unchanged elsewhere, and ElevenLabs owns only the final Arabic character voices;
@@ -397,8 +401,9 @@ For every Shot:
   the cell with the exact Line ID, speaker, delivery mode, and Transition ID, and
   state the active mouth, listener mouth/reaction, and audio handoff;
 - in `narration`, treat the exact text as external narrator audio rather than
-  character dialogue: name the complementary silent visual beat, explicitly keep
-  every visible mouth closed, and never invent guide speech or lip-sync behavior;
+  character dialogue: name the complementary silent visual beat, explicitly
+  forbid narrator-driven lip sync or speech-like articulation while allowing
+  natural non-speech mouth or beak expression, and never invent guide speech;
 - begin every speech-bearing cell with this exact machine-readable prefix, followed
   by natural-language performance and sound direction:
 
@@ -428,7 +433,8 @@ eyeline axis and screen directions, close-up dominance, and every labeled
 position-change exception into the final Prompt.
 It must also tell virtual production to keep every model-facing instruction in
 English, preserve exact Arabic speech only inside literal braces, and copy each
-compiler-generated per-Shot `Character Presence` lock without paraphrase.
+model-authored per-Shot `Character Presence` direction without weakening the
+Storyboard state authority.
 
 Also state the media budget decision. Prefer four or five total provider references
 when sufficient and order identity-critical references first, but treat those as

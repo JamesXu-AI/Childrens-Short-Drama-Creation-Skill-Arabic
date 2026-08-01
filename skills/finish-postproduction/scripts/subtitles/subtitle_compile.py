@@ -6,7 +6,11 @@ from pathlib import Path
 from typing import Any
 
 from arabic_short_drama.contracts.segment.handoff import load_segment_handoff
-from arabic_short_drama.core.contract_ids import FINISH_SUBTITLE_CUES_CONTRACT
+from arabic_short_drama.core.contract_ids import (
+    FINISH_SUBTITLE_CUES_CONTRACT,
+    FINISH_SUBTITLE_SEGMENTATION_CONTRACT,
+)
+from arabic_short_drama.core.hashing import sha256_file
 from arabic_short_drama.core.project_context import load_project_context
 
 from .subtitle_alignment import (
@@ -16,7 +20,7 @@ from .subtitle_alignment import (
 )
 from .subtitle_style import (
     SubtitleBuildError,
-    _caption_chunks,
+    _authored_caption_chunks,
     _load_json,
     _minimum_display_interval,
     _number,
@@ -130,6 +134,37 @@ def compile_cues(task_dir: Path, style_path: Path) -> dict[str, Any]:
             item["exact_text"],
             context=f"subtitle cue {item['cue_id']}",
         )
+    segmentation_path = (
+        task_dir
+        / ".pending"
+        / "finish-postproduction"
+        / "subtitle-segmentation.json"
+    )
+    segmentation = _load_json(segmentation_path)
+    if set(segmentation) != {"contract", "decision_authority", "cues"}:
+        raise SubtitleBuildError("Subtitle segmentation root keys are invalid.")
+    if (
+        segmentation["contract"] != FINISH_SUBTITLE_SEGMENTATION_CONTRACT
+        or segmentation["decision_authority"] != "finish-postproduction-model"
+        or not isinstance(segmentation["cues"], list)
+    ):
+        raise SubtitleBuildError("Subtitle segmentation authority is invalid.")
+    segmentation_rows = segmentation["cues"]
+    if any(
+        not isinstance(row, dict)
+        or set(row) != {"cue_id", "chunks"}
+        for row in segmentation_rows
+    ):
+        raise SubtitleBuildError("Subtitle segmentation cue rows are invalid.")
+    expected_segmentation_ids = [item["cue_id"] for item in source_cue_specs]
+    actual_segmentation_ids = [row["cue_id"] for row in segmentation_rows]
+    if actual_segmentation_ids != expected_segmentation_ids:
+        raise SubtitleBuildError(
+            "Subtitle segmentation must cover exact Storyboard cue order."
+        )
+    segmentation_by_id = {
+        str(row["cue_id"]): row["chunks"] for row in segmentation_rows
+    }
     clean_master = (
         task_dir / "finish-postproduction" / "final-clean-master.mp4"
     ).resolve()
@@ -309,9 +344,9 @@ def compile_cues(task_dir: Path, style_path: Path) -> dict[str, Any]:
                 )
                 is_cjk = False
                 line_limit = int(style["max_characters_per_line_arabic"])
-                chunks = _caption_chunks(
+                chunks = _authored_caption_chunks(
                     text,
-                    is_cjk=is_cjk,
+                    authored_chunks=segmentation_by_id[cue_id],
                     line_limit=line_limit,
                     max_lines=max_lines,
                 )
@@ -485,6 +520,9 @@ def compile_cues(task_dir: Path, style_path: Path) -> dict[str, Any]:
         "text_authority": "storyboard_ordered_shot_dialogue_cues",
         "timing_authority": "final_clean_master_word_alignment",
         "alignment_evidence": alignment_evidence,
+        "segmentation_authority": "finish-postproduction-model",
+        "segmentation_path": str(segmentation_path.resolve()),
+        "segmentation_sha256": sha256_file(segmentation_path),
         "language": language,
         "language_code": "ar",
         "arabic_only_no_latin": "PASS",

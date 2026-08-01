@@ -23,6 +23,7 @@ from subtitles.subtitle_alignment import (  # noqa: E402
 from subtitles.subtitle_style import (  # noqa: E402
     DEFAULT_STYLE,
     SubtitleBuildError,  # noqa: E402
+    _authored_caption_chunks,
     _validate_style,
 )
 
@@ -57,6 +58,27 @@ def _align(
 
 
 class SubtitleAlignmentTests(unittest.TestCase):
+    def test_model_authored_arabic_caption_chunks_are_preserved(self) -> None:
+        chunks = _authored_caption_chunks(
+            "هل وصلت؟ نعم، وصلت الآن.",
+            authored_chunks=["هل وصلت؟", "نعم، وصلت الآن."],
+            line_limit=24,
+            max_lines=2,
+        )
+        self.assertEqual(
+            [chunk for chunk, _ in chunks],
+            ["هل وصلت؟", "نعم، وصلت الآن."],
+        )
+
+    def test_model_authored_caption_chunks_cannot_change_dialogue(self) -> None:
+        with self.assertRaisesRegex(SubtitleBuildError, "changed exact dialogue"):
+            _authored_caption_chunks(
+                "أنا هنا.",
+                authored_chunks=["أنا هناك."],
+                line_limit=24,
+                max_lines=2,
+            )
+
     def test_arabic_article_variant_keeps_short_cue_above_coverage_gate(
         self,
     ) -> None:

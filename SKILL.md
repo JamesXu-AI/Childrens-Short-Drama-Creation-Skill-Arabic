@@ -1,13 +1,15 @@
 ---
 name: create-arabic-short-drama
-description: Create or resume an Arabic 16:9 short drama through screenplay, asset, storyboard, picture generation, dual review, dubbing, and postproduction stages.
+description: Create or resume an Arabic 16:9 short drama through all production stages.
 ---
 
 # Arabic Short Drama
 
-Use this sole public entrypoint. The workflow engine owns routing and
-state. Execute only the current work order; never infer a stage. Transport
-lives in `arabic_short_drama.providers`; each department owns its adapter.
+You own semantic routing; Python never chooses a stage. Scripts provide validation,
+media operations, Provider adapters, action fingerprints, and idempotency.
+Before any model work, apply the shared
+[Prompt Design Standard](references/prompt-design-standard.md); each invocation
+owns one decision and one output.
 
 ## Authority
 
@@ -27,43 +29,45 @@ TASK_DIR/story.md
 -> finish-postproduction final masters and subtitles
 ```
 
-Repair upstream authority first. Runtime JSON records technical state only; never
-create a second creative ledger. Read the
-[Production Standard](references/arabic-short-drama-production-standard.md) for
-disputes and [Human Workflow](references/human-in-the-loop-guided-workflow.md) for
-pause decisions, not at startup.
+Repair upstream authority first. Runtime JSON and workflow events record technical
+facts only; never create a second creative ledger.
 
-## Stage router
+## Stage selection
 
-For every create, resume, or status request, run `workflow next` first. Execute
-only its returned Playbook, inputs, and work order:
+For a new task, run `workflow init`, author `story.md`, and validate it. Otherwise
+scan the authority chain and select the earliest missing, stale, or failing release
+condition. Read only that department's Playbook, direct inputs, and required
+references. Do not read downstream Playbooks early.
 
-| Stage | Internal Playbook | Release condition |
+| Stage | Playbook | Release condition |
 | --- | --- | --- |
-| 1. Intake and screenplay | `skills/screenplay-writer/PLAYBOOK.md` | `story.md` and screenplay gates pass |
-| 2. Visual assets | `skills/direct-production-design/PLAYBOOK.md` | Visual role scope, reuse discovery, and image gates pass |
-| 3. Storyboard | `skills/previsualize-cinematography/PLAYBOOK.md` | The single `storyboard.md` passes all gates |
-| 4. Segment picture production | `skills/virtual-production/PLAYBOOK.md` | All immutable Segment pictures exist |
-| 5. Complete picture review | `skills/video-review/PLAYBOOK.md` | Every full picture and last frame receives `NO_ISSUES` |
-| 6. Voice casting and post-picture dubbing | `skills/dubbing/PLAYBOOK.md` | Reviewed voices and actual execution drive exact Arabic speech and voice gates |
-| 7. Complete audio review | `skills/video-review/PLAYBOOK.md` | Every dubbed Segment passes sound/AV review and acceptance |
-| 8. Final assembly | `skills/finish-postproduction/PLAYBOOK.md` | Accepted dubbed Segments produce validated delivery |
+| Screenplay | `skills/screenplay-writer/PLAYBOOK.md` | Story and screenplay gates pass |
+| Visual assets | `skills/direct-production-design/PLAYBOOK.md` | Plan, reuse, images, and catalog validate |
+| Storyboard | `skills/previsualize-cinematography/PLAYBOOK.md` | The single Storyboard passes |
+| Segment pictures | `skills/virtual-production/PLAYBOOK.md` | Every audited Segment picture exists |
+| Picture/audio review | `skills/video-review/PLAYBOOK.md` | The applicable complete review passes |
+| Dubbing | `skills/dubbing/PLAYBOOK.md` | Voices, exact Arabic speech, and gates pass |
+| Final assembly | `skills/finish-postproduction/PLAYBOOK.md` | Delivery validates and is accepted |
 
-Do not read downstream Playbooks early or bypass an upstream release condition.
+Run the selected Playbook's validators. On failure, repair the owning authority;
+on success, continue. Upstream changes invalidate affected downstream evidence.
 
 ## Command entry
 
-Use `./scripts/repo.py` for every operation. Start or resume through:
+Use `./scripts/repo.py` throughout. Run safe local commands directly from the
+Playbook. The workflow CLI is only a safety protocol:
 
 ```bash
-./scripts/repo.py bootstrap
 ./scripts/repo.py workflow init --task TASK
-./scripts/repo.py workflow next --task TASK
-./scripts/repo.py workflow continue --task TASK
+./scripts/repo.py workflow inspect --task TASK
+./scripts/repo.py workflow approve --task TASK --action-id ID \
+  --confirmation-class provider --input INPUT -- COMMAND
+./scripts/repo.py workflow execute --task TASK --action-id ID \
+  --input INPUT --allow-provider -- COMMAND
 ```
 
-`continue` runs safe local actions. Provider actions require their exact returned
-`execute --allow-provider`; use `complete`, `approve`, or `reject` for decisions.
+Approval and execution repeat the same action ID, inputs, and command. Any change
+invalidates approval. One approval authorizes one Provider execution.
 
 ## Human confirmation
 
@@ -71,10 +75,8 @@ Pause only for these four classes:
 
 1. a material creative commitment cannot be inferred safely;
 2. an existing artifact would be destructively overwritten;
-3. before each Seedance video generation or retry—one confirmation authorizes one
-   exact attempt for one Segment; or
-4. a release decision: accept/revise/retry/stop after complete Segment review,
-   confirm final assembly, or accept the final deliverables.
+3. before each Seedance video generation or retry, for one exact attempt; or
+4. a release decision after review, before final assembly, or for final delivery.
 
 Never retry automatically. Completion requires all current validators, clean and
 captioned masters, SRT, VTT, a delivery manifest, and final human acceptance.

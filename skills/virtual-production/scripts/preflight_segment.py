@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -19,12 +18,15 @@ from arabic_short_drama.contracts.segment import (
     WHITE_MODEL_RESET_CONTRACT_RELATIVE,
     SegmentRuntimeError,
     extension_quality_reset_schedule,
+    is_npc_ensemble_asset_id,
     load_execution_plan,
+    parse_predecessor_observations,
     parse_segment_script,
     read_json,
     require_prompt_audit,
     sha256_file,
     storyboard_segment_rows,
+    validate_predecessor_observation_gate,
 )
 from arabic_short_drama.contracts.segment.common import REPOSITORY_ROOT
 from arabic_short_drama.core.contract_ids import (
@@ -40,15 +42,6 @@ PRODUCTION_DESIGN_VALIDATOR = (
     / "direct-production-design"
     / "scripts"
     / "validate_production_design.py"
-)
-
-
-def _is_npc_ensemble_asset_id(asset_id: object) -> bool:
-    return isinstance(asset_id, str) and asset_id.startswith("group-")
-
-
-OBSERVATION_ARGUMENT_RE = re.compile(
-    r"^(segment-[0-9]{3,})=(segment-[0-9]{3,}__attempt-[0-9]{4,})$"
 )
 
 
@@ -86,26 +79,6 @@ def _require_current_asset_department_gate(
             f"{detail or 'unknown validation failure'}"
         )
     return payload
-
-
-def parse_predecessor_observations(values: list[str] | None) -> dict[str, str]:
-    """Parse transient successor=predecessor-attempt review acknowledgements."""
-
-    observations: dict[str, str] = {}
-    for value in values or []:
-        match = OBSERVATION_ARGUMENT_RE.fullmatch(value.strip())
-        if match is None:
-            raise SegmentRuntimeError(
-                "--observed-predecessor must use "
-                "segment-NNN=segment-MMM__attempt-NNNN"
-            )
-        segment_id, attempt_id = match.groups()
-        if segment_id in observations:
-            raise SegmentRuntimeError(
-                f"Duplicate predecessor observation for {segment_id}"
-            )
-        observations[segment_id] = attempt_id
-    return observations
 
 
 def identity_reference_audit(
@@ -177,9 +150,7 @@ def identity_reference_audit(
                 str(binding_by_id[binding_id].get("readable_subject") or "").strip()
                 for binding_id in media.get("binding_ids", [])
                 if binding_id in binding_by_id
-                and str(
-                    binding_by_id[binding_id].get("readable_subject") or ""
-                ).strip()
+                and str(binding_by_id[binding_id].get("readable_subject") or "").strip()
             )
         )
         if not readable_subjects:
@@ -227,9 +198,7 @@ def identity_reference_audit(
                 str(binding_by_id[binding_id].get("readable_subject") or "").strip()
                 for binding_id in media.get("binding_ids", [])
                 if binding_id in binding_by_id
-                and str(
-                    binding_by_id[binding_id].get("readable_subject") or ""
-                ).strip()
+                and str(binding_by_id[binding_id].get("readable_subject") or "").strip()
             )
         )
         if not readable_subjects:
@@ -293,207 +262,6 @@ def identity_reference_audit(
             )
         audit[str(role_id)] = audit_rows
     return audit
-
-
-def predecessor_observation_requirement(
-    *, task_dir: Path, segment_id: str, plan: dict[str, Any]
-) -> dict[str, Any] | None:
-    """Describe the live review required before one serial provider call."""
-
-    shooting = plan.get("shooting_plan")
-    if not isinstance(shooting, dict):
-        raise SegmentRuntimeError(f"{segment_id} execution plan lacks shooting_plan")
-    if shooting.get("predecessor_review_required") is not True:
-        return None
-    dependencies = shooting.get("depends_on_segment_ids")
-    if (
-        shooting.get("schedule_mode") != "serial_after_predecessor_review"
-        or shooting.get("successor_recompile_required") is not True
-        or shooting.get("shooting_plan_status") != "observed_adapted"
-        or not isinstance(dependencies, list)
-        or len(dependencies) != 1
-    ):
-        raise SegmentRuntimeError(
-            f"{segment_id} predecessor-observation plan is contradictory"
-        )
-    source_segment_id = dependencies[0]
-    source_root = (
-        task_dir
-        / ".pending/virtual-production/generation-segments"
-        / source_segment_id
-    )
-    source_record = read_json(
-        source_root / "production-record.json",
-        label="predecessor production record",
-    )
-    attempt_id = source_record.get("provider_attempt_id")
-    predecessor_video_path = (
-        source_root / "video.mp4"
-        if source_record.get("status") == "GENERATED"
-        else source_root / "seedance-source.mp4"
-    )
-    if (
-        source_record.get("status") not in {"PICTURE_GENERATED", "GENERATED"}
-        or source_record.get("segment_id") != source_segment_id
-        or not isinstance(attempt_id, str)
-        or not OBSERVATION_ARGUMENT_RE.fullmatch(f"{segment_id}={attempt_id}")
-        or not predecessor_video_path.is_file()
-        or not (source_root / "last-frame.png").is_file()
-    ):
-        raise SegmentRuntimeError(
-            f"{segment_id} has no current Seedance predecessor picture to review"
-        )
-    runtime_attempts = {
-        item.get("source_provider_attempt_id")
-        for item in plan.get("media_bindings", [])
-        if isinstance(item, dict) and item.get("source_kind") != "asset_catalog"
-    }
-    strong_reset = (
-        str(shooting.get("seam_class") or "").replace(" ", "_")
-        == "strong_coverage_reset"
-        and shooting.get("required_predecessor_evidence") == "none"
-    )
-    expected_runtime_attempts = set() if strong_reset else {attempt_id}
-    if runtime_attempts != expected_runtime_attempts:
-        raise SegmentRuntimeError(
-            f"{segment_id} is not materialized from the current predecessor attempt"
-        )
-
-    authored_by_id = {
-        item.get("binding_id"): item
-        for item in plan.get("authored_bindings", [])
-        if isinstance(item, dict) and isinstance(item.get("binding_id"), str)
-    }
-    binding_summary: list[dict[str, Any]] = []
-    for media in plan.get("media_bindings", []):
-        if not isinstance(media, dict):
-            continue
-        authored = [
-            authored_by_id[binding_id]
-            for binding_id in media.get("binding_ids", [])
-            if binding_id in authored_by_id
-        ]
-        binding_summary.append(
-            {
-                "provider_token": media.get("provider_token"),
-                "provider_role": media.get("provider_role"),
-                "source_kind": media.get("source_kind"),
-                "asset_namespace": media.get("namespace"),
-                "readable_subjects": list(
-                    dict.fromkeys(
-                        str(item.get("readable_subject"))
-                        for item in authored
-                        if isinstance(item.get("readable_subject"), str)
-                        and item.get("readable_subject").strip()
-                    )
-                ),
-            }
-        )
-    continuity = plan.get("continuity")
-    performers = (
-        continuity.get("authorized_independent_performer_asset_ids", [])
-        if isinstance(continuity, dict)
-        else []
-    )
-    character_states = (
-        continuity.get("character_segment_states", [])
-        if isinstance(continuity, dict)
-        else []
-    )
-    predecessor_plan = load_execution_plan(task_dir, source_segment_id)
-    predecessor_continuity = predecessor_plan.get("continuity")
-    predecessor_character_states = (
-        predecessor_continuity.get("character_segment_states", [])
-        if isinstance(predecessor_continuity, dict)
-        else []
-    )
-    required_visible_by_shot = {
-        f"Shot {shot_number}": [
-            item["character_asset_id"]
-            for item in character_states
-            if shot_number in item.get("required_visible_shots", [])
-        ]
-        for shot_number in range(
-            1,
-            int(plan.get("shot_count", 0)) + 1,
-        )
-    }
-    return {
-        "segment_id": segment_id,
-        "source_segment_id": source_segment_id,
-        "source_provider_attempt_id": attempt_id,
-        "predecessor_video_path": str(predecessor_video_path.resolve()),
-        "segment_script_path": str(
-            (task_dir / SCRIPT_DIR_RELATIVE / f"{segment_id}.md").resolve()
-        ),
-        "storyboard_path": str(
-            (task_dir / "previsualize-cinematography/storyboard.md").resolve()
-        ),
-        "authorized_independent_performer_asset_ids": performers,
-        "identity_reference_coverage": plan.get(
-            "identity_reference_coverage", {}
-        ),
-        "identity_non_submission_roles": plan.get(
-            "identity_non_submission_roles", []
-        ),
-        "character_segment_states": character_states,
-        "predecessor_character_segment_states": predecessor_character_states,
-        "required_visible_characters_by_shot": required_visible_by_shot,
-        "strict_required_visible_characters_by_shot": {
-            shot: [
-                asset_id
-                for asset_id in asset_ids
-                if not _is_npc_ensemble_asset_id(asset_id)
-            ]
-            for shot, asset_ids in required_visible_by_shot.items()
-        },
-        "npc_ensemble_presence_fields_by_shot": {
-            shot: [
-                asset_id
-                for asset_id in asset_ids
-                if _is_npc_ensemble_asset_id(asset_id)
-            ]
-            for shot, asset_ids in required_visible_by_shot.items()
-        },
-        "npc_ensemble_review_policy": (
-            "group_level_presence_only: do not audit exact NPC count, species mix, "
-            "or member identity; reject only unmotivated whole-group pop-in, "
-            "disappearance, duplicate crowd, allegiance change, or a missing "
-            "required ensemble field"
-        ),
-        "resolved_reference_bindings": binding_summary,
-        "required_result": "virtual-production:PREDECESSOR_OBSERVED",
-        "resume_argument": f"{segment_id}={attempt_id}",
-    }
-
-
-def validate_predecessor_observation_gate(
-    *,
-    task_dir: Path,
-    segment_id: str,
-    plan: dict[str, Any],
-    observations: dict[str, str] | None,
-) -> dict[str, Any] | None:
-    """Require a live exact-attempt review result without writing an approval file."""
-
-    requirement = predecessor_observation_requirement(
-        task_dir=task_dir,
-        segment_id=segment_id,
-        plan=plan,
-    )
-    if requirement is None:
-        return None
-    actual = (observations or {}).get(segment_id)
-    expected = requirement["source_provider_attempt_id"]
-    if actual != expected:
-        raise SegmentRuntimeError(
-            f"{segment_id} is blocked until virtual production observes "
-            f"{requirement['predecessor_video_path']} with the current Segment and "
-            "resolved character/location bindings, adjusts and rematerializes "
-            "when needed, then passes "
-            f"--observed-predecessor {requirement['resume_argument']} in this process"
-        )
-    return requirement
 
 
 def preflight_segment(
@@ -562,16 +330,11 @@ def preflight_segment(
         or project_policy.get("prompt_internal_audit_required") is not True
         or project_policy.get("prompt_internal_audit_contract")
         != SEEDANCE_PROMPT_INTERNAL_AUDIT_CONTRACT
-        or project_policy.get("provider_prompt_must_match_audited_hash")
-        is not True
-        or project_policy.get(
-            "maximum_direct_extension_hops_without_quality_reset"
-        )
+        or project_policy.get("provider_prompt_must_match_audited_hash") is not True
+        or project_policy.get("maximum_direct_extension_hops_without_quality_reset")
         != 0
         or project_policy.get("maximum_consecutive_predecessor_media_hops") != 1
-        or project_policy.get(
-            "require_strong_coverage_reset_after_predecessor_media"
-        )
+        or project_policy.get("require_strong_coverage_reset_after_predecessor_media")
         is not True
     ):
         raise SegmentRuntimeError(
@@ -579,9 +342,7 @@ def preflight_segment(
             "only one consecutive predecessor-media handoff"
         )
     narration_mode = str(parsed["metadata"]["narration_mode"])
-    expected_generate_audio = seedance_generate_audio_for_narration_mode(
-        narration_mode
-    )
+    expected_generate_audio = seedance_generate_audio_for_narration_mode(narration_mode)
     expected_audio_mode = (
         "original_audio_dialogue_replacement"
         if expected_generate_audio
@@ -617,9 +378,7 @@ def preflight_segment(
             task_dir,
             validation_through_segment_id=segment_id,
         ),
-        project_policy.get(
-            "maximum_direct_extension_hops_without_quality_reset"
-        ),
+        project_policy.get("maximum_direct_extension_hops_without_quality_reset"),
     )[segment_id]
     actual_reset = plan.get("quality_reset")
     if not isinstance(actual_reset, dict) or any(
@@ -633,8 +392,7 @@ def preflight_segment(
         if (
             actual_reset.get("contract_path")
             != WHITE_MODEL_RESET_CONTRACT_RELATIVE.as_posix()
-            or actual_reset.get("contract_sha256")
-            != sha256_file(reset_contract_path)
+            or actual_reset.get("contract_sha256") != sha256_file(reset_contract_path)
             or not any(
                 item.get("source_kind") == "white_model_predecessor_video"
                 for item in plan.get("media_bindings", [])
@@ -673,9 +431,7 @@ def preflight_segment(
         "prompt_audit_status": prompt_audit["status"],
         "prompt_audit_ruleset_sha256": prompt_audit["ruleset_sha256"],
         "model_prompt_language": prompt_audit["model_prompt_language"],
-        "model_prompt_language_code": prompt_audit[
-            "model_prompt_language_code"
-        ],
+        "model_prompt_language_code": prompt_audit["model_prompt_language_code"],
         "model_id": parameters["model"],
         "duration_seconds": parameters["duration"],
         "operation": plan["shooting_plan"]["operation"],
@@ -686,9 +442,7 @@ def preflight_segment(
         "reference_audio_count": media_counts["reference_audio"],
         "media_bindings_resolved": True,
         "identity_reference_coverage": identity_audit,
-        "identity_non_submission_roles": plan.get(
-            "identity_non_submission_roles", []
-        ),
+        "identity_non_submission_roles": plan.get("identity_non_submission_roles", []),
         "character_segment_state_count": len(character_states),
         "appearance_transition_character_ids": [
             item["character_asset_id"]
@@ -696,9 +450,6 @@ def preflight_segment(
             if item.get("segment_presence_rule")
             in {"enter", "re_enter", "reveal", "conceal", "exit"}
         ],
-        "character_presence_lock_shot_count": len(
-            parsed["metadata"].get("presence_requirements_by_shot", {})
-        ),
         "must_remain_visible_character_ids": [
             item["character_asset_id"]
             for item in character_states
@@ -709,15 +460,13 @@ def preflight_segment(
             shot: [
                 asset_id
                 for asset_id in asset_ids
-                if not _is_npc_ensemble_asset_id(asset_id)
+                if not is_npc_ensemble_asset_id(asset_id)
             ]
             for shot, asset_ids in required_visible_by_shot.items()
         },
         "npc_ensemble_presence_field_ids_by_shot": {
             shot: [
-                asset_id
-                for asset_id in asset_ids
-                if _is_npc_ensemble_asset_id(asset_id)
+                asset_id for asset_id in asset_ids if is_npc_ensemble_asset_id(asset_id)
             ]
             for shot, asset_ids in required_visible_by_shot.items()
         },
@@ -739,15 +488,19 @@ def preflight_segment(
         "generate_audio": parameters["generate_audio"],
         "seedance_audio_mode": plan["audio_policy"]["seedance_audio_mode"],
         "sound_effects_source": plan["audio_policy"]["sound_effects_source"],
-        "dialogue_gap_fill_source": (
-            "digital_silence"
-        ),
+        "dialogue_gap_fill_source": ("digital_silence"),
         "elevenlabs_usage_scope": "arabic_dialogue_only",
         "return_last_frame": True,
     }
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    values = list(sys.argv[1:] if argv is None else argv)
+    if values[:1] == ["generate"]:
+        from generation.runner import main as generate_segments
+
+        return generate_segments(values[1:])
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--task-dir", required=True, type=Path)
     parser.add_argument("--segment-script", required=True, type=Path)
@@ -760,7 +513,7 @@ def main() -> int:
             "predecessor review returns NO_ISSUES and the successor is current."
         ),
     )
-    args = parser.parse_args()
+    args = parser.parse_args(values)
     try:
         observations = parse_predecessor_observations(args.observed_predecessor)
         result = preflight_segment(

@@ -18,7 +18,7 @@ sys.path.insert(
 
 from generation import seedance  # noqa: E402
 
-from arabic_short_drama.providers import runtime  # noqa: E402
+from arabic_short_drama import provider_runtime as runtime  # noqa: E402
 
 pytestmark = pytest.mark.live_provider
 

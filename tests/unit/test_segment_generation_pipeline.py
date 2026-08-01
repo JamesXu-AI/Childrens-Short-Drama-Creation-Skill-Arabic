@@ -18,8 +18,10 @@ sys.path.insert(0, str(VIRTUAL_PRODUCTION_SCRIPTS))
 
 from build_segment_audio import (  # noqa: E402
     _parse_reviewed_cue_floats,
+    _parse_reviewed_cue_phrase_breaks,
     _parse_reviewed_cue_seeds,
     _parse_reviewed_cue_speeds,
+    _parse_reviewed_cue_texts,
 )
 from generation import seedance  # noqa: E402
 from generation.attempts import (  # noqa: E402
@@ -47,7 +49,7 @@ from arabic_short_drama.core.contract_ids import (  # noqa: E402
     SEEDANCE_PROMPT_INTERNAL_AUDIT_CONTRACT,
     VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONTRACT,
 )
-from arabic_short_drama.providers.runtime import SeedMediaError  # noqa: E402
+from arabic_short_drama.provider_runtime import SeedMediaError  # noqa: E402
 
 
 def _dubbing_record() -> dict[str, object]:
@@ -58,7 +60,7 @@ def _dubbing_record() -> dict[str, object]:
         "language_code_sent": False,
         "tts_model_id": "eleven_multilingual_v2",
         "accent_profile_id": "saudi_arabic_neutral_urban_riyadh_v1",
-        "grammatical_gender_policy": "masculine",
+        "pronunciation_authority_policy": "model_authored_per_cue",
         "pronunciation_contract": (
             ARABIC_PRONUNCIATION_CONTRACT
         ),
@@ -219,6 +221,20 @@ class SegmentGenerationPipelineTests(unittest.TestCase):
                 minimum=0.0,
                 maximum=0.30,
             )
+
+    def test_reviewed_language_authority_parsers_preserve_model_decisions(self) -> None:
+        self.assertEqual(
+            _parse_reviewed_cue_texts(["L-013=أَنْتَ هنا."]),
+            {"L-013": "أَنْتَ هنا."},
+        )
+        self.assertEqual(
+            _parse_reviewed_cue_phrase_breaks(["L-013=2,5"]),
+            {"L-013": [2, 5]},
+        )
+        with self.assertRaises(ValueError):
+            _parse_reviewed_cue_texts(["L-013="])
+        with self.assertRaises(ValueError):
+            _parse_reviewed_cue_phrase_breaks(["L-013=2,end"])
 
     def test_reviewed_candidate_is_published_only_after_selection(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:

@@ -11,11 +11,11 @@ import time
 import urllib.parse
 from typing import Any
 
+from arabic_short_drama import provider_runtime as core
 from arabic_short_drama.contracts.segment.common import (
     SegmentRuntimeError,
     validate_seedance_prompt_language,
 )
-from arabic_short_drama.providers import runtime as core
 
 TERMINAL_VIDEO_STATES = {"succeeded", "failed", "cancelled", "expired"}
 DEFAULT_POLL_INTERVAL = 10.0

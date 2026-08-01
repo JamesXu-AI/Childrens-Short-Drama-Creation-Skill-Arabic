@@ -1,10 +1,24 @@
 # Seedance Prompt Audit Contract
 
-## Purpose
+## Work order contract
+
+- **Role:** independent Seedance Prompt auditor.
+- **Decision:** pass or fail one unchanged Segment Prompt against unchanged
+  Storyboard authority and the current authoring/audit contracts.
+- **Authoritative inputs:** complete current Storyboard, exact `segment-NNN.md`,
+  resolved bindings, authoring contract, and this audit contract.
+- **Output:** one complete explicit audit verdict consumed by
+  `audit_segment_prompts.py`.
+- **Non-goals:** do not edit the Prompt or Storyboard, fill missing authority,
+  call Seedance, approve human confirmation, or repair a failed check.
+- **Completion gate:** every required semantic check has an explicit `PASS` or
+  `FAIL`; any failure ends this audit and routes to a separate owner.
+
+## Audit scope
 
 Independently verify that `virtual-production` followed the generation-time
 [Seedance 2.0 Prompt Authoring Contract](seedance-2-prompt-authoring-contract.md).
-The approved Storyboard supplies facts; the Segment Prompt only compiles them;
+The approved Storyboard supplies facts; the Segment Prompt expresses them;
 the department's separate internal gate decides whether that unchanged Prompt is
 safe to show for human confirmation and submit to Seedance.
 
@@ -41,8 +55,9 @@ space/blocking/gaze, persistent-anchor, lighting/color, and landing/edit
 authority inside its owning Shot block. A well-formed paraphrase that changes or
 omits authority still fails.
 
-`Character Presence:` is stricter than ordinary prose: its value must equal the
-compiler-generated per-Shot occupancy lock exactly. The audit rejects a Prompt
+`Character Presence:` is stricter than ordinary prose: the reviewer must compare
+it directly with the Storyboard Character Segment State Plan and judge complete
+semantic fidelity. There is no compiler-generated English answer to copy. The audit rejects a Prompt
 that permits a character before an authored entrance/re-entry/reveal, silently
 drops a present character, or omits the visible path of an entrance,
 concealment, or exit.
@@ -103,8 +118,9 @@ name, camera term, style term, operation, constraint, and audio instruction must
 remain English. It must use the sole audited speech-replacement mode, include the
 exact directive selected by Narration Mode, and state the mode-selected audio
 policy. In `narration`, it must forbid all Seedance audio, reserve the invisible
-narrator for later exact ElevenLabs delivery, and keep every visible mouth
-closed. In `non_narration`, it must request native ambience/action sound and one
+narrator for later exact ElevenLabs delivery, and forbid visible characters from
+lip-syncing or articulating speech to it while allowing natural silent non-speech
+mouth or beak expression. In `non_narration`, it must request native ambience/action sound and one
 disposable guide performance, require later voice replacement, and allow no
 narrator/voiceover/storytelling cue. The
 immutable provider picture remains the sole virtual-production handoff. Complete
@@ -129,7 +145,7 @@ The record contains one explicit `PASS` or `FAIL` for every check named by the
 current work order, including character lifecycle, eyeline/screen direction,
 cue/mouth delivery, and off-camera narrator ownership. Any `FAIL` blocks human
 confirmation and provider submission until the owning Prompt or upstream authority
-is corrected and the complete review is performed again.
+is corrected by a separate work order and the complete review is performed again.
 
 ## PASS record
 

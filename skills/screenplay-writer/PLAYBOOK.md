@@ -1,13 +1,29 @@
 # Arabic Short Drama Screenplay Writer
 
+First apply the shared
+[Prompt Design Standard](../../references/prompt-design-standard.md). This
+Playbook adds only screenplay-specific responsibilities.
+
+## Prompt router
+
+| Invocation | Prompt | One output |
+| --- | --- | --- |
+| Narration screenplay authoring | `references/prompts/story_to_narration_screenplay_gen.md` | canonical `screenplay.md` |
+| Character-dialogue screenplay authoring | `references/prompts/story_to_character_dialogue_screenplay_gen.md` | canonical `screenplay.md` |
+| Narration dramaturgy audit | `references/prompts/narration_dramaturgy_review.md` | review receipt |
+| Narration screenplay repair | `references/prompts/narration_screenplay_repair.md` | revised canonical `screenplay.md` |
+
+Select one row per invocation. An author never approves its output; an auditor
+never edits it.
+
 Use only repository-local references, scripts, providers, and ordinary tools.
 Follow
 [Arabic Short Drama Production Standard](../../references/arabic-short-drama-production-standard.md)
 and
 [Human-in-the-Loop Guided Workflow](../../references/human-in-the-loop-guided-workflow.md).
 
-This department owns `workflow.py` and the internal `scripts/story_contract.py`;
-the shared package must not duplicate either implementation.
+This department owns the internal `scripts/story_contract.py` and its validators;
+the shared package must not duplicate that implementation or route this stage.
 
 ## Input and output
 
@@ -19,7 +35,7 @@ TASK_DIR/story.md
 
 Before authoring, read
 [Story Input Contract](references/story-input-contract.md) completely and validate
-`story.md` with `scripts/task_input.py`. Read the story title, complete Story,
+`story.md` with `scripts/build_screenplay.py input`. Read the story title, complete Story,
 `Target Country`, `Resolution`, `Visual Style`, and `Narration Mode` only from
 that file. Do not use conversation defaults or create a separate intake form.
 
@@ -76,7 +92,9 @@ Obey `Narration Mode` from `story.md`:
 
 - `narration` is the default. Use exactly one invisible external narrator for
   every spoken Line. Stage that narrator only as `voice_over`; every visible story
-  character uses `Narration=none`, `Speaks=no`, and closed-mouth action/reaction.
+  character uses `Narration=none`, `Speaks=no`, and no narrator-synchronized or
+  speech-like articulation. Silent expressive mouth or beak movement is allowed
+  when it reads as reaction rather than dialogue.
 - `non_narration` is opt-in. Story characters may speak dialogue on camera, but
   no external narrator or character storyteller exists; storytelling delivery
   modes and `Narration=storyteller/both` are forbidden.
@@ -129,10 +147,13 @@ After all structural screenplay gates pass, run the separate
 It audits every Line for story fidelity, causal information order, line/visual-
 beat function, Arabic oral naturalness, narrator perspective and arc, and
 nonredundant speakability. `APPROVED` requires all six dimensions to pass.
-`REVISE` rewrites the same canonical `screenplay.md`; no narration plan, review
-file, JSON sidecar, or alternate text authority may be created. Any screenplay
-change invalidates the old receipt and requires fresh structural and narration
-review.
+`REVISE` returns concrete findings and ends the audit; it never rewrites. A
+separate
+[Narration Screenplay Repair](references/prompts/narration_screenplay_repair.md)
+pass updates the same canonical `screenplay.md`; no
+narration plan, review file, JSON sidecar, or alternate text authority may be
+created. Any screenplay change invalidates the old receipt and requires fresh
+structural and narration review.
 
 ## Workflow
 
@@ -158,10 +179,10 @@ review.
 11. Run:
 
 ```text
-./scripts/repo.py run skills/screenplay-writer/scripts/task_input.py --task-dir TASK_DIR
+./scripts/repo.py run skills/screenplay-writer/scripts/build_screenplay.py input --task-dir TASK_DIR
 ./scripts/repo.py run skills/screenplay-writer/scripts/build_screenplay.py build --task-dir TASK_DIR
 ./scripts/repo.py run skills/screenplay-writer/scripts/build_screenplay.py check --task-dir TASK_DIR
-./scripts/repo.py run skills/screenplay-writer/scripts/character_performance_map.py role-asset-scope \
+./scripts/repo.py run skills/screenplay-writer/scripts/build_screenplay.py role-asset-scope \
   --task-dir TASK_DIR
 ```
 

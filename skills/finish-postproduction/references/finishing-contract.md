@@ -50,6 +50,7 @@ adds a terminal fade.
 
 ```text
 Storyboard exact line + final clean master ElevenLabs-dubbed audio
+-> model-authored semantic subtitle-segmentation.json
 -> measured word-timestamp alignment
 -> picture/audio EDL ownership validation
 -> subtitle-cues.json + SRT + VTT
@@ -63,6 +64,12 @@ an unavailable model, low-confidence coverage, or a cue outside its owning
 Segment blocks delivery; there is no fallback to nominal Storyboard speech
 windows or source-window timing overrides. Display-time adjustments remain
 inside the owning Segment and never change dubbed audio.
+
+The finish-postproduction model owns subtitle screen boundaries in
+`.pending/finish-postproduction/subtitle-segmentation.json`. Python validates
+cue coverage, exact normalized reconstruction, physical wrapping, timing, and
+readability only; it never decides semantic splits from punctuation or word
+count.
 
 Burned-in Arabic captions use the repository-bundled, SHA-256-pinned Noto Sans
 Arabic variable font through Pillow RAQM. No system-font discovery or fallback is

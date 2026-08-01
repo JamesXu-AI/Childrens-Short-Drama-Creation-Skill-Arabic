@@ -311,14 +311,16 @@ digits, punctuation, and diacritics are allowed.
 An on-camera mode requires `Presence=on_screen`; `external_voiceover` requires
 `Presence=voice_over` and `Narration=storyteller`. Every speaker or delivery-mode change
 requires a completed phrase, breath, listener reaction, action result, J-cut,
-L-cut, or authored silence. State the listener's closed-mouth behavior and
+L-cut, or authored silence. State the listener's non-speaking behavior and
 reaction in the Shot. Never cut mid-word or give the external narrator's words to
 a visible character's mouth.
 
 In `narration`, every Line uses the same narrator and
 `mode=external_voiceover`; that narrator uses `Presence=voice_over` and
 `Appearance=not_visible`. All story characters use `Speaks=no`, `Lines=none`, and
-closed-mouth action/reaction performance. Any other delivery mode or speaker is a
+silent action/reaction performance without narrator-synchronized or speech-like
+articulation; natural non-speech mouth expression remains allowed. Any other
+delivery mode or speaker is a
 contract violation.
 
 In `non_narration`, every Line belongs to a story character with

@@ -24,7 +24,7 @@ from dubbing.arabic_segment import (  # noqa: E402
     _approved_voice_profiles,
     _cue_phrase_plans,
     _forbidden_speech_intervals,
-    _phrase_groups,
+    _phrase_groups_from_end_indices,
     _render_embedded_video,
     _render_seedance_speech_cut,
     _resolved_cue_timing,
@@ -32,7 +32,7 @@ from dubbing.arabic_segment import (  # noqa: E402
 from dubbing.seedance_speech_gate import (  # noqa: E402
     audit_seedance_character_speech,
 )
-from providers.elevenlabs import (  # noqa: E402
+from elevenlabs import (  # noqa: E402
     create_voice_from_preview,
     design_voice_previews,
     synthesize_arabic_speech,
@@ -159,7 +159,7 @@ class ArabicProjectContractTests(unittest.TestCase):
                 clear=False,
             ),
             mock.patch(
-                "providers.elevenlabs.urllib.request.urlopen",
+                "elevenlabs.urllib.request.urlopen",
                 side_effect=responses,
             ) as urlopen,
         ):
@@ -315,16 +315,17 @@ class ArabicDubbingMuxTests(unittest.TestCase):
                 clear=False,
             ),
             mock.patch(
-                "providers.elevenlabs.urllib.request.urlopen",
+                "elevenlabs.urllib.request.urlopen",
                 return_value=_Response(),
             ) as urlopen,
             mock.patch(
-                "providers.elevenlabs.secrets.randbits",
+                "elevenlabs.secrets.randbits",
                 return_value=123456789,
             ) as randbits,
         ):
             result = synthesize_arabic_speech(
                 exact_text="م",
+                tts_text="م",
                 voice_id="voice-123",
                 speed=0.7,
                 voice_settings={
@@ -337,6 +338,7 @@ class ArabicDubbingMuxTests(unittest.TestCase):
             )
             replay = synthesize_arabic_speech(
                 exact_text="م",
+                tts_text="م",
                 voice_id="voice-123",
                 speed=0.7,
                 seed=17,
@@ -474,32 +476,22 @@ class ArabicDubbingMuxTests(unittest.TestCase):
             ],
         )
 
-    def test_phrase_groups_use_arabic_punctuation_and_five_word_cap(self) -> None:
-        words = [
-            {"text": text, "start": index * 0.2, "end": index * 0.2 + 0.15}
-            for index, text in enumerate(
-                ["هذا", "اختبار،", "ثم", "خمس", "كلمات", "من", "هنا"]
-            )
-        ]
-        self.assertEqual(_phrase_groups(words), [(0, 2), (2, 7)])
-
-    def test_locked_mouth_windows_ignore_stochastic_tts_alignment_gap(
-        self,
-    ) -> None:
-        words = [
-            {"text": "يحكى", "start": 0.0, "end": 0.5},
-            {"text": "أنه", "start": 0.9, "end": 1.2},
-            {"text": "العيد،", "start": 1.3, "end": 1.8},
-            {"text": "خرج", "start": 2.2, "end": 2.6},
-            {"text": "عرينه.", "start": 2.7, "end": 3.2},
-        ]
-        self.assertEqual(len(_phrase_groups(words)), 3)
+    def test_model_authored_phrase_breaks_bind_exact_word_count(self) -> None:
         self.assertEqual(
-            _phrase_groups(words, break_on_alignment_gap=False),
-            [(0, 3), (3, 5)],
+            _phrase_groups_from_end_indices(
+                [2, 7], word_count=7, line_id="L-008"
+            ),
+            [(0, 2), (2, 7)],
         )
+        with self.assertRaisesRegex(
+            ArabicSegmentEmbeddingError,
+            "ending at exact word count",
+        ):
+            _phrase_groups_from_end_indices(
+                [2, 6], word_count=7, line_id="L-008"
+            )
 
-    def test_more_arabic_phrase_groups_coalesce_to_detected_mouth_windows(
+    def test_model_authored_phrase_groups_map_to_detected_mouth_windows(
         self,
     ) -> None:
         plans = _cue_phrase_plans(
@@ -517,6 +509,7 @@ class ArabicDubbingMuxTests(unittest.TestCase):
                 {"text": "وجبتي", "start": 1.75, "end": 2.2},
                 {"text": "الشهية.", "start": 2.25, "end": 2.8},
             ],
+            phrase_groups=[(0, 3), (3, 6)],
             source_duration=2.8,
             picture_duration=15.0,
             fill_target_window=True,
@@ -543,6 +536,7 @@ class ArabicDubbingMuxTests(unittest.TestCase):
                 cue=cue,
                 cue_index=1,
                 source_words=source,
+                phrase_groups=[(0, 1)],
                 source_duration=1.0,
                 picture_duration=2.0,
             )
@@ -557,6 +551,7 @@ class ArabicDubbingMuxTests(unittest.TestCase):
             cue=cue,
             cue_index=1,
             source_words=[{"text": "مرحبًا", "start": 0.0, "end": 0.5}],
+            phrase_groups=[(0, 1)],
             source_duration=0.5,
             picture_duration=2.0,
         )
@@ -576,6 +571,7 @@ class ArabicDubbingMuxTests(unittest.TestCase):
                 {"text": "لا", "start": 0.0, "end": 2.0},
                 {"text": "تبكِ", "start": 2.1, "end": 4.2},
             ],
+            phrase_groups=[(0, 2)],
             source_duration=4.2,
             picture_duration=14.88,
             fill_target_window=True,
@@ -596,6 +592,7 @@ class ArabicDubbingMuxTests(unittest.TestCase):
                 {"text": "لا،", "start": 0.0, "end": 1.5},
                 {"text": "تبكِ", "start": 1.6, "end": 3.3},
             ],
+            phrase_groups=[(0, 1), (1, 2)],
             source_duration=3.3,
             picture_duration=14.88,
             fill_target_window=True,
@@ -622,6 +619,7 @@ class ArabicDubbingMuxTests(unittest.TestCase):
                 {"text": "أمانة،", "start": 2.25, "end": 3.118},
                 {"text": "فاحفظها.", "start": 3.198, "end": 5.24771},
             ],
+            phrase_groups=[(0, 2), (2, 4), (4, 5)],
             source_duration=5.24771,
             picture_duration=15.0,
             fill_target_window=True,
@@ -1127,6 +1125,7 @@ class ArabicDubbingMuxTests(unittest.TestCase):
                 {"text": "خرج", "start": 2.2, "end": 3.1},
                 {"text": "عرينه.", "start": 3.2, "end": 4.2},
             ],
+            phrase_groups=[(0, 2), (2, 4)],
             source_duration=4.2,
             picture_duration=15.0,
             fill_target_window=True,

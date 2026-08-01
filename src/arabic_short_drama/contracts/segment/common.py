@@ -120,41 +120,6 @@ ALLOWED_DELIVERY_MODES = {
     "embedded_character_dialogue",
 }
 
-ENGINEERED_SECTION_LABELS = (
-    "Global Setup and Reference Map:",
-    "Quality and Constraints:",
-)
-SHOT_ELEMENT_LABELS = (
-    "Dominant Camera Behavior:",
-    "Subject and Action:",
-    "Setting and Environment:",
-    "Lighting and Tone:",
-)
-SHOT_AUTHORITY_LABELS = (
-    "Storyboard Transition and Camera Authority:",
-    "Character Presence:",
-    "Persistent Anchors:",
-    "Landing and Edit:",
-)
-VISUAL_DOCTRINE_LABELS = (
-    "Visible Character Economy:",
-    "Eyeline Axis and Screen Direction:",
-    "Close-up-led Coverage:",
-)
-SHOT_SIZE_BY_ENUM = {
-    "extreme_close_up": "extreme close-up",
-    "close_up": "close-up",
-    "medium_close_up": "medium close-up",
-    "medium": "medium shot",
-    "medium_wide": "medium wide shot",
-    "wide": "wide shot",
-    "extreme_wide": "extreme wide shot",
-}
-OPERATION_BY_ENUM = {
-    "multimodal_reference": "multimodal reference generation",
-    "video_extension": "video extension",
-    "text_to_video": "text-to-video generation",
-}
 SEEDANCE_DIALOGUE_REPLACEMENT_DIRECTIVE = (
     "Seedance audio: generate the complete original ambience and action track, "
     "and make each visible speaking character articulate only the exact Arabic "
@@ -165,8 +130,9 @@ SEEDANCE_DIALOGUE_REPLACEMENT_DIRECTIVE = (
 SEEDANCE_NARRATION_REPLACEMENT_DIRECTIVE = (
     "Seedance audio: disabled; generate visuals only with no audio track, "
     "speech, ambience, sound effects, or music; add the exact Arabic external "
-    "voiceover later from ElevenLabs while every visible character keeps a "
-    "closed mouth; no captions or subtitles."
+    "voiceover later from ElevenLabs while visible characters never lip-sync or "
+    "articulate speech to it; silent facial expressions and non-speech mouth or "
+    "beak movement remain allowed; no captions or subtitles."
 )
 SEEDANCE_REPLACEMENT_DIRECTIVES = frozenset(
     {
@@ -184,11 +150,6 @@ def seedance_audio_directive_for_narration_mode(narration_mode: str) -> str:
     raise SegmentRuntimeError(f"Unsupported narration mode: {narration_mode}")
 
 
-QUALITY_FALLBACK_DIRECTIVE = (
-    "High-detail cinematic clarity; stable character identity, face, clothing, "
-    "and anatomy; readable facial features; no facial popping, extra limbs, "
-    "object penetration, accidental cropping, distortion, logos, or watermarks."
-)
 LATIN_LETTER_RE = re.compile(r"[A-Za-z]")
 
 

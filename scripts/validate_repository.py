@@ -31,11 +31,67 @@ DEPARTMENTS = (
     "finish-postproduction",
 )
 DEPARTMENT_PLAYBOOK = "PLAYBOOK.md"
+PROMPT_DESIGN_STANDARD_FILE = "references/prompt-design-standard.md"
+PROMPT_DESIGN_STANDARD_MARKERS = (
+    "## Single responsibility",
+    "## Prompt shape",
+    "## Code boundary",
+    "Authoring",
+    "Audit",
+    "Repair",
+    "Selection",
+    "Execution",
+    "Python owns deterministic facts and mechanics only",
+)
+MODEL_WORK_ORDER_FILES = (
+    "skills/screenplay-writer/references/prompts/story_to_narration_screenplay_gen.md",
+    "skills/screenplay-writer/references/prompts/story_to_character_dialogue_screenplay_gen.md",
+    "skills/screenplay-writer/references/prompts/narration_dramaturgy_review.md",
+    "skills/screenplay-writer/references/prompts/narration_screenplay_repair.md",
+    "skills/direct-production-design/references/production-design-authoring.md",
+    "skills/direct-production-design/references/asset-semantic-reuse-review.md",
+    "skills/direct-production-design/references/generated-visual-review.md",
+    "skills/direct-production-design/references/generated-visual-regeneration-selection.md",
+    "skills/direct-production-design/references/production-design-repair.md",
+    "skills/previsualize-cinematography/PLAYBOOK.md",
+    "skills/virtual-production/references/seedance-2-prompt-authoring-contract.md",
+    "skills/virtual-production/references/seedance-2-prompt-audit-contract.md",
+    "skills/dubbing/references/voice-casting-authoring.md",
+    "skills/dubbing/references/voice-preview-review.md",
+    "skills/dubbing/references/post-picture-performance-direction.md",
+    "skills/dubbing/references/dubbing-candidate-review.md",
+    "skills/video-review/references/predecessor-continuity-review.md",
+    "skills/video-review/references/picture-review.md",
+    "skills/video-review/references/audio-av-review.md",
+    "skills/video-review/references/final-delivery-review.md",
+    "skills/finish-postproduction/references/editor-restoration-master-prompt.md",
+    "skills/finish-postproduction/references/repair-candidate-review.md",
+)
+MODEL_WORK_ORDER_REQUIRED_MARKERS = (
+    "## Work order contract",
+    "**Role:**",
+    "**Decision:**",
+    "**Authoritative inputs:**",
+    "**Output:**",
+    "**Non-goals:**",
+    "**Completion gate:**",
+)
+FORBIDDEN_MIXED_PROMPT_MARKERS = {
+    "skills/screenplay-writer/references/prompts/narration_dramaturgy_review.md": (
+        "## Revision work order",
+    ),
+    "skills/direct-production-design/references/generated-visual-review.md": (
+        "REGENERATION_REQUIRED",
+    ),
+    "skills/finish-postproduction/references/editor-restoration-master-prompt.md": (
+        "## 候选与最终选择",
+    ),
+}
 ROOT_SKILL_MIN_WORDS = 300
 ROOT_SKILL_MAX_WORDS = 450
 ROOT_SKILL_REQUIRED_SECTIONS = (
     "## Authority",
-    "## Stage router",
+    "## Stage selection",
     "## Command entry",
     "## Human confirmation",
 )
@@ -49,8 +105,10 @@ ROOT_SKILL_REQUIRED_MARKERS = (
     "Seedance video generation",
     "release decision",
     "Never retry automatically",
-    "workflow next",
-    "current work order",
+    "You own semantic routing",
+    "references/prompt-design-standard.md",
+    "workflow inspect",
+    "--confirmation-class provider",
 )
 ROOT_SKILL_FORBIDDEN_DETAILS = (
     "ECU/CU/MCU",
@@ -74,16 +132,10 @@ CONTRACT_SCAN_FILES = (
     "README.md",
     "README.en.md",
 )
-CONTRACT_TEXT_SUFFIXES = frozenset(
-    {".json", ".md", ".py", ".toml", ".yaml", ".yml"}
-)
-VERSIONED_INTERNAL_CONTRACT_RE = re.compile(
-    r"[a-z][a-z0-9-]*(?:/v[0-9]+|-v[0-9]+)\b"
-)
-VERSION_FIELD_RE = re.compile(r'''["']version["']\s*:''')
-CONTRACT_REGISTRY_RELATIVE = Path(
-    "src/arabic_short_drama/core/contract_ids.py"
-)
+CONTRACT_TEXT_SUFFIXES = frozenset({".json", ".md", ".py", ".toml", ".yaml", ".yml"})
+VERSIONED_INTERNAL_CONTRACT_RE = re.compile(r"[a-z][a-z0-9-]*(?:/v[0-9]+|-v[0-9]+)\b")
+VERSION_FIELD_RE = re.compile(r"""["']version["']\s*:""")
+CONTRACT_REGISTRY_RELATIVE = Path("src/arabic_short_drama/core/contract_ids.py")
 README_REQUIRED_SECTIONS = {
     "README.md": (
         "## 普通用户指南",
@@ -106,7 +158,7 @@ README_REQUIRED_SECTIONS = {
 }
 README_REQUIRED_MARKERS = (
     "./scripts/repo.py",
-    "workflow next",
+    "workflow approve",
     "skills/screenplay-writer/PLAYBOOK.md",
     "skills/direct-production-design/PLAYBOOK.md",
     "skills/previsualize-cinematography/PLAYBOOK.md",
@@ -116,11 +168,17 @@ README_REQUIRED_MARKERS = (
     "skills/finish-postproduction/PLAYBOOK.md",
 )
 WORKFLOW_REQUIRED_FILES = (
-    "src/arabic_short_drama/workflow/model.py",
-    "src/arabic_short_drama/workflow/registry.py",
+    "src/arabic_short_drama/cli.py",
+    "src/arabic_short_drama/workflow/__init__.py",
     "src/arabic_short_drama/workflow/engine.py",
     "src/arabic_short_drama/workflow/decisions.py",
-    "src/arabic_short_drama/workflow/cli.py",
+)
+PROVIDER_RUNTIME_REQUIRED_FILE = "src/arabic_short_drama/provider_runtime.py"
+FORBIDDEN_DUPLICATE_CLI_FILES = ("src/arabic_short_drama/workflow/cli.py",)
+FORBIDDEN_ROUTER_FILES = (
+    "src/arabic_short_drama/workflow/model.py",
+    "src/arabic_short_drama/workflow/registry.py",
+    "src/arabic_short_drama/workflow/runtime.py",
     "src/arabic_short_drama/workflow/stage.py",
     "skills/screenplay-writer/workflow.py",
     "skills/direct-production-design/workflow.py",
@@ -132,29 +190,45 @@ WORKFLOW_REQUIRED_FILES = (
 )
 DEPARTMENT_OWNED_REQUIRED_FILES = (
     "skills/screenplay-writer/scripts/story_contract.py",
-    "skills/direct-production-design/scripts/production_design/providers/seedream.py",
+    "skills/screenplay-writer/scripts/build_screenplay.py",
+    "skills/direct-production-design/scripts/production_design/seedream.py",
     "skills/virtual-production/scripts/generation/seedance.py",
+    "skills/virtual-production/scripts/preflight_segment.py",
     "skills/dubbing/scripts/dubbing/arabic_segment.py",
     "skills/dubbing/scripts/dubbing/seedance_speech_gate.py",
     "skills/dubbing/scripts/build_segment_audio.py",
     "skills/dubbing/scripts/publish_dubbing_candidate.py",
-    "skills/dubbing/scripts/prepare_voice_identity_gate.py",
+    "skills/dubbing/scripts/prepare_voice_gates.py",
     "skills/dubbing/scripts/voice_casting.py",
     "skills/dubbing/scripts/generate_elevenlabs_role_voices.py",
     "skills/dubbing/scripts/voice_reference_generation.py",
-    "skills/dubbing/scripts/providers/elevenlabs.py",
+    "skills/dubbing/scripts/elevenlabs.py",
     "skills/dubbing/references/voice-casting-authoring.md",
     "skills/dubbing/references/voice-preview-review.md",
     "skills/dubbing/references/post-picture-performance-direction.md",
     "skills/dubbing/references/dubbing-candidate-review.md",
     "skills/video-review/references/audio-av-review.md",
+    "skills/finish-postproduction/scripts/finish_actions.py",
+)
+FORBIDDEN_THIN_CLI_FILES = (
+    "skills/screenplay-writer/scripts/task_input.py",
+    "skills/screenplay-writer/scripts/character_performance_map.py",
+    "skills/virtual-production/scripts/generate_segment_videos.py",
+    "skills/dubbing/scripts/prepare_voice_identity_gate.py",
+    "skills/dubbing/scripts/prepare_candidate_voice_gates.py",
+    "skills/finish-postproduction/scripts/inspect_finish_media.py",
+    "skills/finish-postproduction/scripts/validate_repair_plan.py",
+    "skills/finish-postproduction/scripts/render_repair_candidate.py",
 )
 FORBIDDEN_SHARED_DEPARTMENT_PATHS = (
     "src/arabic_short_drama/contracts/story.py",
     "src/arabic_short_drama/dubbing",
-    "src/arabic_short_drama/providers/seedance.py",
-    "src/arabic_short_drama/providers/seedream.py",
     "src/arabic_short_drama/workflow/stages",
+)
+FORBIDDEN_PROVIDER_DIRECTORIES = (
+    "src/arabic_short_drama/providers",
+    "skills/direct-production-design/scripts/production_design/providers",
+    "skills/dubbing/scripts/providers",
 )
 README_FORBIDDEN_MARKERS = (
     "docs/",
@@ -227,9 +301,7 @@ def _json_contract_violations(
     except OSError:
         return []
     except json.JSONDecodeError as exc:
-        return [
-            f"{path.relative_to(repository_root)}:{exc.lineno}: invalid JSON asset"
-        ]
+        return [f"{path.relative_to(repository_root)}:{exc.lineno}: invalid JSON asset"]
     violations: list[str] = []
     pending = [value]
     while pending:
@@ -253,8 +325,7 @@ def _python_contract_violations(
 ) -> list[str]:
     if (
         path.suffix.casefold() != ".py"
-        or path.resolve()
-        == (repository_root / CONTRACT_REGISTRY_RELATIVE).resolve()
+        or path.resolve() == (repository_root / CONTRACT_REGISTRY_RELATIVE).resolve()
     ):
         return []
     try:
@@ -366,13 +437,11 @@ def skill_entry_policy_violations(repository_root: Path) -> list[str]:
         for detail in ROOT_SKILL_FORBIDDEN_DETAILS:
             if detail in root_text:
                 violations.append(
-                    "root SKILL.md router contains department detail: "
-                    f"{detail}"
+                    f"root SKILL.md router contains department detail: {detail}"
                 )
 
         playbook_markers = [
-            f"skills/{department}/{DEPARTMENT_PLAYBOOK}"
-            for department in DEPARTMENTS
+            f"skills/{department}/{DEPARTMENT_PLAYBOOK}" for department in DEPARTMENTS
         ]
         playbook_positions = [root_text.find(marker) for marker in playbook_markers]
         if any(position < 0 for position in playbook_positions):
@@ -397,12 +466,40 @@ def skill_entry_policy_violations(repository_root: Path) -> list[str]:
                 "classes"
             )
 
+    standard_path = repository_root / PROMPT_DESIGN_STANDARD_FILE
+    if not standard_path.is_file():
+        violations.append(
+            f"missing shared Prompt design standard: {PROMPT_DESIGN_STANDARD_FILE}"
+        )
+    else:
+        try:
+            standard_text = standard_path.read_text(encoding="utf-8")
+        except OSError as exc:
+            violations.append(f"shared Prompt design standard is unreadable: {exc}")
+            standard_text = ""
+        for marker in PROMPT_DESIGN_STANDARD_MARKERS:
+            if marker not in standard_text:
+                violations.append(
+                    f"shared Prompt design standard lacks required marker: {marker}"
+                )
+
     skills_root = repository_root / "skills"
     for department in DEPARTMENTS:
         playbook = skills_root / department / DEPARTMENT_PLAYBOOK
         if not playbook.is_file():
             violations.append(
                 f"missing internal department Playbook: "
+                f"{playbook.relative_to(repository_root)}"
+            )
+            continue
+        try:
+            playbook_text = playbook.read_text(encoding="utf-8")
+        except OSError as exc:
+            violations.append(f"department Playbook is unreadable: {playbook}: {exc}")
+            continue
+        if "../../references/prompt-design-standard.md" not in playbook_text:
+            violations.append(
+                "department Playbook must apply the shared Prompt design standard: "
                 f"{playbook.relative_to(repository_root)}"
             )
 
@@ -420,22 +517,76 @@ def skill_entry_policy_violations(repository_root: Path) -> list[str]:
     return violations
 
 
+def model_work_order_policy_violations(repository_root: Path) -> list[str]:
+    """Require real model Prompts to declare one bounded responsibility."""
+
+    violations: list[str] = []
+    for relative in MODEL_WORK_ORDER_FILES:
+        path = repository_root / relative
+        if not path.is_file():
+            violations.append(f"missing model work-order Prompt: {relative}")
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError as exc:
+            violations.append(
+                f"model work-order Prompt is unreadable: {relative}: {exc}"
+            )
+            continue
+        for marker in MODEL_WORK_ORDER_REQUIRED_MARKERS:
+            if marker not in text:
+                violations.append(
+                    f"model work-order Prompt lacks {marker}: {relative}"
+                )
+        for marker in FORBIDDEN_MIXED_PROMPT_MARKERS.get(relative, ()):
+            if marker in text:
+                violations.append(
+                    "model work-order Prompt recombines separate responsibilities: "
+                    f"{relative}: {marker}"
+                )
+    return violations
+
+
 def workflow_control_plane_violations(repository_root: Path) -> list[str]:
-    """Require one executable control plane instead of model-inferred routing."""
+    """Require a thin safety protocol and forbid code-owned stage routing."""
 
     violations = [
         f"missing workflow control-plane file: {relative}"
         for relative in WORKFLOW_REQUIRED_FILES
         if not (repository_root / relative).is_file()
     ]
+    if not (repository_root / PROVIDER_RUNTIME_REQUIRED_FILE).is_file():
+        violations.append(
+            f"missing shared Provider runtime: {PROVIDER_RUNTIME_REQUIRED_FILE}"
+        )
     violations.extend(
-        f"missing department-owned workflow implementation: {relative}"
+        f"missing department-owned deterministic implementation: {relative}"
         for relative in DEPARTMENT_OWNED_REQUIRED_FILES
         if not (repository_root / relative).is_file()
     )
     violations.extend(
+        f"stage routing must live in SKILL.md, not code: {relative}"
+        for relative in FORBIDDEN_ROUTER_FILES
+        if (repository_root / relative).exists()
+    )
+    violations.extend(
+        f"only src/arabic_short_drama/cli.py may expose a CLI: {relative}"
+        for relative in FORBIDDEN_DUPLICATE_CLI_FILES
+        if (repository_root / relative).exists()
+    )
+    violations.extend(
         f"department implementation must not live in the shared package: {relative}"
         for relative in FORBIDDEN_SHARED_DEPARTMENT_PATHS
+        if (repository_root / relative).exists()
+    )
+    violations.extend(
+        f"single-file Provider adapters must not add a directory shell: {relative}"
+        for relative in FORBIDDEN_PROVIDER_DIRECTORIES
+        if (repository_root / relative).exists()
+    )
+    violations.extend(
+        f"thin department CLI must use its consolidated entrypoint: {relative}"
+        for relative in FORBIDDEN_THIN_CLI_FILES
         if (repository_root / relative).exists()
     )
     for relative in (*WORKFLOW_REQUIRED_FILES, *DEPARTMENT_OWNED_REQUIRED_FILES):
@@ -454,11 +605,12 @@ def workflow_control_plane_violations(repository_root: Path) -> list[str]:
         entry_text = ""
     for marker in (
         '"workflow"',
-        '"arabic_short_drama.workflow.cli"',
+        '"arabic_short_drama.cli"',
     ):
         if marker not in entry_text:
             violations.append(
-                f"scripts/repo.py does not route the workflow control plane: {marker}"
+                "scripts/repo.py does not expose the workflow safety protocol: "
+                f"{marker}"
             )
     pyproject = repository_root / "pyproject.toml"
     try:
@@ -480,9 +632,7 @@ def workflow_control_plane_violations(repository_root: Path) -> list[str]:
 
 def main() -> int:
     paths = ProjectPaths.resolve(Path(__file__))
-    documentation_violations = documentation_layout_violations(
-        paths.repository_root
-    )
+    documentation_violations = documentation_layout_violations(paths.repository_root)
     if documentation_violations:
         raise SystemExit(
             "Documentation layout policy failed:\n"
@@ -493,11 +643,15 @@ def main() -> int:
         raise SystemExit(
             "Skill entry policy failed:\n" + "\n".join(skill_entry_violations)
         )
+    prompt_violations = model_work_order_policy_violations(paths.repository_root)
+    if prompt_violations:
+        raise SystemExit(
+            "Model work-order policy failed:\n" + "\n".join(prompt_violations)
+        )
     workflow_violations = workflow_control_plane_violations(paths.repository_root)
     if workflow_violations:
         raise SystemExit(
-            "Workflow control-plane policy failed:\n"
-            + "\n".join(workflow_violations)
+            "Workflow control-plane policy failed:\n" + "\n".join(workflow_violations)
         )
     if configured_egg_info_base(paths.repository_root) != ".cache":
         raise SystemExit("setup.cfg must route egg-info to .cache")
@@ -512,9 +666,7 @@ def main() -> int:
         raise SystemExit(
             "Internal contract policy failed:\n" + "\n".join(contract_violations)
         )
-    if not compileall.compile_dir(
-        paths.repository_root / "src", quiet=1, force=False
-    ):
+    if not compileall.compile_dir(paths.repository_root / "src", quiet=1, force=False):
         raise SystemExit("Shared Python package compilation failed.")
     print("repository structure: PASS")
     return 0

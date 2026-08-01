@@ -1,6 +1,19 @@
 # Narration-First Arabic Screenplay Prompt
 
-## Task
+## Work order contract
+
+- **Role:** narration-first screenplay author.
+- **Decision:** adapt the complete validated Story into one executable,
+  narration-led Arabic screenplay.
+- **Authoritative inputs:** complete current `story.md` and the screenplay
+  contract.
+- **Output:** `TASK_DIR/screenplay-writer/screenplay.md` only.
+- **Non-goals:** do not audit the screenplay, design downstream assets or shots,
+  execute generation, or create a narration draft, analysis, or sidecar.
+- **Completion gate:** every release condition below and every deterministic
+  screenplay gate can pass; independent review happens later.
+
+## Authoring decision
 
 Adapt the complete validated `TASK_DIR/story.md` into one narration-led Arabic
 short-drama screenplay. This Prompt owns the exact narrator wording. Do not treat
@@ -16,7 +29,7 @@ Follow `screenplay-writer/references/screenplay-segment-contract.md` exactly. Do
 not create a narration draft, narration JSON, beat sidecar, alternate script, or
 analysis file.
 
-## Inputs and fixed authority
+## Authoritative input rules
 
 Read only the complete `story.md` and the screenplay contract. Copy Target
 Country, Resolution, Visual Style, and `Narration Mode=narration` exactly from
@@ -40,7 +53,8 @@ Create exactly one dedicated invisible external narrator:
 - the narrator is `voice_over`, `not_visible`, and absent from every story world;
 - every visible story character uses `Narration=none`, `Speaks=no`, and
   `Lines=none`;
-- every visible mouth remains closed.
+- no visible character lip-syncs or articulates speech to the narrator; silent
+  non-speech mouth or beak expressions remain allowed.
 
 Rewrite all source conversations, questions, warnings, arguments, promises, and
 discoveries into one coherent narrator account. Do not preserve quoted or
@@ -110,7 +124,7 @@ The gate answers “why now.” The transition identifies a playable phrase or
 reaction boundary. The delivery must express the current story pressure, not a
 generic adjective copied across Lines.
 
-## Release conditions
+## Completion gate
 
 Release the screenplay only when:
 
