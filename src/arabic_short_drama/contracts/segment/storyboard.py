@@ -6,32 +6,39 @@ import re
 from pathlib import Path
 from typing import Any
 
+from arabic_short_drama.contracts.asset_catalog import load_asset_catalog
+from arabic_short_drama.contracts.character_lifecycle import (
+    build_prompt_presence_requirements,
+    validate_frame_presence_transition,
+)
 from arabic_short_drama.contracts.screenplay import load_screenplay_file
 from arabic_short_drama.contracts.segment.common import (
     ALLOWED_DELIVERY_MODES,
     ALLOWED_OPERATIONS,
     ALLOWED_PROVIDER_ROLES,
-    ARABIC_ENGINEERED_SECTION_LABELS,
-    ARABIC_LETTER_RE,
-    ARABIC_OPERATION_BY_ENUM,
-    ARABIC_QUALITY_FALLBACK_DIRECTIVE,
-    ARABIC_SHOT_AUTHORITY_LABELS,
-    ARABIC_SHOT_ELEMENT_LABELS,
-    ARABIC_VISUAL_STYLE_BY_NAME,
     CHARACTER_STATE_HEADERS,
     DIALOGUE_CELL_RE,
+    ENGINEERED_SECTION_LABELS,
     GENERATION_PLAN_HEADERS,
     LOCATION_STATE_HEADERS,
+    OPERATION_BY_ENUM,
     ORDERED_SHOT_HEADERS,
+    QUALITY_FALLBACK_DIRECTIVE,
     REFERENCE_PLAN_HEADERS,
+    SHOT_AUTHORITY_LABELS,
+    SHOT_ELEMENT_LABELS,
     SPEECH_TRANSITION_HEADERS,
     TOKEN_RE,
     SegmentRuntimeError,
     seedance_audio_directive_for_narration_mode,
     sha256_file,
     token_sort_key,
+    validate_seedance_prompt_language,
 )
 from arabic_short_drama.contracts.storyboard import (
+    POSITION_CHANGE_EXCEPTION_PREFIX,
+    STRONG_RESET_SHOT_SIZES,
+    WIDE_EXCEPTION_SHOT_SIZES,
     StoryboardDocument,
     table_after_heading,
 )
@@ -45,25 +52,13 @@ from arabic_short_drama.core.speech_rate import (
     require_speech_rate,
 )
 
-TIGHT_SHOT_SIZES = {"extreme_close_up", "close_up", "medium_close_up"}
-WIDE_EXCEPTION_SHOT_SIZES = {"medium_wide", "wide", "extreme_wide"}
-POSITION_CHANGE_EXCEPTION_PREFIX = "position-change exception:"
 POSITIVE_VISUAL_REFERENCE_ROLES = {"reference_image", "reference_video"}
 
 
-def _provider_visual_style_ar(visual_style: str) -> str:
-    mapped = ARABIC_VISUAL_STYLE_BY_NAME.get(visual_style)
-    if mapped:
-        return mapped
-    if ARABIC_LETTER_RE.search(visual_style) and not re.search(
-        r"[A-Za-z]",
-        visual_style,
-    ):
-        return visual_style
-    raise SegmentRuntimeError(
-        "Arabic Seedance Prompts require an approved Arabic provider rendering "
-        f"for Visual Style {visual_style!r}"
-    )
+def _provider_visual_style_en(visual_style: str) -> str:
+    value = " ".join(visual_style.split())
+    validate_seedance_prompt_language(value, label="Visual Style")
+    return value
 
 
 def _field_table(section: str, heading: str) -> dict[str, str]:
@@ -160,6 +155,15 @@ def _reference_bindings(
                 f"{segment_id} Reference Plan must not bind external narrator "
                 f"{namespace!r} as a positive {role}"
             )
+        for label, value in (
+            ("Readable Subject", subject),
+            ("Reference Purpose", purpose),
+            ("Forbidden Inheritance", forbidden),
+        ):
+            validate_seedance_prompt_language(
+                value,
+                label=f"{segment_id} {label}",
+            )
         seen_tokens.add(token)
         result.append(
             {
@@ -208,6 +212,7 @@ def _character_states(
         ) = row
         result.append(
             {
+                "location_state_chain": _chain,
                 "screenplay_entity_id": entity_id,
                 "character_asset_id": asset_id,
                 "state_source_segment_id": state_source,
@@ -219,7 +224,7 @@ def _character_states(
                 "transition_cause_en": cause,
                 "position_and_condition_en": condition,
                 "prompt_presence_lock_en": (
-                    f"{asset_id}: incoming {incoming}; rule {rule}; outgoing "
+                    f"{entity_id}: incoming {incoming}; rule {rule}; outgoing "
                     f"{outgoing}; preserve {condition}; occlusion {occlusion}; "
                     f"transition only by {cause}."
                 ),
@@ -334,6 +339,10 @@ def storyboard_segment_rows(
 ) -> list[dict[str, Any]]:
     root = task_dir.expanduser().resolve(strict=True)
     project_context = load_project_context(root)
+    asset_catalog = load_asset_catalog(root)
+    catalog_assets = asset_catalog.get("assets")
+    if not isinstance(catalog_assets, dict):
+        raise SegmentRuntimeError("Asset catalog has no assets object")
     external_narrator_authority = _external_narrator_visual_authority(root)
     storyboard = StoryboardDocument.load(root, error_type=SegmentRuntimeError)
     headers, generation_rows = storyboard.table("## Generation Plan")
@@ -362,6 +371,9 @@ def storyboard_segment_rows(
     rows: list[dict[str, Any]] = []
     ordered_visual_grammar: list[tuple[str, str, str]] = []
     wave_by_id: dict[str, int] = {}
+    latest_character_state_by_chain: dict[
+        str, dict[str, dict[str, Any]]
+    ] = {}
     source_hash = sha256_file(storyboard.path)
     for generation in generation_rows:
         (
@@ -401,14 +413,6 @@ def storyboard_segment_rows(
         ):
             if not direction.get(field, "").strip():
                 raise SegmentRuntimeError(f"{segment_id} lacks {field}")
-        axis_value = direction["Eyeline Axis and Screen Direction"]
-        if not re.search(r"\baxis\b", axis_value, re.I) or not re.search(
-            r"\bscreen(?:-| )?(?:left|right|direction)\b", axis_value, re.I
-        ):
-            raise SegmentRuntimeError(
-                f"{segment_id} eyeline direction must name the axis and a "
-                "screen side/direction"
-            )
         shot_headers, ordered_rows = storyboard.table(
             "### Ordered Shots",
             section=section,
@@ -441,6 +445,79 @@ def storyboard_segment_rows(
         relationship = location[2]
         state_source = location[3]
         character_states = _character_states(segment_id, character_rows)
+        chain = location[0]
+        if relationship == "reset_with_reason":
+            latest_character_state_by_chain[chain] = {}
+        latest_character_states = latest_character_state_by_chain.setdefault(
+            chain, {}
+        )
+        current_character_ids = {
+            str(item["screenplay_entity_id"]) for item in character_states
+        }
+        silently_dropped = sorted(
+            entity_id
+            for entity_id, prior in latest_character_states.items()
+            if prior["outgoing_presence"] != "absent"
+            and entity_id not in current_character_ids
+        )
+        if silently_dropped:
+            raise SegmentRuntimeError(
+                f"{segment_id} silently drops characters still present in "
+                f"Location State Chain {chain}: {silently_dropped}"
+            )
+        for character_state in character_states:
+            entity_id = str(character_state["screenplay_entity_id"])
+            if character_state["location_state_chain"] != chain:
+                raise SegmentRuntimeError(
+                    f"{segment_id} {entity_id} Character state chain must equal "
+                    "its Location State Chain"
+                )
+            prior = latest_character_states.get(entity_id)
+            source = str(character_state["state_source_segment_id"])
+            if prior is None:
+                if source != "none":
+                    raise SegmentRuntimeError(
+                        f"{segment_id} {entity_id} has no earlier state in {chain}"
+                    )
+                prior_outgoing = None
+            else:
+                if source != prior["segment_id"]:
+                    raise SegmentRuntimeError(
+                        f"{segment_id} {entity_id} must source {prior['segment_id']}"
+                    )
+                if character_state["incoming_presence"] != prior["outgoing_presence"]:
+                    raise SegmentRuntimeError(
+                        f"{segment_id} {entity_id} incoming presence differs "
+                        "from its source"
+                    )
+                prior_outgoing = str(prior["outgoing_presence"])
+            validate_frame_presence_transition(
+                segment_id=segment_id,
+                entity_id=entity_id,
+                rule=str(character_state["segment_presence_rule"]),
+                incoming=str(character_state["incoming_presence"]),
+                outgoing=str(character_state["outgoing_presence"]),
+                required_visible_shots=list(
+                    character_state["required_visible_shots"]
+                ),
+                all_shots=list(range(1, declared_shots + 1)),
+                prior_outgoing=prior_outgoing,
+                transition_cause=str(character_state["transition_cause_en"]),
+                error_type=SegmentRuntimeError,
+            )
+            latest_character_states[entity_id] = {
+                "segment_id": segment_id,
+                "outgoing_presence": character_state["outgoing_presence"],
+            }
+        presence_requirements_by_shot = build_prompt_presence_requirements(
+            character_states,
+            shot_count=declared_shots,
+        )
+        for shot_label, presence_lock in presence_requirements_by_shot.items():
+            validate_seedance_prompt_language(
+                presence_lock,
+                label=f"{segment_id} {shot_label} Character Presence lock",
+            )
         visual_performers = [
             item["character_asset_id"]
             for item in character_states
@@ -472,36 +549,39 @@ def storyboard_segment_rows(
         for binding in bindings:
             if binding["asset_namespace"] == "continuity":
                 temporal_ids.append(binding["binding_id"])
-            elif binding["provider_role"] == "reference_image" and re.search(
-                r"\blocation|set|environment|world\b",
-                binding["purpose_en"],
-                re.I,
+            elif (
+                binding["provider_role"] == "reference_image"
+                and isinstance(
+                    catalog_assets.get(binding["asset_namespace"]),
+                    dict,
+                )
+                and catalog_assets[binding["asset_namespace"]].get("type")
+                == "location_master"
             ):
                 world_ids.append(binding["binding_id"])
         if not world_ids:
-            world_ids = [
-                item["binding_id"]
-                for item in bindings
-                if item["provider_role"] == "reference_image"
-            ][:1]
-        visual_style_ar = _provider_visual_style_ar(
+            raise SegmentRuntimeError(
+                f"{segment_id} Reference Plan must bind an explicit "
+                "location_master image"
+            )
+        visual_style_en = _provider_visual_style_en(
             str(project_context["visual_style"])
         )
         narration_mode = str(project_context["narration_mode"])
         seedance_audio_directive = seedance_audio_directive_for_narration_mode(
             narration_mode
         )
-        performance_constraints_ar = (
-            "الحفاظ على الراوي الواحد غير المرئي؛ تبقى أفواه جميع "
-            "الشخصيات المرئية مغلقة ولا تنطق أي شخصية؛ لا يولّد "
-            "سيدانس أي صوت، ويُحفظ نص التعليق العربي الدقيق لإضافته "
-            "لاحقًا بصوت إليفن لابز"
+        performance_constraints_en = (
+            "Keep the sole narrator external and invisible; every visible "
+            "character keeps a closed mouth and no character speaks; Seedance "
+            "generates no audio, and the exact Arabic narration is added later "
+            "with the approved ElevenLabs voice"
             if narration_mode == "narration"
             else (
-                "الحفاظ على المتحدث الدقيق وهوية الشخصية وحركة الفم "
-                "وانتقالات الكلام والمراجع والاستمرارية؛ تنطق الشخصية "
-                "المرئية الحوار العربي الدقيق مرة واحدة بصوت مؤقت "
-                "لتوجيه حركة الفم"
+                "Preserve the exact speaker, character identity, mouth motion, "
+                "speech handoffs, references, and continuity; the visible "
+                "speaker articulates the exact Arabic dialogue once with a "
+                "temporary audible guide for mouth motion"
             )
         )
         prompt_contract = {
@@ -509,14 +589,16 @@ def storyboard_segment_rows(
                 "skills/virtual-production/references/"
                 "seedance-2-prompt-authoring-contract.md"
             ),
-            "language": "Arabic production directions and exact Arabic speech",
-            "model_prompt_language": "Arabic",
-            "language_code": "ar",
-            "latin_text_policy": (
-                "forbidden_except_provider_reference_tokens"
+            "language": "English production directions with exact Arabic speech",
+            "model_prompt_language": "English",
+            "language_code": "en",
+            "spoken_language": "Arabic",
+            "spoken_language_code": "ar",
+            "english_text_policy": (
+                "required_except_exact_arabic_dialogue_inside_braces"
             ),
-            "operation_instruction_ar": ARABIC_OPERATION_BY_ENUM[operation],
-            "visual_style_instruction_ar": visual_style_ar,
+            "operation_instruction_en": OPERATION_BY_ENUM[operation],
+            "visual_style_instruction_en": visual_style_en,
             "authoring_sequence": [
                 "resolve authored operation and dynamics",
                 "map atomic provider references",
@@ -530,15 +612,16 @@ def storyboard_segment_rows(
             "composite_reference_policy": (
                 "split_and_approve_atomic_images_upstream"
             ),
-            "global_constraints_ar": (
-                f"نسبة العرض إلى الارتفاع ١٦:٩؛ الأسلوب البصري هو {visual_style_ar}؛ "
-                "أقل عدد ممكن من الشخصيات الفاعلة ظاهرًا؛ الحفاظ على محور "
-                "النظرات واتجاهات الشاشة؛ تغطية تقودها اللقطات القريبة ولا "
-                "تتسع إلا لاستثناء معلّم لتغيير الموضع؛ "
-                f"{performance_constraints_ar}؛ ينشئ سيدانس أجواء "
-                "وحركة أصلية، ثم يُحذف كل كلام مولد ويُستبدل فورًا بصوت "
-                "إليفن لابز الدقيق؛ من دون "
-                "موسيقى أو ترجمات مولدة أو نص ظاهر على الشاشة."
+            "global_constraints_en": (
+                f"16:9 aspect ratio; approved visual style: {visual_style_en}; "
+                "show the minimum active character population; preserve the "
+                "eyeline axis and screen direction; use close-up-led coverage "
+                "and widen only for a labeled position-change exception; "
+                f"{performance_constraints_en}; preserve authored character "
+                "occupancy and execute every entrance, reveal, concealment, or "
+                "exit only at its compiled Shot trigger; do not create, delete, "
+                "duplicate, teleport, or silently replace any character; no "
+                "music, generated captions, subtitles, or visible text."
             ),
             "visible_character_economy_source_en": direction.get(
                 "Visible Character Economy", ""
@@ -546,10 +629,10 @@ def storyboard_segment_rows(
             "eyeline_axis_and_screen_direction_source_en": direction.get(
                 "Eyeline Axis and Screen Direction", ""
             ),
-            "shot_size_policy_ar": (
-                "تسود اللقطات شديدة القرب والقريبة والمتوسطة القريبة؛ ولا "
-                "تُستخدم اللقطات الأوسع إلا لأقصر استثناء معلّم لتغيير "
-                "الموضع، ثم تعود التغطية مباشرة إلى لقطة ضيقة."
+            "shot_size_policy_en": (
+                "Extreme close-ups, close-ups, and medium close-ups dominate; "
+                "use wider framing only for the shortest labeled position-change "
+                "exception, then return directly to tight coverage."
             ),
             "reference_priority_order": [
                 item["provider_token"]
@@ -577,9 +660,9 @@ def storyboard_segment_rows(
             "avoid_precise_time_ranges": True,
             "single_dominant_camera_move_per_shot": True,
             "engineered_prompt_sections": [
-                ARABIC_ENGINEERED_SECTION_LABELS[0],
-                "اللقطة N: <حجم اللقطة العربي المطابق للوحة القصة>.",
-                ARABIC_ENGINEERED_SECTION_LABELS[1],
+                ENGINEERED_SECTION_LABELS[0],
+                "Shot N: <Storyboard-authorized English shot size>.",
+                ENGINEERED_SECTION_LABELS[1],
             ],
             "eight_core_elements": [
                 "precise subject",
@@ -592,11 +675,9 @@ def storyboard_segment_rows(
                 "constraints and anti-distortion fallback",
             ],
             "reference_noun_after_every_token": True,
-            "shot_element_labels": list(ARABIC_SHOT_ELEMENT_LABELS),
-            "shot_authority_labels": list(ARABIC_SHOT_AUTHORITY_LABELS),
-            "quality_and_fallback_directive": (
-                ARABIC_QUALITY_FALLBACK_DIRECTIVE
-            ),
+            "shot_element_labels": list(SHOT_ELEMENT_LABELS),
+            "shot_authority_labels": list(SHOT_AUTHORITY_LABELS),
+            "quality_and_fallback_directive": QUALITY_FALLBACK_DIRECTIVE,
         }
         row = {
             "segment_id": segment_id,
@@ -655,6 +736,7 @@ def storyboard_segment_rows(
                 ),
             },
             "prompt_contract": prompt_contract,
+            "presence_requirements_by_shot": presence_requirements_by_shot,
             "bindings": bindings,
             "dialogue_cues": dialogue_cues,
             "final_visible_state": direction.get(
@@ -669,14 +751,14 @@ def storyboard_segment_rows(
     ):
         if (
             shot_size in WIDE_EXCEPTION_SHOT_SIZES
-            and ordered_visual_grammar[index + 1][2] not in TIGHT_SHOT_SIZES
+            and ordered_visual_grammar[index + 1][2] not in STRONG_RESET_SHOT_SIZES
         ):
             raise SegmentRuntimeError(
                 f"{segment_id} {shot_label} position-change exception must return "
                 "directly to ECU/CU/MCU"
             )
     tight_count = sum(
-        shot_size in TIGHT_SHOT_SIZES
+        shot_size in STRONG_RESET_SHOT_SIZES
         for _, _, shot_size in ordered_visual_grammar
     )
     if (

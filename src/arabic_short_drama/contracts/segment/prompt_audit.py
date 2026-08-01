@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 
 from arabic_short_drama.contracts.segment.common import (
     REPOSITORY_ROOT,
@@ -36,6 +36,24 @@ PROMPT_AUTHORING_RULESET_RELATIVE = Path(
     "skills/virtual-production/references/"
     "seedance-2-prompt-authoring-contract.md"
 )
+PROMPT_AUDIT_CHECKS = (
+    "three_section_structure",
+    "eight_core_elements",
+    "reference_mapping_and_readable_nouns",
+    "one_dominant_camera_family_per_shot",
+    "quality_and_anti_distortion_fallback",
+    "storyboard_authority_no_silent_invention",
+    "character_presence_and_lifecycle_authority",
+    "eyeline_axis_and_screen_direction",
+    "cue_delivery_and_mouth_motion",
+    "off_camera_narrator_ownership",
+    "full_model_prompt_english_except_exact_arabic_dialogue",
+    "arabic_dialogue_only_no_latin",
+    "exact_arabic_dialogue_once_in_literal_braces",
+    "seedance_audio_mode_and_post_dialogue_replacement",
+)
+
+
 def prompt_audit_path(task_dir: Path, segment_id: str) -> Path:
     return task_dir / PROMPT_AUDIT_DIR_RELATIVE / f"{segment_id}.json"
 
@@ -43,7 +61,39 @@ def prompt_audit_path(task_dir: Path, segment_id: str) -> Path:
 def build_prompt_audit_record(
     task_dir: Path,
     segment_id: str,
+    *,
+    review: Mapping[str, Any],
 ) -> dict[str, Any]:
+    if set(review) != {"judgment_authority", "review_summary", "checks"}:
+        raise SegmentRuntimeError(
+            "Prompt audit review must contain only judgment_authority, "
+            "review_summary, and checks"
+        )
+    if review.get("judgment_authority") != "codex_semantic_prompt_audit":
+        raise SegmentRuntimeError(
+            "Prompt audit judgment_authority must be codex_semantic_prompt_audit"
+        )
+    review_summary = review.get("review_summary")
+    if not isinstance(review_summary, str) or not review_summary.strip():
+        raise SegmentRuntimeError("Prompt audit review_summary must be non-empty")
+    checks = review.get("checks")
+    if not isinstance(checks, Mapping) or set(checks) != set(PROMPT_AUDIT_CHECKS):
+        raise SegmentRuntimeError(
+            "Prompt audit must explicitly judge every required semantic check"
+        )
+    invalid_results = {
+        name: value for name, value in checks.items() if value not in {"PASS", "FAIL"}
+    }
+    if invalid_results:
+        raise SegmentRuntimeError(
+            "Prompt audit checks must use only PASS or FAIL"
+        )
+    normalized_checks = {name: str(checks[name]) for name in PROMPT_AUDIT_CHECKS}
+    status = (
+        "PASS"
+        if all(result == "PASS" for result in normalized_checks.values())
+        else "FAIL"
+    )
     script_path = task_dir / SCRIPT_DIR_RELATIVE / f"{segment_id}.md"
     parsed = parse_segment_script(script_path)
     if parsed["segment_id"] != segment_id:
@@ -85,7 +135,7 @@ def build_prompt_audit_record(
     }
     return {
         "contract": SEEDANCE_PROMPT_INTERNAL_AUDIT_CONTRACT,
-        "status": "PASS",
+        "status": status,
         "segment_id": segment_id,
         "department": "virtual-production",
         "gate": "seedance_prompt_internal_audit",
@@ -93,10 +143,10 @@ def build_prompt_audit_record(
         "language_code": "ar",
         "spoken_authority": "storyboard_exact_arabic_dialogue",
         "seedance_audio_mode": parsed["seedance_audio_mode"],
-        "model_prompt_language": "Arabic",
-        "model_prompt_language_code": "ar",
-        "latin_text_policy": (
-            "forbidden_except_provider_reference_tokens"
+        "model_prompt_language": "English",
+        "model_prompt_language_code": "en",
+        "english_text_policy": (
+            "required_except_exact_arabic_dialogue_inside_braces"
         ),
         "arabic_line_authority": arabic_lines,
         "prompt_path": str(script_path.resolve()),
@@ -109,31 +159,22 @@ def build_prompt_audit_record(
         ],
         "ruleset_components": ruleset_components,
         "ruleset_sha256": sha256_json(ruleset_components),
-        "checks": {
-            "three_section_structure": "PASS",
-            "eight_core_elements": "PASS",
-            "reference_mapping_and_readable_nouns": "PASS",
-            "one_dominant_camera_family_per_shot": "PASS",
-            "quality_and_anti_distortion_fallback": "PASS",
-            "storyboard_authority_no_silent_invention": "PASS",
-            "full_model_prompt_arabic_only_no_latin_except_provider_tokens": (
-                "PASS"
-            ),
-            "arabic_dialogue_only_no_latin": "PASS",
-            "exact_arabic_dialogue_once_in_literal_braces": "PASS",
-            "seedance_audio_mode_and_post_dialogue_replacement": "PASS",
-        },
-        "human_confirmation_ready": True,
-        "provider_submission_ready": True,
+        "judgment_authority": "codex_semantic_prompt_audit",
+        "review_summary": review_summary.strip(),
+        "checks": normalized_checks,
+        "human_confirmation_ready": status == "PASS",
+        "provider_submission_ready": status == "PASS",
     }
 
 
 def write_prompt_audit_record(
     task_dir: Path,
     segment_id: str,
+    *,
+    review: Mapping[str, Any],
 ) -> dict[str, Any]:
     task_root = task_dir.expanduser().resolve(strict=True)
-    record = build_prompt_audit_record(task_root, segment_id)
+    record = build_prompt_audit_record(task_root, segment_id, review=review)
     write_json(prompt_audit_path(task_root, segment_id), record)
     return record
 
@@ -155,31 +196,17 @@ def require_prompt_audit(
             "virtual-production's internal Prompt audit before human "
             "confirmation"
         ) from exc
-    expected = build_prompt_audit_record(task_root, segment_id)
-    required_equal = (
-        "contract",
-        "status",
-        "segment_id",
-        "department",
-        "gate",
-        "language",
-        "language_code",
-        "spoken_authority",
-        "seedance_audio_mode",
-        "model_prompt_language",
-        "model_prompt_language_code",
-        "latin_text_policy",
-        "arabic_line_authority",
-        "prompt_sha256",
-        "model_prompt_sha256",
-        "source_storyboard_sha256",
-        "ruleset_components",
-        "ruleset_sha256",
-        "checks",
-        "human_confirmation_ready",
-        "provider_submission_ready",
+    review = {
+        "judgment_authority": record.get("judgment_authority"),
+        "review_summary": record.get("review_summary"),
+        "checks": record.get("checks"),
+    }
+    expected = build_prompt_audit_record(
+        task_root,
+        segment_id,
+        review=review,
     )
-    if any(record.get(key) != expected[key] for key in required_equal):
+    if record != expected or expected["status"] != "PASS":
         raise SegmentRuntimeError(
             f"{segment_id} Seedance Prompt audit is missing, stale, or failed; "
             "run virtual-production's internal Prompt audit before human "

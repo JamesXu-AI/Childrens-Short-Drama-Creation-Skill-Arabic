@@ -2,48 +2,24 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 import re
 from typing import Any
 
+from arabic_short_drama.contracts.screenplay.schema import (
+    BEAT_ID_RE,
+    SCALE_VIEWS,
+    SEGMENT_ID_RE,
+    SLUGLINE_RE,
+    SPEECH_DELIVERY_MODES,
+)
+from arabic_short_drama.contracts.screenplay.schema import (
+    present as _present,
+)
+from arabic_short_drama.core.markdown import next_nonempty_line as _next_nonempty
 from arabic_short_drama.core.validation import (
     StoryVideoError,
     require_utf8_text,
 )
-from arabic_short_drama.core.speech_rate import (
-    SpeechRateError,
-    analyze_speech,
-    require_speech_rate,
-)
-from arabic_short_drama.contracts.screenplay.schema import (
-    APPEARANCE_MODES,
-    BEAT_ID_RE,
-    CHARACTER_STORY_ROLES,
-    DIALOGUE_ADDRESSEE_SPECIALS,
-    DIEGETIC_PRESENCE_STATES,
-    DRAMATIC_WORKLOADS,
-    ENTITY_KINDS,
-    ENVIRONMENT_KINDS,
-    INCOMING_VISUAL_REQUIREMENTS,
-    MINIMUM_ACTION_REACTION_SECONDS,
-    NARRATION_ELIGIBILITIES,
-    OFF_CAMERA_SPEECH_MODES,
-    ON_CAMERA_SPEECH_MODES,
-    PRESENCE_MODES,
-    SCALE_VIEWS,
-    SCENE_ENTRY_BOUNDARIES,
-    SEGMENT_ID_RE,
-    SLUGLINE_RE,
-    SPEECH_DELIVERY_MODES,
-    STAGE_TABLEAU_RISK_RE,
-    TIGHT_ATTENTION_VIEWS,
-    TRANSITION_DESIGN_TYPES,
-    VISIBILITY_REQUIREMENTS,
-    WIDE_SCALE_VIEWS,
-    concrete as _concrete,
-    present as _present,
-)
-
 
 TITLE_RE = re.compile(r"^# Cinematic Widescreen Production Script: (.+)$")
 SCENE_UNIT_RE = re.compile(r"^## Scene Unit ([1-9][0-9]*) — (.+)$")
@@ -202,12 +178,6 @@ CONTINUITY_BOUNDARY_TABLE_COLUMNS = (
     "Continuity Handoff",
 )
 
-def _next_nonempty(lines: list[str], index: int) -> int:
-    while index < len(lines) and not lines[index].strip():
-        index += 1
-    return index
-
-
 def _table_cells(line: str, *, label: str) -> list[str]:
     stripped = line.strip()
     if not stripped.startswith("|") or not stripped.endswith("|"):
@@ -343,10 +313,10 @@ def _parse_gaze(value: str, *, label: str) -> dict[str, dict[str, str]]:
         source, target, facing, gaze = (part.strip() for part in match.groups())
         if source in result:
             raise StoryVideoError(f"{label} repeats gaze authority for {source}")
-        if not _concrete(facing) or not _concrete(gaze):
+        if not _present(facing) or not _present(gaze):
             if not (facing == "not_visible" and gaze == "not_visible"):
                 raise StoryVideoError(f"{label} requires concrete facing and gaze")
-        if re.search(r"\bcamera\b", target + " " + facing + " " + gaze, re.I):
+        if target.casefold() == "camera":
             raise StoryVideoError(f"{label} may not address the camera")
         result[source] = {"target": target, "facing": facing, "gaze": gaze}
     return result
@@ -358,7 +328,7 @@ def _parse_audio(value: str, *, label: str) -> list[dict[str, str]]:
     result: list[dict[str, str]] = []
     for item in _split_br(value):
         match = AUDIO_RE.fullmatch(item)
-        if not match or not _concrete(match.group(2)):
+        if not match or not _present(match.group(2)):
             raise StoryVideoError(f"{label} contains an invalid or generic audio cue")
         result.append({"type": match.group(1), "description_en": match.group(2)})
     return result
@@ -376,8 +346,8 @@ def _parse_dialogue(value: str, *, label: str) -> dict[str, str] | None:
     if mode not in SPEECH_DELIVERY_MODES:
         raise StoryVideoError(f"{label} has an invalid speech delivery mode")
     if (
-        not _concrete(gate)
-        or not _concrete(transition)
+        not _present(gate)
+        or not _present(transition)
         or not _present(spoken)
     ):
         raise StoryVideoError(
@@ -412,7 +382,7 @@ def _parse_shot_rows(
             row["Performers"], ENTITY_ID_RE, label=f"{shot_id} Performers", allow_none=True
         )
         if any(
-            not _concrete(row[field], allow_none=field == "Important Reaction")
+            not _present(row[field], allow_none=field == "Important Reaction")
             for field in (
                 "Dramatic Change",
                 "Objective / Tactic",
@@ -427,7 +397,7 @@ def _parse_shot_rows(
             raise StoryVideoError(f"{shot_id} performers require explicit Blocking / Movement")
         completion = row["Completion State"]
         completion_match = re.fullmatch(r"(completed|open):\s*(.+)", completion)
-        if not completion_match or not _concrete(completion_match.group(2)):
+        if not completion_match or not _present(completion_match.group(2)):
             raise StoryVideoError(f"{shot_id} has an invalid Completion State")
         beat_id = row["Beat ID"]
         if not BEAT_ID_RE.fullmatch(beat_id):
@@ -754,7 +724,7 @@ def parse_screenplay_markdown(text: str) -> dict[str, Any]:
             raise StoryVideoError(
                 f"{expected_segment_id} Duration Seconds must be an integer"
             )
-        if not _concrete(fields["Environment"]) or not _concrete(
+        if not _present(fields["Environment"]) or not _present(
             fields["Dramatic Purpose"]
         ):
             raise StoryVideoError(

@@ -7,29 +7,34 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-
 from voice_casting import (
+    MAX_NARRATION_WINDOW_ADJUSTMENT_SECONDS,
+    MAX_REVIEWED_STABILITY,
+    MAX_REVIEWED_STYLE,
+    MIN_REVIEWED_STABILITY,
+    MIN_REVIEWED_STYLE,
     REPOSITORY_ROOT,
     VOICE_CATALOG_RELATIVE_PATH,
     VoiceCastingError,
     elevenlabs_voice_map,
     load_voice_catalog,
 )
-from arabic_short_drama.contracts.segment.audio import (
-    dubbing_audio_policy_is_current,
-)
-from arabic_short_drama.contracts.segment.handoff import load_segment_handoff
-from arabic_short_drama.core.arabic_pronunciation import (
+
+from arabic_short_drama.contracts.dubbing import (
     ACCENT_PROFILE_ID,
     GRAMMATICAL_GENDER_POLICY,
     TTS_MODEL_ID,
     compile_arabic_tts_text,
+    dubbing_audio_policy_is_current,
 )
+from arabic_short_drama.contracts.segment import sha256_json
+from arabic_short_drama.contracts.segment.handoff import load_segment_handoff
 from arabic_short_drama.core.contract_ids import (
     ARABIC_PRONUNCIATION_CONTRACT,
     DUBBING_VOICE_IDENTITY_GATE_CONFIG_CONTRACT,
     VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONTRACT,
 )
+from arabic_short_drama.core.hashing import sha256_file as _sha256
 from arabic_short_drama.core.json_io import load_json_object
 from arabic_short_drama.core.project_context import load_project_context
 from arabic_short_drama.core.project_domain import (
@@ -52,14 +57,6 @@ DEFAULT_CONFIG = (
 
 class VoiceIdentityGateError(RuntimeError):
     """Raised when mandatory voice-identity evidence cannot be measured."""
-
-
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def _positive_number(value: Any, label: str) -> float:
@@ -446,6 +443,8 @@ def _arabic_embedding_authority(
     segment_id: str,
     video_path: Path,
     cues: list[dict[str, Any]],
+    *,
+    embedding_record_path: Path | None = None,
 ) -> dict[str, Any]:
     """Bind reviewed audio to exact Arabic cue hashes and role voice IDs."""
 
@@ -490,7 +489,11 @@ def _arabic_embedding_authority(
             f"{segment_id} voice review requires exact Arabic-only cues."
         ) from exc
 
-    embedding_path = video_path.parent / "arabic-embedding-record.json"
+    embedding_path = (
+        embedding_record_path.expanduser().resolve()
+        if embedding_record_path is not None
+        else video_path.parent / "arabic-embedding-record.json"
+    )
     embedding = load_json_object(
         embedding_path,
         label=f"{segment_id} Arabic embedding record",
@@ -511,6 +514,8 @@ def _arabic_embedding_authority(
         or embedding.get("pronunciation_contract")
         != ARABIC_PRONUNCIATION_CONTRACT
         or embedding.get("speech_audio_source") != SPEECH_AUDIO_SOURCE
+        or embedding.get("elevenlabs_voice_settings_authority")
+        != "dubbing_voice_catalog_identity_plus_post_picture_performance"
         or not valid_seedance_audio_policy
         or not isinstance(embedding.get("cues"), list)
     ):
@@ -519,9 +524,8 @@ def _arabic_embedding_authority(
         )
     voice_catalog_path = REPOSITORY_ROOT / VOICE_CATALOG_RELATIVE_PATH
     try:
-        voice_map = elevenlabs_voice_map(
-            load_voice_catalog(repository_root=REPOSITORY_ROOT)
-        )
+        voice_catalog = load_voice_catalog(repository_root=REPOSITORY_ROOT)
+        voice_map = elevenlabs_voice_map(voice_catalog)
     except VoiceCastingError as exc:
         raise VoiceIdentityGateError(str(exc)) from exc
     embedded_cues = embedding["cues"]
@@ -564,11 +568,55 @@ def _arabic_embedding_authority(
             visual_onset_guard = float(
                 observed.get("visual_mouth_onset_guard_seconds") or 0.0
             )
+            voice_entry = voice_catalog["voices"][speaker_id]
+            approved_settings = voice_entry["generation"]["elevenlabs"][
+                "voice_settings"
+            ]
+            performance = observed["reviewed_performance_settings"]
+            applied_settings = observed["applied_voice_settings"]
+            reviewed_speed = float(observed["elevenlabs_speed"])
+            base_stability = float(performance["base_stability"])
+            base_style = float(performance["base_style"])
+            reviewed_stability = float(performance["reviewed_stability"])
+            reviewed_style = float(performance["reviewed_style"])
+            approved_stability = float(approved_settings["stability"])
+            approved_style = float(approved_settings["style"])
+            approved_similarity = float(approved_settings["similarity_boost"])
+            applied_stability = float(applied_settings["stability"])
+            applied_style = float(applied_settings["style"])
+            applied_speed = float(applied_settings["speed"])
+            applied_similarity = float(applied_settings["similarity_boost"])
+            approved_speaker_boost = approved_settings["use_speaker_boost"]
+            applied_speaker_boost = applied_settings["use_speaker_boost"]
         except (KeyError, TypeError, ValueError) as exc:
             raise VoiceIdentityGateError(
-                f"{segment_id}/{expected['line_id']} Arabic cue timing evidence "
-                "is missing or invalid."
+                f"{segment_id}/{expected['line_id']} Arabic cue timing or "
+                "performance evidence is missing or invalid."
             ) from exc
+        performance_is_valid = (
+            isinstance(approved_settings, dict)
+            and isinstance(performance, dict)
+            and isinstance(applied_settings, dict)
+            and performance.get("authority")
+            == "storyboard_plus_post_picture_review"
+            and observed.get("approved_voice_settings_sha256")
+            == sha256_json(approved_settings)
+            and observed.get("elevenlabs_speed_source")
+            == "frame_reviewed_override"
+            and 0.7 <= reviewed_speed <= 1.2
+            and abs(base_stability - approved_stability) <= 1e-6
+            and abs(base_style - approved_style) <= 1e-6
+            and MIN_REVIEWED_STABILITY
+            <= reviewed_stability
+            <= MAX_REVIEWED_STABILITY
+            and MIN_REVIEWED_STYLE <= reviewed_style <= MAX_REVIEWED_STYLE
+            and abs(applied_stability - reviewed_stability) <= 1e-6
+            and abs(applied_style - reviewed_style) <= 1e-6
+            and abs(applied_speed - reviewed_speed) <= 1e-6
+            and abs(applied_similarity - approved_similarity) <= 1e-6
+            and isinstance(approved_speaker_boost, bool)
+            and applied_speaker_boost is approved_speaker_boost
+        )
         timing_source = observed.get("timing_source")
         expected_target_start = float(expected["storyboard_start_seconds"])
         expected_target_end = float(expected["storyboard_end_seconds"])
@@ -714,6 +762,16 @@ def _arabic_embedding_authority(
                 reviewed_start < 0.0
                 or reviewed_end > picture_duration
                 or reviewed_end <= reviewed_start
+                or abs(
+                    reviewed_start
+                    - float(expected["storyboard_start_seconds"])
+                )
+                > MAX_NARRATION_WINDOW_ADJUSTMENT_SECONDS
+                or abs(
+                    reviewed_end
+                    - float(expected["storyboard_end_seconds"])
+                )
+                > MAX_NARRATION_WINDOW_ADJUSTMENT_SECONDS
                 or abs(reviewed_start - target_start) > 0.001
                 or abs(reviewed_end - target_end) > 0.001
                 or abs(
@@ -782,6 +840,7 @@ def _arabic_embedding_authority(
             or not isinstance(expected_voice_id, str)
             or not expected_voice_id
             or observed.get("voice_id") != expected_voice_id
+            or not performance_is_valid
             or not timing_is_valid
         ):
             raise VoiceIdentityGateError(
@@ -798,6 +857,9 @@ def _arabic_embedding_authority(
                 "rendered_speech_end_seconds": rendered_end,
                 "timing_source": timing_source,
                 "visual_mouth_onset_guard_seconds": visual_onset_guard,
+                "reviewed_stability": reviewed_stability,
+                "reviewed_style": reviewed_style,
+                "reviewed_speed": reviewed_speed,
             }
         )
     return {
@@ -831,6 +893,7 @@ def prepare_segment_voice_identity_gate(
     segment_id: str,
     *,
     video_path: Path | None = None,
+    embedding_record_path: Path | None = None,
     config_path: Path = DEFAULT_CONFIG,
 ) -> dict[str, Any]:
     """Measure every speaking character in one generated Segment."""
@@ -865,6 +928,7 @@ def prepare_segment_voice_identity_gate(
             segment_id,
             video_path,
             cues,
+            embedding_record_path=embedding_record_path,
         )
         if cues
         else {

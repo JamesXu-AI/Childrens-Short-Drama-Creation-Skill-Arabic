@@ -29,39 +29,8 @@ AUTHORING_TRANSITION_TYPES = (
     EDITORIAL_CUT_TYPES | DESIGNED_TRANSITION_TYPES | {"final_end"}
 )
 
-# Review accepts a few transport aliases emitted by older evidence callers. They
-# are normalized only for evidence rendering and are not valid screenplay
-# authoring vocabulary.
-REVIEW_CUT_LIKE_TRANSITION_TYPES = EDITORIAL_CUT_TYPES | {"editorial_cut"}
-REVIEW_DISSOLVE_TRANSITION_TYPES = {"dissolve", "cross_dissolve"}
-REVIEW_FADE_TRANSITION_TYPES = {"fade", "fade_to_black"}
-REVIEW_BAKED_TRANSITION_TYPES = set(BAKED_TRANSITION_TYPES)
-SUPPORTED_REVIEW_TRANSITION_TYPES = (
-    REVIEW_CUT_LIKE_TRANSITION_TYPES
-    | REVIEW_DISSOLVE_TRANSITION_TYPES
-    | REVIEW_FADE_TRANSITION_TYPES
-    | REVIEW_BAKED_TRANSITION_TYPES
-)
-NON_CUT_REVIEW_TRANSITION_CLASSES = {"dissolve", "fade", "baked_effect"}
-
 class BoundaryExecutionError(ValueError):
     """Raised when authored transition data cannot produce a safe execution."""
-
-
-def classify_review_transition(transition_type: str) -> str:
-    """Classify one evidence-rendering transition without inventing aliases."""
-
-    if transition_type in REVIEW_DISSOLVE_TRANSITION_TYPES:
-        return "dissolve"
-    if transition_type in REVIEW_FADE_TRANSITION_TYPES:
-        return "fade"
-    if transition_type in REVIEW_CUT_LIKE_TRANSITION_TYPES:
-        return "motivated_cut"
-    if transition_type in REVIEW_BAKED_TRANSITION_TYPES:
-        return "baked_effect"
-    raise BoundaryExecutionError(
-        f"Unsupported boundary transition: {transition_type}"
-    )
 
 
 def classify_boundary(

@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 from typing import Any, Mapping
 
+from arabic_short_drama.core.markdown import next_nonempty_line as _next_nonempty
 from arabic_short_drama.core.project_domain import (
     ASPECT_RATIO,
     DEFAULT_NARRATION_MODE,
@@ -26,12 +27,6 @@ PRODUCTION_REQUIREMENT_FIELDS = (
     "Visual Style",
     "Narration Mode",
 )
-
-
-def _next_nonempty(lines: list[str], index: int) -> int:
-    while index < len(lines) and not lines[index].strip():
-        index += 1
-    return index
 
 
 def _table_cells(line: str) -> list[str]:

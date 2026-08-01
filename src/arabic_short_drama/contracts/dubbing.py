@@ -1,4 +1,4 @@
-"""Deterministic Saudi-Arabic pronunciation text for ElevenLabs TTS."""
+"""Shared Dubbing pronunciation and delivered-audio contracts."""
 
 from __future__ import annotations
 
@@ -7,20 +7,24 @@ import re
 import unicodedata
 from typing import Any
 
-from arabic_short_drama.core.contract_ids import ARABIC_PRONUNCIATION_CONTRACT
-from arabic_short_drama.core.project_domain import validate_arabic_dialogue
+from arabic_short_drama.core.contract_ids import (
+    ARABIC_PRONUNCIATION_CONTRACT,
+    SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT,
+    SEEDANCE_SILENT_PICTURE_NARRATION_CONTRACT,
+)
+from arabic_short_drama.core.project_domain import (
+    NARRATION_ONLY_MODE,
+    NON_NARRATION_MODE,
+    seedance_generate_audio_for_narration_mode,
+    sound_effects_audio_source_for_narration_mode,
+    validate_arabic_dialogue,
+)
 
 TTS_MODEL_ID = "eleven_multilingual_v2"
 LANGUAGE_CODE = "ar"
 ACCENT_PROFILE_ID = "saudi_arabic_neutral_urban_riyadh_v1"
 GRAMMATICAL_GENDER_POLICY = "masculine"
 ACCENT_LOCK_PHRASE = "neutral urban Riyadh Saudi accent"
-VOICE_DESIGN_ACCENT_DIRECTIVE = (
-    "Use one consistent neutral urban Riyadh Saudi accent in Saudi-accented "
-    "Modern Standard Arabic. Never switch to Egyptian, Levantine, Emirati, "
-    "Kuwaiti, another Gulf dialect, formal newsreader Arabic, or classical "
-    "recitation."
-)
 
 # Arabic combining marks, including Qur'anic annotation ranges. The TTS compiler
 # only inserts ordinary tashkeel, but the wider range prevents a marked string
@@ -158,7 +162,71 @@ def has_current_arabic_pronunciation_contract(value: Any) -> bool:
         and value.get("language_code_sent") is False
         and value.get("tts_model_id") == TTS_MODEL_ID
         and value.get("accent_profile_id") == ACCENT_PROFILE_ID
-        and value.get("grammatical_gender_policy")
-        == GRAMMATICAL_GENDER_POLICY
+        and value.get("grammatical_gender_policy") == GRAMMATICAL_GENDER_POLICY
         and value.get("pronunciation_contract") == ARABIC_PRONUNCIATION_CONTRACT
     )
+
+
+def dubbing_contract_for_narration_mode(narration_mode: str) -> str:
+    """Return the delivered-audio contract owned by the narration mode."""
+
+    return (
+        SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT
+        if seedance_generate_audio_for_narration_mode(narration_mode)
+        else SEEDANCE_SILENT_PICTURE_NARRATION_CONTRACT
+    )
+
+
+def dubbing_audio_policy_is_current(
+    dubbing: Any,
+    narration_mode: str,
+) -> bool:
+    """Validate the mode-dependent portion of a Dubbing embedding record."""
+
+    if not isinstance(dubbing, dict):
+        return False
+    cleaned_gate = dubbing.get("seedance_clean_background_speech_gate")
+    audio_edit = dubbing.get("seedance_audio_edit")
+    if not isinstance(cleaned_gate, dict) or not isinstance(audio_edit, dict):
+        return False
+    common = (
+        dubbing.get("narration_mode") == narration_mode
+        and dubbing.get("contract")
+        == dubbing_contract_for_narration_mode(narration_mode)
+        and dubbing.get("sound_effects_audio_source")
+        == sound_effects_audio_source_for_narration_mode(narration_mode)
+        and dubbing.get("elevenlabs_usage_scope") == "arabic_dialogue_only"
+        and dubbing.get("elevenlabs_non_dialogue_request_count") == 0
+        and dubbing.get("dialogue_gap_fill_source")
+        in {"digital_silence", "not_required"}
+        and dubbing.get("seedance_speech_forbidden") is True
+        and dubbing.get("seedance_speech_in_delivery") is False
+        and dubbing.get("picture_frames_retimed") is False
+    )
+    if not common:
+        return False
+    if narration_mode == NARRATION_ONLY_MODE:
+        return (
+            dubbing.get("alignment_method")
+            == "storyboard_window_natural_phrase_atempo"
+            and dubbing.get("native_audio_full_duration") is False
+            and dubbing.get("seedance_generate_audio") is False
+            and dubbing.get("seedance_audio_forbidden") is True
+            and dubbing.get("seedance_audio_in_delivery") is False
+            and dubbing.get("seedance_background_audio_retained") is False
+            and cleaned_gate.get("status") == "NOT_APPLICABLE"
+            and audio_edit.get("status") == "NOT_APPLICABLE"
+        )
+    if narration_mode == NON_NARRATION_MODE:
+        return (
+            dubbing.get("alignment_method")
+            == "seedance_detected_or_storyboard_window_natural_phrase_atempo"
+            and dubbing.get("native_audio_full_duration") is True
+            and dubbing.get("seedance_generate_audio") is True
+            and dubbing.get("seedance_audio_forbidden") is False
+            and dubbing.get("seedance_audio_in_delivery") is True
+            and dubbing.get("seedance_background_audio_retained") is True
+            and cleaned_gate.get("status") == "PASS"
+            and audio_edit.get("status") in {"APPLIED", "NOT_REQUIRED"}
+        )
+    return False

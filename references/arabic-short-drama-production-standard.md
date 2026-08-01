@@ -72,7 +72,10 @@ performance, speech, camera, or continuity authority.
   ElevenLabs never generates ambience, action sound, Foley, animal sounds, or
   music. For `narration`, dubbing skips Seedance speech detection and replacement
   and mixes only exact ElevenLabs narration over silence. Cue phrasing and timing
-  use the complete Storyboard plus actual generated picture execution.
+  use the complete Storyboard plus actual generated picture execution. Before
+  any candidate synthesis, every cue requires a story-driven reviewed window,
+  speed, stability, and style decision; dubbing never invents replacement
+  narration or applies one generic performance setting to all Segments.
 - The published Segment retains the untouched provider original as
   `seedance-source.mp4` beside the dubbed `video.mp4`; later audio, review, and
   finishing stages never overwrite or delete that original.
@@ -136,7 +139,8 @@ the tight dramatic subject
 4. Within `virtual-production`, run the separate internal audit against every
    exact Prompt. Require the three-part structure, eight core elements, readable
    reference mapping, one dominant camera family per Shot,
-   quality/anti-distortion fallback, Storyboard authority, and Arabic audio
+   exact per-Shot character-presence locks, quality/anti-distortion fallback,
+   Storyboard authority, English model-facing instructions, and Arabic audio
    ownership to PASS with current Prompt, Storyboard, and ruleset hashes.
 
 The shared maximum is 4.0 CJK characters per second or 2.6 non-CJK words per
@@ -217,8 +221,15 @@ narrator binding.
 
 ## Department obligations
 
-- `screenplay-writer` copies and enforces Narration Mode, then authors the complete
-  drama, exact speech, delivery modes, natural speech transitions,
+- `screenplay-writer` copies and enforces Narration Mode, then routes to one
+  dedicated mode Prompt. In `narration`, the narration-first Prompt authors the
+  exact narrator wording and complementary silent visual drama; a separate
+  dramaturgy Prompt must approve story fidelity, causal information order,
+  line/visual-beat function, Arabic oral naturalness, narrator perspective and
+  arc, and nonredundant speakability before Storyboard release. In
+  `non_narration`, a different Prompt authors story-character dialogue and
+  forbids narrator authority. Both modes write only the canonical
+  `screenplay.md`, which also owns delivery modes, natural speech transitions,
   framing/embedded-world separation, and state changes.
 - `direct-production-design` supplies only reusable visual character, prop, costume,
   and Location assets without inventing narrative functions. It never authors a
@@ -226,10 +237,10 @@ narrator binding.
 - `previsualize-cinematography` turns the screenplay into one executable
   `storyboard.md`, including every speech handoff, mouth state, listener reaction,
   audio bridge, reference inclusion, and reference omission.
-- `virtual-production` writes one self-contained Arabic Seedance Prompt per
-  Generation Segment directly from the Storyboard. All model-facing prose is
-  Arabic; Latin letters are allowed only inside required provider reference
-  tokens. The Prompt directs mode-appropriate Arabic speech performance, picture,
+- `virtual-production` writes one self-contained English Seedance Prompt per
+  Generation Segment directly from the Storyboard. All model-facing instruction
+  prose is English; Arabic is allowed only for exact authored speech inside
+  literal braces. The Prompt directs mode-appropriate Arabic speech performance, picture,
   transitions, and one explicit audio mode. In `narration`, every visible
   character remains closed-mouth. Generated voices are disposable and forbidden
   in delivery. Its separate internal audit checks
@@ -239,7 +250,9 @@ narrator binding.
 - Virtual production publishes one immutable `PICTURE_GENERATED` source per
   Storyboard Segment and completes the full current picture set without producing
   final speech or a dubbed `video.mp4`.
-- `video-review` first watches every complete immutable picture and last frame.
+- `video-review` first watches every complete immutable picture and last frame,
+  explicitly comparing first-frame occupancy, every authored entrance/re-entry/
+  reveal/concealment/exit, and final-frame occupancy with the Storyboard.
   The dubbing stage stays closed until the full current picture set receives
   picture `NO_ISSUES`.
 - `dubbing` owns `dubbing/voice-casting.json`, `workspace/voices/voices.json`,
@@ -255,6 +268,10 @@ narrator binding.
   dialogue. ElevenLabs generates Arabic dialogue only and never non-dialogue
   audio. This stage emits the only audiovisually reviewable and acceptable
   Segment. It owns the voice-identity evidence gate and never changes picture.
+  It measures all three fresh candidates against the approved voice reference
+  before selection, permits selection only from the eligible set, and requires a
+  full normal-speed playback receipt. Narration keeps native phrase pace inside
+  its story window; it is never stretched merely to occupy the whole picture.
 - `video-review` returns for a second, separate checkpoint after dubbing and
   reviews the completed picture/sound result. It rejects unnatural speech
   switches, voice drift, wrong mouth movement, unwanted storyteller appearances,
@@ -277,10 +294,12 @@ Release a phase only when:
 4. narration mode has exactly one stable external voice and non-narration mode has
    no narrator/storyteller authority;
 5. framing and embedded worlds have separate visual-population authority;
-6. every Seedance Prompt contains the Storyboard's exact Arabic speech, speaker,
+6. every Seedance Prompt uses English model-facing directions and contains the
+   Storyboard's exact Arabic speech only inside braces, plus the exact speaker,
    visibility, audible disposable guide performance, listener mouth behavior,
    reaction, visual handoff, mandatory native-audio replacement directive, and
-   exclusion instructions;
+   exclusion instructions; every Shot reproduces its compiled character-presence
+   lock exactly;
 7. every interaction declares a stable eyeline axis, tight Shots dominate, and
    every wider Shot is the shortest readable coverage of a story-required
    position change;
@@ -289,8 +308,13 @@ Release a phase only when:
    Storyboard, and audit ruleset;
 9. adjacent Segments preserve character, prop, environment, voice, and ambience
    state without replay or unexplained reset; and
-10. every ElevenLabs-dubbed Segment with speech has passed approved-reference acoustic
-   voice-identity evidence and normal-speed listening review for timbre, register,
-   age, texture, accent, pace, energy, and forbidden voice effects before
-   acceptance; and
-11. generated video has been reviewed with sound before acceptance.
+10. every cue has a complete story/picture-driven window, speed, stability, and
+    style bundle before candidate generation;
+11. every one of three candidates has approved-reference acoustic eligibility
+    evidence before selection, and the selected index belongs to the eligible
+    set;
+12. every ElevenLabs-dubbed Segment with speech has passed approved-reference
+    acoustic voice-identity evidence and a structured normal-speed listening
+    review for timbre, register, age, texture, accent, pace, energy, and forbidden
+    voice effects before acceptance; and
+13. generated video has been reviewed with sound before acceptance.

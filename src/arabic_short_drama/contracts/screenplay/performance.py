@@ -4,11 +4,14 @@ from __future__ import annotations
 
 from typing import Any
 
+from arabic_short_drama.contracts.character_lifecycle import (
+    validate_screenplay_appearance,
+)
 from arabic_short_drama.contracts.screenplay.schema import (
     APPEARANCE_MODES,
     DIALOGUE_ADDRESSEE_SPECIALS,
     PRESENCE_MODES,
-    concrete as _concrete,
+    present as _present,
 )
 from arabic_short_drama.core.validation import StoryVideoError
 
@@ -111,9 +114,9 @@ def _validate_performance(screenplay: dict[str, Any]) -> None:
                         raise StoryVideoError(
                             f"{entity_id} present_at_open Trigger must be opening"
                         )
-                elif not _concrete(call["appearance_trigger_en"]):
+                elif not _present(call["appearance_trigger_en"]):
                     raise StoryVideoError(f"{entity_id} entrance Trigger must be concrete")
-                if not _concrete(call["entry_path_or_opening_position_en"]):
+                if not _present(call["entry_path_or_opening_position_en"]):
                     raise StoryVideoError(
                         f"{entity_id} requires a concrete Entry Path / Opening Position"
                     )
@@ -128,11 +131,11 @@ def _validate_performance(screenplay: dict[str, Any]) -> None:
                     raise StoryVideoError(
                         f"{entity_id} First Visible Shot must not follow Landing Shot"
                     )
-                if not _concrete(call["first_visible_moment_en"]):
+                if not _present(call["first_visible_moment_en"]):
                     raise StoryVideoError(
                         f"{entity_id} First Visible Moment must describe an observable event"
                     )
-                if not _concrete(call["landing_result_en"]):
+                if not _present(call["landing_result_en"]):
                     raise StoryVideoError(
                         f"{entity_id} Landing Moment / Result must describe an observable event"
                     )
@@ -140,6 +143,28 @@ def _validate_performance(screenplay: dict[str, Any]) -> None:
                     raise StoryVideoError(
                         f"{entity_id} Landing Shot must have a completed action state"
                     )
+                state = state_rows_by_segment.get(segment_id, {}).get(entity_id)
+                if state is None:
+                    raise StoryVideoError(
+                        f"{segment_id} {entity_id} on-screen staging lacks lifecycle state"
+                    )
+                validate_screenplay_appearance(
+                    segment_id=segment_id,
+                    entity_id=entity_id,
+                    appearance_mode=appearance,
+                    action_shot_ids=action_ids,
+                    first_visible_shot_id=first_id,
+                    incoming_diegetic_presence=state[
+                        "incoming_diegetic_presence"
+                    ],
+                    outgoing_diegetic_presence=state[
+                        "outgoing_diegetic_presence"
+                    ],
+                    required_visible_shot_ids=state[
+                        "required_visible_shot_ids"
+                    ],
+                    error_type=StoryVideoError,
+                )
 
             if entity["entity_kind"] == "anonymous_ensemble" and call["speaks"]:
                 raise StoryVideoError(f"{entity_id} anonymous ensemble cannot own dialogue")

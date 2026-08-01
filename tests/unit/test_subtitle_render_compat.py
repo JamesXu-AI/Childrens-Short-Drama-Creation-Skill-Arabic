@@ -14,7 +14,7 @@ SCRIPTS = (
 )
 sys.path.insert(0, str(SCRIPTS))
 
-from subtitles.subtitle_files import _write_subtitle_files  # noqa: E402
+from subtitles.subtitle_delivery import _write_subtitle_files  # noqa: E402
 from subtitles.subtitle_render import (  # noqa: E402
     _render_cue_overlay,
     _require_raqm,

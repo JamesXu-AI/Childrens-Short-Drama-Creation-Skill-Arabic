@@ -6,7 +6,6 @@ import re
 import stat
 from pathlib import Path, PurePosixPath
 from typing import Any
-from urllib.parse import urlsplit
 
 from arabic_short_drama.core.contract_ids import (
     PRODUCTION_DESIGN_ASSETS_CONTRACT,
@@ -14,7 +13,9 @@ from arabic_short_drama.core.contract_ids import (
 from arabic_short_drama.core.json_io import load_json_object
 from arabic_short_drama.core.paths import ProjectPaths
 from arabic_short_drama.core.validation import (
+    ASSET_ID_RE,
     StoryVideoError,
+    require_http_uri,
     require_utf8_text,
 )
 
@@ -31,7 +32,6 @@ ASSET_TYPES = frozenset(
         "ensemble_roster",
     }
 )
-ASSET_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 PROHIBITED_STYLE_SHORTCUT_RE = re.compile(
     r"\b(?:pixar|disney|dreamworks|illumination|ghibli|blender|cycles|"
     r"unreal engine|octane render)\b",
@@ -94,11 +94,6 @@ ROSTER_MEMBER_KEYS = frozenset(
     }
 )
 VARIATION_PROFILE_KEYS = frozenset({"locked_traits_en", "allowed_variation_en"})
-STORY_BOUND_ACTOR_PROFILE_RE = re.compile(
-    r"\b(?:screenplay|segment|current story|story objective|narrative function|"
-    r"plot event|scene-specific)\b",
-    re.IGNORECASE,
-)
 FORBIDDEN_TRANSPORT_FIELDS = frozenset(
     {
         "image",
@@ -200,18 +195,6 @@ def _reject_transport_fields(
             _reject_transport_fields(nested, f"{location}[{index}]")
 
 
-def _require_http_uri(value: Any, label: str) -> str:
-    uri = require_utf8_text(value, label)
-    parsed = urlsplit(uri)
-    if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
-        raise StoryVideoError(f"{label} must be an absolute HTTP(S) URI.")
-    if parsed.query or parsed.fragment:
-        raise StoryVideoError(
-            f"{label} must be a persistent unsigned URL without query or fragment."
-        )
-    return uri
-
-
 def _require_asset_file(
     repository_root: Path,
     asset_dir: Path,
@@ -273,7 +256,11 @@ def _validate_visual(
     path, resolved = _require_asset_file(
         task_root, asset_dir, value["path"], f"asset {asset_id} visual.path"
     )
-    uri = _require_http_uri(value["uri"], f"asset {asset_id} visual.uri")
+    uri = require_http_uri(
+        value["uri"],
+        f"asset {asset_id} visual.uri",
+        persistent=True,
+    )
     return {"path": path, "uri": uri}, resolved
 
 
@@ -476,11 +463,6 @@ def _validate_actor_profile(raw: Any, *, asset_id: str) -> dict[str, str]:
         text = require_utf8_text(
             value[field], f"character {asset_id} actor_profile.{field}"
         )
-        if STORY_BOUND_ACTOR_PROFILE_RE.search(text):
-            raise StoryVideoError(
-                f"character {asset_id} actor_profile.{field} must describe the reusable "
-                "actor, not one screenplay assignment."
-            )
         normalized[field] = text
     return normalized
 

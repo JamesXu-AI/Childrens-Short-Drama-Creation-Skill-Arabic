@@ -5,11 +5,27 @@ from __future__ import annotations
 
 import argparse
 import json
-from pathlib import Path
 import re
 import sys
+from pathlib import Path
 
+from arabic_short_drama.contracts.character_lifecycle import (
+    CHARACTER_PRESENCE_RULES,
+    FRAME_PRESENCE_STATES,
+    validate_frame_presence_transition,
+)
+from arabic_short_drama.contracts.segment.common import (
+    CHARACTER_STATE_HEADERS,
+    DIALOGUE_CELL_RE,
+    LOCATION_STATE_HEADERS,
+    ORDERED_SHOT_HEADERS,
+    SPEECH_TRANSITION_HEADERS,
+)
 from arabic_short_drama.contracts.storyboard import (
+    POSITION_CHANGE_EXCEPTION_PREFIX,
+    STORYBOARD_SHOT_SIZES,
+    STRONG_RESET_SHOT_SIZES,
+    WIDE_EXCEPTION_SHOT_SIZES,
     StoryboardDocument,
     comma_values,
     table_after_heading,
@@ -17,7 +33,6 @@ from arabic_short_drama.contracts.storyboard import (
 from arabic_short_drama.core.json_io import load_json_object
 from arabic_short_drama.core.project_context import load_project_context
 from arabic_short_drama.core.speech_rate import SpeechRateError, require_speech_rate
-
 
 REQUIRED_HEADINGS = (
     "## Project Direction",
@@ -35,46 +50,6 @@ REQUIRED_SEGMENT_SUBHEADINGS = (
     "### Ordered Shots",
     "### Prompt Translation Notes",
 )
-ORDERED_SHOT_HEADERS = (
-    "Shot",
-    "Screenplay Shot",
-    "Shot Size",
-    "Transition and Camera",
-    "Subject Action and Expression",
-    "Space, Blocking and Gaze",
-    "Persistent Anchors",
-    "Lighting and Color",
-    "Dialogue and Dubbing Audio",
-    "Landing and Edit",
-)
-STORYBOARD_SHOT_SIZES = {
-    "extreme_close_up",
-    "close_up",
-    "medium_close_up",
-    "medium",
-    "medium_wide",
-    "wide",
-    "extreme_wide",
-}
-STRONG_RESET_SHOT_SIZES = {
-    "extreme_close_up",
-    "close_up",
-    "medium_close_up",
-}
-WIDE_EXCEPTION_SHOT_SIZES = {
-    "medium_wide",
-    "wide",
-    "extreme_wide",
-}
-POSITION_CHANGE_EXCEPTION_PREFIX = "position-change exception:"
-STRONG_RESET_CAMERA_RE = re.compile(
-    r"\b(?:new|changed|reverse|opposite|low|high|top-down|ground-level|profile|"
-    r"over-the-shoulder|pov)\b.{0,40}\b(?:angle|viewpoint|composition|camera|side)\b|"
-    r"\b(?:angle|viewpoint|composition|camera|side)\b.{0,40}\b"
-    r"(?:new|changed|reverse|opposite|low|high|top-down|ground-level|profile|"
-    r"over-the-shoulder|pov)\b",
-    re.IGNORECASE,
-)
 TIGHT_SCREENPLAY_SCALE_TO_STORYBOARD_SIZES = {
     "close_up": {"close_up", "extreme_close_up"},
     "extreme_close_up": {"extreme_close_up"},
@@ -85,16 +60,6 @@ TIGHT_SCREENPLAY_SCALE_TO_STORYBOARD_SIZES = {
         "extreme_close_up",
     },
 }
-LOCATION_STATE_HEADERS = (
-    "Location State Chain",
-    "Segment",
-    "Relationship",
-    "State Source",
-    "Temporal Evidence",
-    "World and Population Evidence",
-    "Persistent Anchors",
-    "Allowed Changes",
-)
 LOCATION_RELATIONSHIPS = {
     "independent",
     "adjacent_continuation",
@@ -102,35 +67,6 @@ LOCATION_RELATIONSHIPS = {
     "nonadjacent_revisit",
     "reset_with_reason",
 }
-CHARACTER_STATE_HEADERS = (
-    "Location State Chain",
-    "Segment",
-    "Screenplay Entity ID",
-    "Character Asset ID",
-    "State Source",
-    "Incoming Presence",
-    "Segment Presence Rule",
-    "Required Visible Shots",
-    "Allowed Occlusion",
-    "Position, Injury and Condition",
-    "Transition Cause",
-    "Outgoing Presence",
-)
-SPEECH_TRANSITION_HEADERS = (
-    "Transition ID",
-    "Segment",
-    "Line",
-    "Speaker and Mode",
-    "Trigger and Phrase Boundary",
-    "Listener and Mouth Behavior",
-    "J/L Cut and Visual Handoff",
-    "Voice and Ambience Continuity",
-)
-DIALOGUE_CELL_RE = re.compile(
-    r'(L-[0-9]{3,}); window=([0-9]+(?:\.[0-9]+)?)-'
-    r'([0-9]+(?:\.[0-9]+)?); speaker=([a-z0-9]+(?:-[a-z0-9]+)*); '
-    r'mode=([a-z_]+); transition=(T-[0-9]{3,}); text="([^"]+)"'
-)
 SCREENPLAY_STATE_HEADERS = (
     "Scene ID",
     "Segment ID",
@@ -143,20 +79,6 @@ SCREENPLAY_STATE_HEADERS = (
     "Transition Cause",
     "Outgoing Diegetic Presence",
 )
-FRAME_PRESENCE_STATES = {"visible", "present_offscreen", "occluded", "absent"}
-PRESENCE_RULES = {
-    "must_remain_visible",
-    "must_remain_present",
-    "enter",
-    "re_enter",
-    "reveal",
-    "conceal",
-    "exit",
-    "remain_absent",
-    "reset_with_reason",
-}
-
-
 class StoryboardValidationError(RuntimeError):
     pass
 
@@ -671,11 +593,22 @@ def _validate_character_state_plan(
             "Character Segment State Plan columns differ from the current contract"
         )
     ordered_shots = _ordered_shot_map(storyboard_text)
+    location_headers, location_rows = _table_after_heading(
+        storyboard_text, "## Location State Plan"
+    )
+    if tuple(location_headers) != LOCATION_STATE_HEADERS:
+        raise StoryboardValidationError(
+            "Location State Plan columns differ from the current contract"
+        )
+    location_by_segment = {
+        row[1]: {"chain": row[0], "relationship": row[2]}
+        for row in location_rows
+    }
     expected_segments = {
         f"segment-{index:03d}" for index in range(1, segment_count + 1)
     }
     authored: dict[tuple[str, str], dict[str, object]] = {}
-    latest_by_chain_entity: dict[tuple[str, str], dict[str, str]] = {}
+    authored_by_segment: dict[str, dict[str, dict[str, object]]] = {}
     for row in rows:
         (
             chain,
@@ -698,7 +631,7 @@ def _validate_character_state_plan(
             or not asset_id
             or incoming not in FRAME_PRESENCE_STATES
             or outgoing not in FRAME_PRESENCE_STATES
-            or rule not in PRESENCE_RULES
+            or rule not in CHARACTER_PRESENCE_RULES
         ):
             raise StoryboardValidationError(
                 f"{segment_id or 'unknown Segment'} has an invalid Character state row"
@@ -708,52 +641,88 @@ def _validate_character_state_plan(
             raise StoryboardValidationError(
                 f"{segment_id} repeats Character state for {entity_id}"
             )
+        location = location_by_segment.get(segment_id)
+        if location is None or chain != location["chain"]:
+            raise StoryboardValidationError(
+                f"{segment_id} {entity_id} Character state chain must equal its "
+                "Location State Chain"
+            )
         required = comma_values(required_cell)
         if any(item not in ordered_shots[segment_id] for item in required):
             raise StoryboardValidationError(
                 f"{segment_id} {entity_id} names an unknown required internal Shot"
             )
-        all_internal = list(ordered_shots[segment_id])
-        if rule == "must_remain_visible" and required != all_internal:
-            raise StoryboardValidationError(
-                f"{segment_id} {entity_id} must remain visible in every internal Shot"
-            )
-        if rule == "remain_absent" and (
-            incoming != "absent" or outgoing != "absent" or required
-        ):
-            raise StoryboardValidationError(
-                f"{segment_id} {entity_id} has an invalid absent hold"
-            )
         if not allowed_occlusion or not position_condition or not transition_cause:
             raise StoryboardValidationError(
                 f"{segment_id} {entity_id} has incomplete Character state authority"
             )
-        prior = latest_by_chain_entity.get((chain, entity_id))
-        if prior is None:
-            if source != "none":
-                raise StoryboardValidationError(
-                    f"{segment_id} {entity_id} has no earlier state in {chain}"
-                )
-        else:
-            if source != prior["segment_id"]:
-                raise StoryboardValidationError(
-                    f"{segment_id} {entity_id} must source {prior['segment_id']}"
-                )
-            if incoming != prior["outgoing"]:
-                raise StoryboardValidationError(
-                    f"{segment_id} {entity_id} incoming presence differs from its source"
-                )
-        latest_by_chain_entity[(chain, entity_id)] = {
-            "segment_id": segment_id,
-            "outgoing": outgoing,
-        }
         authored[key] = {
+            "chain": chain,
             "asset_id": asset_id,
+            "source": source,
             "incoming": incoming,
             "rule": rule,
             "required": required,
+            "transition_cause": transition_cause,
             "outgoing": outgoing,
         }
+        authored_by_segment.setdefault(segment_id, {})[entity_id] = authored[key]
+
+    latest_by_chain: dict[str, dict[str, dict[str, object]]] = {}
+    for location_row in location_rows:
+        chain, segment_id, relationship = location_row[:3]
+        if relationship == "reset_with_reason":
+            latest_by_chain[chain] = {}
+        latest = latest_by_chain.setdefault(chain, {})
+        current = authored_by_segment.get(segment_id, {})
+        missing_live = sorted(
+            entity_id
+            for entity_id, prior in latest.items()
+            if prior["outgoing"] != "absent" and entity_id not in current
+        )
+        if missing_live:
+            raise StoryboardValidationError(
+                f"{segment_id} silently drops characters still present in "
+                f"Location State Chain {chain}: {missing_live}"
+            )
+        all_internal = list(ordered_shots[segment_id])
+        for entity_id, actual in current.items():
+            prior = latest.get(entity_id)
+            source = str(actual["source"])
+            if prior is None:
+                if source != "none":
+                    raise StoryboardValidationError(
+                        f"{segment_id} {entity_id} has no earlier state in {chain}"
+                    )
+                prior_outgoing = None
+            else:
+                if source != prior["segment_id"]:
+                    raise StoryboardValidationError(
+                        f"{segment_id} {entity_id} must source "
+                        f"{prior['segment_id']}"
+                    )
+                if actual["incoming"] != prior["outgoing"]:
+                    raise StoryboardValidationError(
+                        f"{segment_id} {entity_id} incoming presence differs "
+                        "from its source"
+                    )
+                prior_outgoing = str(prior["outgoing"])
+            validate_frame_presence_transition(
+                segment_id=segment_id,
+                entity_id=entity_id,
+                rule=str(actual["rule"]),
+                incoming=str(actual["incoming"]),
+                outgoing=str(actual["outgoing"]),
+                required_visible_shots=list(actual["required"]),
+                all_shots=all_internal,
+                prior_outgoing=prior_outgoing,
+                transition_cause=str(actual["transition_cause"]),
+                error_type=StoryboardValidationError,
+            )
+            latest[entity_id] = {
+                "segment_id": segment_id,
+                "outgoing": actual["outgoing"],
+            }
 
     screenplay_text = (
         task_dir / "screenplay-writer/screenplay.md"
@@ -914,15 +883,6 @@ def validate_storyboard(task_dir: Path) -> dict:
             raise StoryboardValidationError(
                 f"{segment_id} Segment Direction must use Field | Value"
             )
-        direction = {row[0]: row[1] for row in direction_rows}
-        axis_value = direction["Eyeline Axis and Screen Direction"]
-        if not re.search(r"\baxis\b", axis_value, re.I) or not re.search(
-            r"\bscreen(?:-| )?(?:left|right|direction)\b", axis_value, re.I
-        ):
-            raise StoryboardValidationError(
-                f"{segment_id} Eyeline Axis and Screen Direction must name the "
-                "axis and a screen side/direction"
-            )
         reset_match = re.search(
             r"^\|\s*Coverage Reset Requirement\s*\|\s*(.+?)\s*\|\s*$",
             section,
@@ -956,11 +916,6 @@ def validate_storyboard(task_dir: Path) -> dict:
                 raise StoryboardValidationError(
                     f"{segment_id} must use exact Coverage Reset Requirement "
                     f"{expected_reset!r}"
-                )
-            if not STRONG_RESET_CAMERA_RE.search(ordered_rows[0][3]):
-                raise StoryboardValidationError(
-                    f"{segment_id} first reset Shot must describe a decisive new "
-                    "angle, viewpoint, composition, or camera side"
                 )
         elif reset_value != "not_required":
             raise StoryboardValidationError(

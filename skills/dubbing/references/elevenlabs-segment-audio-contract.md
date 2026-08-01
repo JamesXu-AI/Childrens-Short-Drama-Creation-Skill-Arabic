@@ -28,24 +28,29 @@ ambience and action sound, and every generated character voice is disposable.
 The Storyboard supplies hard speech bounds; detected Seedance speech is timing
 evidence only for `non_narration`.
 
-For each Segment, the Workflow generates three fresh takes after one bounded
-full-picture performance-direction decision. A multimodal Codex work order must
-watch and listen to all three at normal speed and either select one or reject the
-complete set. An unselected take may not update `production-record.json`. If all
-three fail, retry only bounded speech parameters from the same immutable picture;
-after three failed rounds, stop instead of weakening exact-text, voice, or timing
-authority.
+For each Segment, the Workflow first requires a complete, story-driven
+window/speed/stability/style decision for every cue, then generates three fresh
+takes. It measures all three against the approved voice reference before a
+multimodal Codex work order watches and listens at normal speed. The work order
+may select only an acoustically eligible take and must return a playback receipt;
+it otherwise rejects the complete set. An unselected take may not update
+`production-record.json`. If all three fail, retry only bounded speech parameters
+from the same immutable picture; after three failed rounds, stop instead of
+weakening exact-text, voice, or timing authority.
 
 ## Alignment method
 
 ```text
 Narration: silent Seedance picture + Storyboard exact Arabic cue + start/end
+    -> require reviewed story/picture performance settings for the cue
     -> derive pronunciation-only Arabic tts_text
     -> generate ElevenLabs Arabic narration
-    -> align natural phrases inside the Storyboard window
+    -> place natural phrases inside the reviewed Storyboard-bounded window
+       without stretching short narration to fill unused picture time
     -> mix over full-duration digital silence without changing picture
 
 Non-narration: Seedance native audio + Storyboard exact Arabic cue + start/end
+    -> require reviewed story/picture performance settings for the cue
     -> detect native character-speech intervals
     -> cut detected character-speech word intervals plus the final dialogue
        windows with bounded edge padding
@@ -56,9 +61,8 @@ Non-narration: Seedance native audio + Storyboard exact Arabic cue + start/end
     -> generate ElevenLabs Arabic dialogue with character timestamps
     -> derive word spans and natural phrase boundaries
     -> apply uniform cue-local atempo in the detected mouth-performance window
-    -> compress abnormal provider amplitude excursions inside each isolated
-       dialogue phrase, then normalize to -18 LUFS, 7 LU LRA, and -3 dBFS true
-       peak
+    -> combine phrases into one voice bus, apply one gentle 2:1 compressor and
+       normalize that voice bus to -20 LUFS, 11 LU LRA, and -3 dBFS true peak
     -> mix exact Arabic over the repaired Seedance-native track
     -> preserve the picture unchanged
 ```
@@ -88,8 +92,11 @@ When the raw tempo factor is below `0.75`, use `0.75` and leave the remaining
 window for the authored reaction or landing hold. A raw factor above `1.30` is an
 upstream timing defect.
 
-Frame review may set one cue's ElevenLabs request speed from `0.7` through
-`1.2` with `build_segment_audio.py --reviewed-cue-speed LINE_ID=SPEED`. If an
+Post-picture review must set every cue's ElevenLabs request speed from `0.7`
+through `1.2`, stability from `0.55` through `0.90`, style from `0.0` through
+`0.30`, and reviewed window through the corresponding `build_segment_audio.py`
+flags. Narration window edges may deviate from Storyboard authority by at most
+`0.75` seconds. If an
 already approved voice render still ends materially before a visibly slower
 mouth performance, a cue-local, pitch-preserving tempo repair down to `0.65`
 may be used only when its exact Arabic, final timing, unchanged voice ID, and
@@ -113,8 +120,9 @@ review can detect visible-mouth drift or any mixed-track leakage.
 - Reject timestamps whose characters do not reconstruct that exact `tts_text`;
   project word timing back onto the unchanged `exact_text`.
 - Hard-lock TTS to `eleven_multilingual_v2`, one neutral urban Riyadh Saudi
-  accent profile, stability at least `0.65`, similarity boost at least `0.80`,
-  and style at most `0.10`.
+  accent profile, similarity boost at least `0.80`, and the approved Voice ID.
+  The catalog owns identity settings; bounded post-picture direction owns only
+  cue stability `0.55`–`0.90` and style `0.0`–`0.30`.
 - Do not send `language_code=ar` to Multilingual v2 or claim that it locks an
   accent. Persist `language_code=ar` only as project metadata; the Saudi voice
   asset and its accent Prompt are the accent authority.
@@ -139,13 +147,14 @@ Map the Seedance video stream unchanged. Preserve Seedance audio unchanged
 outside dialogue-replacement intervals. Hard-mute the complete mixed Seedance
 track inside every removed interval with short boundary fades. Never loop,
 subtract channels, denoise, extract a residual, or generate replacement sound.
-Place exact phrase-aligned ElevenLabs Arabic over the silent dialogue interval
-and apply bounded dialogue compression followed by normalization to each
-isolated natural phrase before the mix, so one provider take cannot make later
-words materially quieter than earlier words. Compression uses a `-24 dB`
-threshold, `4:1` ratio, `5 ms` attack, `50 ms` release, and `12 dB` makeup. The
-phrase target is `-18 LUFS`, `7 LU` LRA, and `-3 dBFS` true peak; apply final
-peak limiting only to avoid clipping. Music remains forbidden.
+Place exact phrase-aligned ElevenLabs Arabic over the silent dialogue interval.
+Combine all cue phrases into one voice bus and apply one gentle `-20 dB`, `2:1`
+compressor with `15 ms` attack, `150 ms` release, and no makeup gain, followed by
+a `-20 LUFS`, `11 LU` LRA, `-3 dBFS` true-peak target. Do not normalize each
+phrase independently: story emphasis, breath, and energy differences must
+survive. Mix the processed voice bus with Seedance-native background afterward,
+so non-dialogue audio outside recorded cuts is not loudness-processed. Apply
+final peak limiting only to avoid clipping. Music remains forbidden.
 
 Downstream review and postproduction require these common fields:
 
@@ -157,7 +166,7 @@ dubbing.pronunciation_contract = arabic-exact-text-plus-derived-tashkeel
 dubbing.language_code_sent = false
 dubbing.speech_audio_source = elevenlabs_dubbed
 dubbing.elevenlabs_usage_scope = arabic_dialogue_only
-dubbing.elevenlabs_voice_settings_authority = dubbing_voice_catalog
+dubbing.elevenlabs_voice_settings_authority = dubbing_voice_catalog_identity_plus_post_picture_performance
 dubbing.elevenlabs_seed_policy = fresh_per_audio_build_persisted_per_cue_with_reviewed_override
 dubbing.dialogue_phrase_loudness_normalization.status = APPLIED | NOT_REQUIRED
 dubbing.elevenlabs_non_dialogue_request_count = 0
@@ -167,8 +176,14 @@ dubbing.seedance_speech_in_delivery = false
 dubbing.picture_frames_retimed = false
 dubbing.candidate_selection.candidate_index = 0 | 1 | 2
 dubbing.candidate_selection.candidate_count = 3
-dubbing.candidate_selection.selection_method = codex_normal_speed_audiovisual_comparison
+dubbing.candidate_selection.selection_method = acoustic_eligibility_then_codex_normal_speed_audiovisual_comparison
 ```
+
+Before selection, `.pending/dubbing/speech-candidates/.../candidate-voice-gates.json`
+must cover indices `0`, `1`, and `2`; its eligible indices are the only legal
+selection set. The selection work order must prove normal-speed playback of the
+target picture and all three candidates plus approved-reference and adjacent-
+continuity comparison.
 
 For `narration`: contract is `seedance-silent-picture-elevenlabs-narration`,
 sound effects source is `none`, alignment is

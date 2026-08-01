@@ -7,7 +7,6 @@ values are errors; no semantic field receives a default.
 
 from __future__ import annotations
 
-import hashlib
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +14,7 @@ from arabic_short_drama.core.contract_ids import (
     FINISH_POSTPRODUCTION_EVIDENCE_CONTRACT,
     POSTPRODUCTION_REPAIR_PLAN_CONTRACT,
 )
+from arabic_short_drama.core.hashing import sha256_file
 from arabic_short_drama.core.json_io import load_json_object
 
 DECISION_AUTHORITY = "editor-restoration-master-model"
@@ -27,17 +27,6 @@ class RepairPlanError(RuntimeError):
 
 def _load_json(path: Path, *, label: str) -> dict[str, Any]:
     return load_json_object(path, label=label, error_type=RepairPlanError)
-
-
-def _sha256_file(path: Path) -> str:
-    try:
-        digest = hashlib.sha256()
-        with path.open("rb") as handle:
-            for block in iter(lambda: handle.read(1024 * 1024), b""):
-                digest.update(block)
-        return digest.hexdigest()
-    except OSError as exc:
-        raise RepairPlanError(f"Cannot hash required file: {path}") from exc
 
 
 def _exact_keys(value: object, expected: set[str], *, label: str) -> dict[str, Any]:
@@ -365,7 +354,11 @@ def _validate_segment_plan(
     if provider_attempt_id != evidence_segment.get("provider_attempt_id"):
         raise RepairPlanError(f"{segment_id} provider attempt is stale")
     source = Path(str(getattr(record, "video_path"))).resolve()
-    if source_hash != _sha256_file(source):
+    if source_hash != sha256_file(
+        source,
+        error_type=RepairPlanError,
+        label="required file",
+    ):
         raise RepairPlanError(f"{segment_id} source media changed after evidence")
     duration = float(getattr(getattr(record, "probe"), "duration_seconds"))
 
@@ -1192,7 +1185,11 @@ def load_repair_plan(
         )
     if plan.get("decision_authority") != DECISION_AUTHORITY:
         raise RepairPlanError("Repair plan lacks Editor/Restoration Master authority")
-    if plan.get("evidence_manifest_sha256") != _sha256_file(evidence_path):
+    if plan.get("evidence_manifest_sha256") != sha256_file(
+        evidence_path,
+        error_type=RepairPlanError,
+        label="required file",
+    ):
         raise RepairPlanError("Repair plan references stale evidence")
     if plan.get("source_set_sha256") != evidence.get("source_set_sha256"):
         raise RepairPlanError("Repair plan source set differs from evidence")

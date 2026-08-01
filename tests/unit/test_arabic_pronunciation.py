@@ -13,8 +13,9 @@ DUBBING_SCRIPTS = REPOSITORY_ROOT / "skills" / "dubbing" / "scripts"
 sys.path.insert(0, str(DUBBING_SCRIPTS))
 
 from dubbing.arabic_segment import _source_word_spans  # noqa: E402
+from providers import elevenlabs  # noqa: E402
 
-from arabic_short_drama.core.arabic_pronunciation import (  # noqa: E402
+from arabic_short_drama.contracts.dubbing import (  # noqa: E402
     ACCENT_PROFILE_ID,
     ArabicPronunciationError,
     compile_arabic_tts_text,
@@ -22,7 +23,6 @@ from arabic_short_drama.core.arabic_pronunciation import (  # noqa: E402
     strip_arabic_diacritics,
     validate_arabic_tts_text,
 )
-from providers import elevenlabs  # noqa: E402
 
 
 class ArabicPronunciationTests(unittest.TestCase):

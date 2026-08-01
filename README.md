@@ -447,18 +447,23 @@ Prompt 自包含镜头顺序、动作、表演、精确阿语、嘴部状态、�
   --task-dir TASK_DIR
 ```
 
-只有 `first_full_prompt_gate=PASS` 与 `speech_rate_gate.status=PASS` 同时成立，再运行
-独立内部审计：
+只有 `first_full_prompt_gate=PASS` 与 `speech_rate_gate.status=PASS` 同时成立，Codex
+才逐段执行独立语义审计，并显式提交工单列出的每项 `PASS`/`FAIL` 判断：
 
 ```bash
 ./scripts/repo.py run \
   skills/virtual-production/scripts/audit_segment_prompts.py \
-  --task-dir TASK_DIR --all
+  --task-dir TASK_DIR \
+  --segment segment-NNN \
+  --review-summary "独立审计结论" \
+  --check three_section_structure=PASS \
+  ...为工单列出的每项检查分别传入 --check NAME=PASS|FAIL
 ```
 
-审计要求模型 Prompt 除 `@ImageN/@VideoN` 令牌外均为阿语，并检查三段式结构、八个
-核心要素、可读引用映射、每镜唯一主运镜、质量/防畸变兜底、Storyboard 权威和
-音频归属。Prompt、Storyboard、引用或规则变化都会使旧 PASS 失效。
+模型指令必须是英文，只有 `{...}` 中的精确对白是阿语。审计检查三段式结构、八个
+核心要素、可读引用映射、每镜唯一主运镜、角色生命周期、视线轴、嘴部/旁白归属、
+质量兜底、Storyboard 权威和音频归属。Python 只绑定哈希并验证记录结构，不能自动
+生成语义 PASS。Prompt、Storyboard、引用或规则变化都会使旧 PASS 失效。
 
 生成前预检当前段：
 

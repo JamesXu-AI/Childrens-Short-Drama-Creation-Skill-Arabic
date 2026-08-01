@@ -7,15 +7,33 @@ from pathlib import Path
 from typing import Any
 
 from arabic_short_drama.contracts.segment import storyboard_segment_rows
+from arabic_short_drama.core.contract_ids import (
+    DUBBING_CANDIDATE_VOICE_GATES_CONTRACT,
+)
 from arabic_short_drama.core.json_io import load_json_object
 from arabic_short_drama.workflow.model import ActionKind, WorkflowState
-from arabic_short_drama.workflow.runtime import WorkflowContext
+from arabic_short_drama.workflow.runtime import (
+    WorkflowContext,
+)
+from arabic_short_drama.workflow.runtime import (
+    event_result as _event_result,
+)
+from arabic_short_drama.workflow.runtime import (
+    event_token as _event_token,
+)
 from arabic_short_drama.workflow.stage import BaseStage
 
 REVIEWED_FLAGS = frozenset(
-    {"--reviewed-cue-window", "--reviewed-cue-speed", "--reviewed-cue-seed"}
+    {
+        "--reviewed-cue-window",
+        "--reviewed-cue-speed",
+        "--reviewed-cue-stability",
+        "--reviewed-cue-style",
+        "--reviewed-cue-seed",
+    }
 )
 INITIAL_REVIEWED_FLAGS = REVIEWED_FLAGS - {"--reviewed-cue-seed"}
+PERFORMANCE_REVIEW_FLAGS = INITIAL_REVIEWED_FLAGS
 VOICE_DECISION_FLAGS = frozenset({"--preview-index"})
 VOICE_SCRIPT = "skills/dubbing/scripts/generate_elevenlabs_role_voices.py"
 VOICE_REFERENCE_ROOT = Path("skills/dubbing/references")
@@ -25,20 +43,11 @@ DUBBING_CANDIDATE_COUNT = 3
 MAX_DUBBING_CANDIDATE_ROUNDS = 3
 
 
-def _event_result(event: dict[str, Any]) -> dict[str, Any]:
-    payload = event.get("payload", {})
-    result = payload.get("result", {}) if isinstance(payload, dict) else {}
-    return result if isinstance(result, dict) else {}
-
-
-def _event_token(event: dict[str, Any]) -> str:
-    return str(event.get("event_id", "event")).replace("-", "")[:16]
-
-
 def _review_arguments(
     event: dict[str, Any],
     *,
     allowed_flags: frozenset[str] = REVIEWED_FLAGS,
+    required_line_ids: tuple[str, ...] | None = None,
 ) -> tuple[str, ...]:
     payload = event.get("payload", {})
     raw = payload.get("result") if isinstance(payload, dict) else None
@@ -51,6 +60,7 @@ def _review_arguments(
         raise ValueError("Dubbing review must return exactly one arguments array")
     arguments: list[str] = []
     seen: set[tuple[str, str]] = set()
+    flags_by_line: dict[str, set[str]] = {}
     for row in rows:
         value = row[1] if isinstance(row, list) and len(row) == 2 else None
         line_id = value.partition("=")[0].strip() if isinstance(value, str) else ""
@@ -68,7 +78,27 @@ def _review_arguments(
                 "Every dubbing override must be one unique allowed flag and line ID"
             )
         seen.add((row[0], line_id))
+        flags_by_line.setdefault(line_id, set()).add(row[0])
         arguments.extend((row[0], row[1]))
+    incomplete = sorted(
+        line_id
+        for line_id, flags in flags_by_line.items()
+        if not PERFORMANCE_REVIEW_FLAGS.issubset(flags)
+    )
+    expected_lines = (
+        set(required_line_ids)
+        if required_line_ids is not None
+        else set(flags_by_line)
+    )
+    if (
+        incomplete
+        or set(flags_by_line) != expected_lines
+        or (required_line_ids is None and not flags_by_line)
+    ):
+        raise ValueError(
+            "Dubbing direction must provide window, speed, stability, and "
+            "style for every required line"
+        )
     return tuple(arguments)
 
 
@@ -95,22 +125,89 @@ def _voice_decision_arguments(event: dict[str, Any]) -> tuple[str, ...]:
     return tuple(str(item) for item in rows[0])
 
 
-def _candidate_decision(event: dict[str, Any]) -> int | None:
+def _candidate_gate_indices(path: Path, *, segment_id: str) -> tuple[int, ...]:
+    manifest = load_json_object(path, label="dubbing candidate voice gates")
+    candidates = manifest.get("candidates")
+    eligible = manifest.get("eligible_candidate_indices")
+    if (
+        manifest.get("contract") != DUBBING_CANDIDATE_VOICE_GATES_CONTRACT
+        or manifest.get("segment_id") != segment_id
+        or manifest.get("candidate_count") != DUBBING_CANDIDATE_COUNT
+        or not isinstance(candidates, list)
+        or len(candidates) != DUBBING_CANDIDATE_COUNT
+        or not isinstance(eligible, list)
+    ):
+        raise ValueError("Dubbing candidate voice-gate manifest is invalid")
+    expected_eligible: list[int] = []
+    seen: set[int] = set()
+    for candidate in candidates:
+        index = (
+            candidate.get("candidate_index")
+            if isinstance(candidate, dict)
+            else None
+        )
+        if (
+            isinstance(index, bool)
+            or not isinstance(index, int)
+            or not 0 <= index < DUBBING_CANDIDATE_COUNT
+            or index in seen
+            or candidate.get("status") not in {"PASS", "FAIL", "NOT_APPLICABLE"}
+            or not isinstance(candidate.get("blocks_selection"), bool)
+            or not isinstance(candidate.get("voice_identity_gate"), dict)
+        ):
+            raise ValueError("Dubbing candidate voice-gate rows are invalid")
+        seen.add(index)
+        if (
+            candidate["status"] in {"PASS", "NOT_APPLICABLE"}
+            and candidate["blocks_selection"] is False
+        ):
+            expected_eligible.append(index)
+    if seen != set(range(DUBBING_CANDIDATE_COUNT)) or eligible != sorted(
+        expected_eligible
+    ):
+        raise ValueError("Dubbing candidate eligibility is inconsistent")
+    return tuple(eligible)
+
+
+def _candidate_decision(
+    event: dict[str, Any],
+    *,
+    eligible_indices: tuple[int, ...],
+    minimum_review_seconds: float,
+) -> int | None:
     payload = event.get("payload", {})
     raw = payload.get("result") if isinstance(payload, dict) else None
     try:
         decision = json.loads(raw) if isinstance(raw, str) else None
     except json.JSONDecodeError as exc:
         raise ValueError("Dubbing candidate result is not valid JSON") from exc
-    if not isinstance(decision, dict) or set(decision) != {
+    expected_keys = {
         "result",
         "candidate_index",
-    }:
+        "reviewed_candidate_indices",
+        "normal_speed_review_seconds",
+        "approved_reference_compared",
+        "adjacent_continuity_compared",
+    }
+    if not isinstance(decision, dict) or set(decision) != expected_keys:
         raise ValueError(
-            "Dubbing candidate review must return result and candidate_index"
+            "Dubbing candidate review must return the complete playback receipt"
         )
     result = decision.get("result")
     candidate_index = decision.get("candidate_index")
+    reviewed_indices = decision.get("reviewed_candidate_indices")
+    review_seconds = decision.get("normal_speed_review_seconds")
+    if (
+        reviewed_indices != list(range(DUBBING_CANDIDATE_COUNT))
+        or isinstance(review_seconds, bool)
+        or not isinstance(review_seconds, (int, float))
+        or float(review_seconds) + 0.01 < float(minimum_review_seconds)
+        or decision.get("approved_reference_compared") is not True
+        or decision.get("adjacent_continuity_compared") is not True
+    ):
+        raise ValueError(
+            "Dubbing candidate review lacks complete normal-speed playback evidence"
+        )
     if result == "NO_ACCEPTABLE_CANDIDATE" and candidate_index is None:
         return None
     if (
@@ -118,9 +215,10 @@ def _candidate_decision(event: dict[str, Any]) -> int | None:
         or isinstance(candidate_index, bool)
         or not isinstance(candidate_index, int)
         or not 0 <= candidate_index < DUBBING_CANDIDATE_COUNT
+        or candidate_index not in eligible_indices
     ):
         raise ValueError(
-            "Selected dubbing candidate_index must be the integer 0, 1, or 2"
+            "Selected candidate must be an acoustically eligible index"
         )
     return candidate_index
 
@@ -346,6 +444,7 @@ class DubbingStage(BaseStage):
             result.append(
                 {
                     "segment_id": segment_id,
+                    "dialogue_cues": tuple(row.get("dialogue_cues", ())),
                     "directory": directory,
                     "record": directory / "production-record.json",
                     "source": directory / "seedance-source.mp4",
@@ -370,6 +469,7 @@ class DubbingStage(BaseStage):
         contract: Path,
         all_execution_inputs: tuple[Path, ...],
         states: list[dict[str, object]],
+        required_line_ids: tuple[str, ...],
     ):
         direction_prompt = context.repository_root / DIRECTION_PROMPT
         candidate_prompt = context.repository_root / CANDIDATE_REVIEW_PROMPT
@@ -391,7 +491,10 @@ class DubbingStage(BaseStage):
             inputs=direction_inputs,
             metadata={
                 "segment_id": segment_id,
-                "result_format": {"arguments": []},
+                "result_format": {
+                    "arguments": "window/speed/stability/style rows per line"
+                },
+                "required_line_ids": list(required_line_ids),
                 "allowed_flags": sorted(INITIAL_REVIEWED_FLAGS),
                 "creative_text_authority": "storyboard_exact_text",
                 "required_viewing": "complete_picture_set_then_target_segment",
@@ -422,6 +525,7 @@ class DubbingStage(BaseStage):
                 arguments = _review_arguments(
                     direction_event,
                     allowed_flags=allowed_flags,
+                    required_line_ids=required_line_ids,
                 )
             except ValueError as exc:
                 invalid = self.action(
@@ -433,7 +537,12 @@ class DubbingStage(BaseStage):
                     inputs=current_direction_inputs,
                     metadata={
                         "error": str(exc),
-                        "result_format": {"arguments": []},
+                        "result_format": {
+                            "arguments": (
+                                "window/speed/stability/style rows per line"
+                            )
+                        },
+                        "required_line_ids": list(required_line_ids),
                         "allowed_flags": sorted(allowed_flags),
                     },
                 )
@@ -548,6 +657,106 @@ class DubbingStage(BaseStage):
                         details={"segments": states},
                     )
 
+            candidate_gate_manifest = candidate_root / "candidate-voice-gates.json"
+            candidate_gate_arguments = tuple(
+                item
+                for index in range(DUBBING_CANDIDATE_COUNT)
+                for item in (
+                    "--candidate-video",
+                    f"{index}={context.display_path(candidate_videos[index])}",
+                    "--candidate-record",
+                    f"{index}={context.display_path(candidate_records[index])}",
+                )
+            )
+            measure_candidates = self.action(
+                context,
+                action_id=(
+                    f"dubbing.measure-candidates.{segment_id}.{direction_token}"
+                ),
+                kind=ActionKind.LOCAL_COMMAND,
+                summary=(
+                    f"Measure all {segment_id} candidates against approved "
+                    "voice references before listening selection."
+                ),
+                reason_code="DUBBING_CANDIDATE_VOICE_GATES_REQUIRED",
+                inputs=(
+                    context.repository_root
+                    / "skills/dubbing/scripts/prepare_candidate_voice_gates.py",
+                    context.repository_root
+                    / "skills/dubbing/assets/voice-identity-gate.json",
+                    context.repository_root / "workspace/voices/voices.json",
+                    *candidate_videos,
+                    *candidate_records,
+                ),
+                outputs=(candidate_gate_manifest,),
+                command=context.public_command(
+                    "skills/dubbing/scripts/prepare_candidate_voice_gates.py",
+                    "--task-dir",
+                    context.task_relative,
+                    "--segment-id",
+                    segment_id,
+                    *candidate_gate_arguments,
+                    "--output",
+                    context.display_path(candidate_gate_manifest),
+                ),
+                safe_to_execute=True,
+            )
+            measured = context.action_completed(
+                measure_candidates.action_id,
+                measure_candidates.input_digest,
+            )
+            if measured is None:
+                return self.stopped(
+                    state=WorkflowState.READY,
+                    reason_code="DUBBING_CANDIDATE_VOICE_GATES_REQUIRED",
+                    message=(
+                        f"{segment_id} candidates require acoustic eligibility "
+                        "measurement before listening selection."
+                    ),
+                    action=measure_candidates,
+                    details={"segments": states, "candidate_round": round_index},
+                )
+            try:
+                eligible_indices = _candidate_gate_indices(
+                    candidate_gate_manifest,
+                    segment_id=segment_id,
+                )
+                candidate_payloads = [
+                    load_json_object(path, label=f"{segment_id} candidate record")
+                    for path in candidate_records
+                ]
+                candidate_durations = [
+                    float(payload["picture_duration_seconds"])
+                    for payload in candidate_payloads
+                ]
+                if (
+                    not candidate_durations
+                    or max(candidate_durations) - min(candidate_durations) > 0.05
+                    or min(candidate_durations) <= 0.0
+                ):
+                    raise ValueError("Candidate picture durations are inconsistent")
+                minimum_review_seconds = (
+                    min(candidate_durations) * (DUBBING_CANDIDATE_COUNT + 1)
+                )
+            except (KeyError, TypeError, ValueError) as exc:
+                invalid_gates = self.action(
+                    context,
+                    action_id=measure_candidates.action_id,
+                    kind=ActionKind.CODEX_WORK_ORDER,
+                    summary="Repair invalid dubbing candidate voice-gate evidence.",
+                    reason_code="DUBBING_CANDIDATE_VOICE_GATES_INVALID",
+                    inputs=(candidate_gate_manifest, *candidate_records),
+                    outputs=(candidate_gate_manifest,),
+                    metadata={"error": str(exc)},
+                )
+                return self.stopped(
+                    state=WorkflowState.FAILED,
+                    reason_code="DUBBING_CANDIDATE_VOICE_GATES_INVALID",
+                    message=str(exc),
+                    action=invalid_gates,
+                    details={"segments": states, "candidate_round": round_index},
+                )
+
             candidate_review_inputs = (
                 candidate_prompt,
                 storyboard,
@@ -556,6 +765,7 @@ class DubbingStage(BaseStage):
                 *all_execution_inputs,
                 *candidate_videos,
                 *candidate_records,
+                candidate_gate_manifest,
             )
             review = self.action(
                 context,
@@ -572,13 +782,26 @@ class DubbingStage(BaseStage):
                 metadata={
                     "segment_id": segment_id,
                     "candidate_count": DUBBING_CANDIDATE_COUNT,
+                    "eligible_candidate_indices": list(eligible_indices),
+                    "minimum_normal_speed_review_seconds": round(
+                        minimum_review_seconds,
+                        3,
+                    ),
                     "result_format": {
                         "result": "SELECTED",
-                        "candidate_index": 0,
+                        "candidate_index": "eligible 0|1|2",
+                        "reviewed_candidate_indices": [0, 1, 2],
+                        "normal_speed_review_seconds": "number",
+                        "approved_reference_compared": True,
+                        "adjacent_continuity_compared": True,
                     },
                     "no_candidate_result": {
                         "result": "NO_ACCEPTABLE_CANDIDATE",
                         "candidate_index": None,
+                        "reviewed_candidate_indices": [0, 1, 2],
+                        "normal_speed_review_seconds": "number",
+                        "approved_reference_compared": True,
+                        "adjacent_continuity_compared": True,
                     },
                 },
             )
@@ -597,7 +820,11 @@ class DubbingStage(BaseStage):
                     details={"segments": states, "candidate_round": round_index},
                 )
             try:
-                selected_index = _candidate_decision(candidate_review)
+                selected_index = _candidate_decision(
+                    candidate_review,
+                    eligible_indices=eligible_indices,
+                    minimum_review_seconds=minimum_review_seconds,
+                )
             except ValueError as exc:
                 invalid = self.action(
                     context,
@@ -636,6 +863,7 @@ class DubbingStage(BaseStage):
                         source,
                         selected_video,
                         selected_record,
+                        candidate_gate_manifest,
                     ),
                     outputs=(record_path, video, embedding),
                     command=context.public_command(
@@ -648,6 +876,8 @@ class DubbingStage(BaseStage):
                         context.display_path(selected_video),
                         "--candidate-record",
                         context.display_path(selected_record),
+                        "--candidate-voice-gates",
+                        context.display_path(candidate_gate_manifest),
                         "--output",
                         context.display_path(video),
                         "--record-out",
@@ -683,6 +913,7 @@ class DubbingStage(BaseStage):
                 *all_execution_inputs,
                 *candidate_videos,
                 *candidate_records,
+                candidate_gate_manifest,
             )
             revise = self.action(
                 context,
@@ -698,7 +929,10 @@ class DubbingStage(BaseStage):
                 reason_code="DUBBING_SPEECH_ONLY_RETRY_REQUIRED",
                 inputs=revision_inputs,
                 metadata={
-                    "result_format": {"arguments": []},
+                    "result_format": {
+                        "arguments": "window/speed/stability/style rows per line"
+                    },
+                    "required_line_ids": list(required_line_ids),
                     "allowed_flags": sorted(REVIEWED_FLAGS),
                     "immutable": ["storyboard_text", "voice_id", "picture"],
                 },
@@ -812,6 +1046,11 @@ class DubbingStage(BaseStage):
                     contract=contract,
                     all_execution_inputs=all_execution_inputs,
                     states=states,
+                    required_line_ids=tuple(
+                        str(cue["line_id"])
+                        for cue in item["dialogue_cues"]
+                        if isinstance(cue, dict) and cue.get("line_id")
+                    ),
                 )
             if status == "GENERATED":
                 if not video.is_file() or not embedding.is_file():

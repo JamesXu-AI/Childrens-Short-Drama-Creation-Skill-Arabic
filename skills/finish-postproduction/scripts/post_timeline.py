@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -11,23 +10,24 @@ from typing import Any
 from finishing.plan import materialize_kept_ranges
 
 from arabic_short_drama.contracts.boundary import classify_boundary
+from arabic_short_drama.contracts.dubbing import (
+    dubbing_audio_policy_is_current,
+    has_current_arabic_pronunciation_contract,
+)
 from arabic_short_drama.contracts.screenplay import load_screenplay_file
 from arabic_short_drama.contracts.segment import (
-    dubbing_audio_policy_is_current,
+    SEGMENT_RE,
     load_execution_plan,
     parse_segment_script,
     sha256_json,
     storyboard_segment_rows,
-)
-from arabic_short_drama.core.arabic_pronunciation import (
-    has_current_arabic_pronunciation_contract,
 )
 from arabic_short_drama.core.contract_ids import (
     FINISH_DUBBED_AUDIO_TIMELINE_CONTRACT,
     FINISH_PICTURE_AUDIO_EDL_CONTRACT,
     GENERATED_SEGMENT_PRODUCTION_RECORD_CONTRACT,
 )
-from arabic_short_drama.core.json_io import load_json_object, write_json_atomic
+from arabic_short_drama.core.json_io import load_json_object, write_json_sorted
 from arabic_short_drama.core.project_context import load_project_context
 from arabic_short_drama.core.project_domain import (
     SPEECH_AUDIO_SOURCE,
@@ -41,7 +41,6 @@ from arabic_short_drama.media.probe import (
     stream_by_type,
 )
 
-SEGMENT_RE = re.compile(r"^segment-([0-9]{3})$")
 MAX_FINAL_RUNTIME_SECONDS = 240.0
 
 
@@ -571,10 +570,6 @@ def compile_timelines(
     return picture_edl, audio_timeline
 
 
-def _write_json(path: Path, payload: dict[str, Any]) -> None:
-    write_json_atomic(path, payload, sort_keys=True)
-
-
 def write_timeline_artifacts(
     task_dir: Path,
     picture_edl: dict[str, Any],
@@ -583,6 +578,6 @@ def write_timeline_artifacts(
     pending = task_dir.expanduser().resolve() / ".pending" / "finish-postproduction"
     edl_path = pending / "post-production" / "picture-audio-edl.json"
     audio_path = pending / "audio-timeline.json"
-    _write_json(edl_path, picture_edl)
-    _write_json(audio_path, audio_timeline)
+    write_json_sorted(edl_path, picture_edl)
+    write_json_sorted(audio_path, audio_timeline)
     return edl_path, audio_path

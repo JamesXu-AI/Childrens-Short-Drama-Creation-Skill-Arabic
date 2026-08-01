@@ -29,10 +29,16 @@ Write exactly:
 TASK_DIR/screenplay-writer/screenplay.md
 ```
 
-Read
-[story-to-screenplay prompt](references/prompts/story_to_screenplay_gen.md) and
+Select exactly one mode-owned authoring Prompt from validated `story.md`:
+
+- for `narration`, read
+  [Narration-First Arabic Screenplay Prompt](references/prompts/story_to_narration_screenplay_gen.md);
+- for `non_narration`, read
+  [Character-Dialogue Arabic Screenplay Prompt](references/prompts/story_to_character_dialogue_screenplay_gen.md).
+
+Also read the
 [production-script contract](references/screenplay-segment-contract.md) completely
-before authoring.
+before authoring. Never combine the two mode Prompts.
 
 ## Ownership
 
@@ -111,6 +117,23 @@ other visible character in listening or reaction behavior.
 In `narration`, split Scene Units only at natural narrator phrase/action/world
 boundaries; the narrator remains absent across every Segment.
 
+## Narration authorship and independent review
+
+For `narration`, exact narrator wording is a dedicated first-class screenplay
+task. The narration Prompt must decide what information is spoken, why the
+audience needs it at that point, which complementary visible beat supports it,
+and what changes after it. TTS and dubbing never author narration.
+
+After all structural screenplay gates pass, run the separate
+[Independent Narration Dramaturgy Review](references/prompts/narration_dramaturgy_review.md).
+It audits every Line for story fidelity, causal information order, line/visual-
+beat function, Arabic oral naturalness, narrator perspective and arc, and
+nonredundant speakability. `APPROVED` requires all six dimensions to pass.
+`REVISE` rewrites the same canonical `screenplay.md`; no narration plan, review
+file, JSON sidecar, or alternate text authority may be created. Any screenplay
+change invalidates the old receipt and requires fresh structural and narration
+review.
+
 ## Workflow
 
 1. Read the complete Story and determine premise, relationships, knowledge flow,
@@ -144,7 +167,9 @@ boundaries; the narrator remains absent across every Segment.
 
 12. Require `speech_rate_gate.status=PASS` for the complete screenplay. A fast
     line must be shortened or given more Shot time before downstream work.
-13. Reread the screenplay as one film. Validator success does not prove that a
+13. For `narration`, require the independent dramaturgy receipt after structural
+    gates and before Storyboard release.
+14. Reread the screenplay as one film. Validator success does not prove that a
     speech transition feels natural.
 
 Release only after all checks pass and the screenplay has no filler, speaker

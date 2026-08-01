@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import shutil
 import sys
@@ -17,8 +16,10 @@ if str(SOURCE_ROOT) not in sys.path:
     sys.path.insert(0, str(SOURCE_ROOT))
 
 from arabic_short_drama.core.contract_ids import (  # noqa: E402
+    DUBBING_CANDIDATE_VOICE_GATES_CONTRACT,
     VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONTRACT,
 )
+from arabic_short_drama.core.hashing import sha256_file as _sha256  # noqa: E402
 from arabic_short_drama.core.json_io import (  # noqa: E402
     load_json_object,
     write_json_atomic,
@@ -43,12 +44,90 @@ def _duration(probe: object, *, label: str) -> float:
     return duration
 
 
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for block in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
+def _selected_gate_evidence(
+    *,
+    manifest_path: Path,
+    segment_id: str,
+    candidate_index: int,
+    candidate_video: Path,
+    candidate_record: Path,
+) -> dict[str, str]:
+    manifest_path = manifest_path.expanduser().resolve(strict=True)
+    manifest = load_json_object(
+        manifest_path,
+        label="dubbing candidate voice gates",
+        error_type=DubbingCandidatePublishError,
+    )
+    eligible = manifest.get("eligible_candidate_indices")
+    candidates = manifest.get("candidates")
+    candidate_indices = (
+        [
+            row.get("candidate_index")
+            if isinstance(row, dict)
+            else None
+            for row in candidates
+        ]
+        if isinstance(candidates, list)
+        else []
+    )
+    if (
+        manifest.get("contract") != DUBBING_CANDIDATE_VOICE_GATES_CONTRACT
+        or manifest.get("segment_id") != segment_id
+        or manifest.get("candidate_count") != 3
+        or not isinstance(eligible, list)
+        or any(
+            isinstance(index, bool)
+            or not isinstance(index, int)
+            or index not in {0, 1, 2}
+            for index in eligible
+        )
+        or eligible != sorted(set(eligible))
+        or candidate_index not in eligible
+        or not isinstance(candidates, list)
+        or len(candidates) != 3
+        or candidate_indices != [0, 1, 2]
+    ):
+        raise DubbingCandidatePublishError(
+            "selected candidate is not eligible in the matching voice-gate manifest"
+        )
+    selected = next(
+        (
+            row
+            for row in candidates
+            if isinstance(row, dict)
+            and row.get("candidate_index") == candidate_index
+        ),
+        None,
+    )
+    gate = selected.get("voice_identity_gate") if isinstance(selected, dict) else None
+    if (
+        not isinstance(selected, dict)
+        or selected.get("status") not in {"PASS", "NOT_APPLICABLE"}
+        or selected.get("blocks_selection") is not False
+        or not isinstance(gate, dict)
+        or gate.get("contract") != VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONTRACT
+        or gate.get("segment_id") != segment_id
+        or gate.get("status") != selected.get("status")
+        or gate.get("blocks_acceptance") is not False
+        or gate.get("video_sha256") != _sha256(candidate_video)
+    ):
+        raise DubbingCandidatePublishError(
+            "selected candidate voice-gate evidence does not match its video"
+        )
+    if selected["status"] == "PASS":
+        authority = gate.get("arabic_dialogue_authority")
+        if (
+            not isinstance(authority, dict)
+            or authority.get("embedding_record_sha256")
+            != _sha256(candidate_record)
+        ):
+            raise DubbingCandidatePublishError(
+                "selected candidate voice gate does not match its dubbing record"
+            )
+    return {
+        "candidate_voice_gates_sha256": _sha256(manifest_path),
+        "candidate_voice_gate_status": str(selected["status"]),
+    }
 
 
 def publish_candidate(
@@ -57,6 +136,7 @@ def publish_candidate(
     candidate_index: int,
     candidate_video: Path,
     candidate_record: Path,
+    candidate_gate_manifest: Path,
     output: Path,
     record_out: Path,
     production_record_path: Path,
@@ -68,6 +148,13 @@ def publish_candidate(
     production_record_path = production_record_path.expanduser().resolve(strict=True)
     if candidate_video.stat().st_size <= 0:
         raise DubbingCandidatePublishError("selected candidate video is empty")
+    gate_evidence = _selected_gate_evidence(
+        manifest_path=candidate_gate_manifest,
+        segment_id=segment_id,
+        candidate_index=candidate_index,
+        candidate_video=candidate_video,
+        candidate_record=candidate_record,
+    )
 
     dubbing = load_json_object(
         candidate_record,
@@ -110,8 +197,12 @@ def publish_candidate(
     selection = {
         "candidate_index": candidate_index,
         "candidate_count": 3,
-        "selection_method": "codex_normal_speed_audiovisual_comparison",
+        "selection_method": (
+            "acoustic_eligibility_then_codex_normal_speed_"
+            "audiovisual_comparison"
+        ),
         "candidate_video_sha256": candidate_hash,
+        **gate_evidence,
     }
     published_dubbing = dict(dubbing)
     published_dubbing["candidate_selection"] = selection
@@ -161,6 +252,7 @@ def main() -> int:
     parser.add_argument("--candidate-index", required=True, type=int)
     parser.add_argument("--candidate-video", required=True, type=Path)
     parser.add_argument("--candidate-record", required=True, type=Path)
+    parser.add_argument("--candidate-voice-gates", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--record-out", required=True, type=Path)
     parser.add_argument("--production-record", required=True, type=Path)
@@ -171,6 +263,7 @@ def main() -> int:
             candidate_index=args.candidate_index,
             candidate_video=args.candidate_video,
             candidate_record=args.candidate_record,
+            candidate_gate_manifest=args.candidate_voice_gates,
             output=args.output,
             record_out=args.record_out,
             production_record_path=args.production_record,

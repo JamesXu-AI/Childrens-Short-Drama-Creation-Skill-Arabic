@@ -5,6 +5,15 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from arabic_short_drama.contracts.screenplay.boundaries import (
+    _validate_predecessor_inheritance_budget,
+    _validate_shot_scale_grammar,
+    validate_adjacent_visual_boundary_contract,
+    validate_cinematic_segment_contract,
+)
+from arabic_short_drama.contracts.screenplay.performance import (
+    _validate_performance,
+)
 from arabic_short_drama.contracts.screenplay.schema import (
     CHARACTER_STORY_ROLES,
     DRAMATIC_WORKLOADS,
@@ -18,36 +27,79 @@ from arabic_short_drama.contracts.screenplay.schema import (
     SCENE_ENTRY_BOUNDARIES,
     SLUGLINE_RE,
     TRANSITION_DESIGN_TYPES,
-    concrete as _concrete,
+)
+from arabic_short_drama.contracts.screenplay.schema import (
     present as _present,
-)
-from arabic_short_drama.contracts.screenplay.boundaries import (
-    _validate_predecessor_inheritance_budget,
-    _validate_shot_scale_grammar,
-    validate_adjacent_visual_boundary_contract,
-    validate_cinematic_segment_contract,
-)
-from arabic_short_drama.contracts.screenplay.performance import (
-    _validate_performance,
-)
-from arabic_short_drama.contracts.screenplay.speech import (
-    screenplay_speech_rate_gate,
 )
 from arabic_short_drama.contracts.screenplay.state import (
     _validate_character_scene_states,
 )
-from arabic_short_drama.core.speech_rate import analyze_speech
-from arabic_short_drama.core.validation import StoryVideoError
 from arabic_short_drama.core.project_domain import (
-    NON_NARRATION_MODE,
+    ASPECT_RATIO,
     NARRATION_MODES,
     NARRATION_ONLY_MODE,
-    ProjectDomainError,
+    NON_NARRATION_MODE,
+    PRODUCTION_TYPE,
     SPEECH_AUDIO_SOURCE,
+    SUPPORTED_RESOLUTIONS,
     TARGET_LANGUAGE,
+    ProjectDomainError,
     sound_effects_audio_source_for_narration_mode,
     validate_arabic_dialogue,
 )
+from arabic_short_drama.core.speech_rate import (
+    SpeechRateError,
+    analyze_speech,
+    require_speech_rate,
+)
+from arabic_short_drama.core.validation import StoryVideoError
+
+
+def screenplay_speech_rate_gate(screenplay: dict[str, Any]) -> dict[str, Any]:
+    """Validate every exact line against its owning screenplay Shot duration."""
+
+    lines: list[dict[str, Any]] = []
+    try:
+        for segment in screenplay["segments"]:
+            segment_id = segment["story_plan"]["segment_id"]
+            for shot in segment["shots"]:
+                dialogue = shot["dialogue"]
+                if dialogue is None:
+                    continue
+                result = require_speech_rate(
+                    line_id=dialogue["line_id"],
+                    text=dialogue["spoken_text_ar"],
+                    window_seconds=float(shot["duration_seconds"]),
+                    stage=f"screenplay {segment_id}/{shot['shot_id']}",
+                )
+                lines.append(
+                    {
+                        "segment_id": segment_id,
+                        "shot_id": shot["shot_id"],
+                        **result,
+                    }
+                )
+    except SpeechRateError as exc:
+        raise StoryVideoError(str(exc)) from exc
+    return {
+        "status": "PASS",
+        "stage": "screenplay_full",
+        "language": "Arabic",
+        "language_code": "ar",
+        "arabic_only_no_latin": "PASS",
+        "line_count": len(lines),
+        "maximum_arabic_words_per_second": 2.6,
+        "minimum_margin_seconds": round(
+            min(
+                (
+                    item["window_seconds"] - item["required_seconds"]
+                    for item in lines
+                ),
+                default=0.0,
+            ),
+            3,
+        ),
+    }
 
 
 def _validate_narration_mode(screenplay: dict[str, Any]) -> None:
@@ -178,13 +230,15 @@ def _validate_narration_mode(screenplay: dict[str, Any]) -> None:
 
 def validate_screenplay(screenplay: dict[str, Any]) -> None:
     production = screenplay["production_information"]
-    if production["Production Type"] != "arabic_short_drama":
+    if production["Production Type"] != PRODUCTION_TYPE:
         raise StoryVideoError(
-            "screenplay.md Production Type must be arabic_short_drama"
+            f"screenplay.md Production Type must be {PRODUCTION_TYPE}"
         )
-    if production["Aspect Ratio"] != "16:9":
-        raise StoryVideoError("screenplay.md Aspect Ratio must be 16:9")
-    if production["Resolution"] not in {"480p", "720p", "1080p", "4k"}:
+    if production["Aspect Ratio"] != ASPECT_RATIO:
+        raise StoryVideoError(
+            f"screenplay.md Aspect Ratio must be {ASPECT_RATIO}"
+        )
+    if production["Resolution"] not in SUPPORTED_RESOLUTIONS:
         raise StoryVideoError("screenplay.md Resolution is unsupported")
     if production["Speech Audio Source"] != SPEECH_AUDIO_SOURCE:
         raise StoryVideoError(
@@ -219,7 +273,7 @@ def validate_screenplay(screenplay: dict[str, Any]) -> None:
         "Opening Event",
         "Ending Event and Obligation",
     ):
-        if not _concrete(production[field]):
+        if not _present(production[field]):
             raise StoryVideoError(f"Production Information {field} must be concrete")
 
     characters = screenplay["characters"]
@@ -234,7 +288,7 @@ def validate_screenplay(screenplay: dict[str, Any]) -> None:
             raise StoryVideoError(
                 f"{item['screenplay_character_name_en']} has invalid Narration authority"
             )
-        if not _concrete(item["narrative_function_en"]) or not _concrete(item["description_en"]):
+        if not _present(item["narrative_function_en"]) or not _present(item["description_en"]):
             raise StoryVideoError(
                 f"{item['screenplay_character_name_en']} Character fields must be concrete"
             )
@@ -252,7 +306,7 @@ def validate_screenplay(screenplay: dict[str, Any]) -> None:
             if not _present(environment[field]):
                 raise StoryVideoError(f"{expected} {field} must be present")
         for field in ("environment_facts_en", "story_function_en"):
-            if not _concrete(environment[field]):
+            if not _present(environment[field]):
                 raise StoryVideoError(f"{expected} {field} must be concrete")
         for scene_id in environment["scene_ids_json"]:
             if scene_id in scene_environment:
@@ -276,7 +330,7 @@ def validate_screenplay(screenplay: dict[str, Any]) -> None:
             "entry_reason_en",
             "continuity_reference_reason_en",
         ):
-            if not _concrete(
+            if not _present(
                 scene[field], allow_none=field == "continuity_reference_reason_en"
             ):
                 raise StoryVideoError(f"{expected} {field} must be concrete")
@@ -298,7 +352,7 @@ def validate_screenplay(screenplay: dict[str, Any]) -> None:
             raise StoryVideoError(
                 f"Continuity State {index} must be {expected} with parent {expected_parent}"
             )
-        if not _concrete(state["changed_facts_en"]) or not _concrete(state["change_reason_en"]):
+        if not _present(state["changed_facts_en"]) or not _present(state["change_reason_en"]):
             raise StoryVideoError(f"{expected} needs concrete changed facts and reason")
 
     segments = screenplay["segments"]
@@ -321,7 +375,7 @@ def validate_screenplay(screenplay: dict[str, Any]) -> None:
         ):
             raise StoryVideoError(f"Continuity Boundary {index} is invalid")
         for field in ("dramatic_reason_en", "audio_handoff_en", "continuity_handoff_en"):
-            if not _concrete(boundary[field]):
+            if not _present(boundary[field]):
                 raise StoryVideoError(f"{expected} {field} must be concrete")
 
     runtime = 0

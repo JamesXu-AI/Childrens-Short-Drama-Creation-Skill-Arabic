@@ -11,6 +11,10 @@ import time
 import urllib.parse
 from typing import Any
 
+from arabic_short_drama.contracts.segment.common import (
+    SegmentRuntimeError,
+    validate_seedance_prompt_language,
+)
 from arabic_short_drama.providers import runtime as core
 
 TERMINAL_VIDEO_STATES = {"succeeded", "failed", "cancelled", "expired"}
@@ -39,6 +43,24 @@ def create_video_task(
     payload: dict[str, Any], *, timeout: int = core.DEFAULT_TIMEOUT
 ) -> dict[str, Any]:
     """Create a Seedance task from an already validated workflow payload."""
+    content = payload.get("content")
+    if not isinstance(content, list):
+        raise core.SeedMediaError("Seedance payload content must be a list")
+    for index, item in enumerate(content, start=1):
+        if not isinstance(item, dict) or item.get("type") != "text":
+            continue
+        prompt = item.get("text")
+        if not isinstance(prompt, str):
+            raise core.SeedMediaError(
+                f"Seedance text content {index} must contain a string"
+            )
+        try:
+            validate_seedance_prompt_language(
+                prompt,
+                label=f"Seedance payload text content {index}",
+            )
+        except SegmentRuntimeError as exc:
+            raise core.SeedMediaError(str(exc)) from exc
     core.require_environment(*SEEDANCE_CREATE_ENV)
     request_payload = dict(payload)
     request_payload.setdefault("model", model_id())
@@ -367,8 +389,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: list[str] | None = None) -> int:
-    return core.run_cli(build_parser(), argv)
+main = core.cli_entrypoint(build_parser)
 
 
 if __name__ == "__main__":

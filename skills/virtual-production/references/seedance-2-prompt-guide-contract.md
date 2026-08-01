@@ -13,11 +13,12 @@ Do not blur these operations in one Segment.
 ## References
 
 Declare every Storyboard provider token before its first use as
-`@ImageN (Arabic readable subject)` or `@VideoN (Arabic readable subject)`.
-All other model-facing prose is Arabic with no Latin letters. Follow every later
-token use immediately with a readable noun in parentheses. Give each image or
-video a single job: identity, appearance state, location, or recent temporal
-state. Internal asset IDs mean nothing to the provider and are forbidden.
+`@ImageN (English readable subject)` or `@VideoN (English readable subject)`.
+All model-facing instructions are English; Arabic is permitted only for exact
+spoken authority inside `{...}`. Follow every later token use immediately with
+the same English readable noun in parentheses. Give each image or video a single
+job: identity, appearance state, location, or recent temporal state. Internal
+asset IDs mean nothing to the provider and are forbidden.
 
 Do not treat a predecessor frame as identity authority. In `narration`, do not
 submit a positive reference for the external narrator. In `non_narration`, no
@@ -25,19 +26,22 @@ narrator/storyteller reference may exist.
 
 ## Ordered guide-performance shots
 
-Each Shot states exactly one Arabic-labeled dominant camera behavior, subject/action,
-setting/environment, and lighting/tone, followed by disposable audible
+Each Shot states exactly one English-labeled dominant camera behavior,
+`Character Presence` lock, subject/action, setting/environment, and
+lighting/tone, followed by disposable audible
 guide-performance ownership, background ambience/action effects, listener response, and edit
 landing. Never combine two camera-movement families in one Shot. Prefer natural
 event order over exact time ranges.
 
 Before Shot 1, state the exact visible-character economy, eyeline axis/screen
 directions, and close-up-led policy from the Storyboard. Begin every beat
-`اللقطة N: <Arabic rendering of exact shot_size>.` Keep one story-active subject or one
-speaker/listener pair visible whenever authority permits. Preserve A/B screen
+`Shot N: <Storyboard-authorized English shot size>.` Keep one story-active subject or one
+speaker/listener pair visible whenever authority permits. Copy the exact
+compiler-generated `Character Presence:` value into every Shot; never paraphrase
+or weaken it. Preserve A/B screen
 sides, opposed look directions, and the same camera side of the axis through
 reverses. ECU/CU/MCU dominate. A medium-wide/wide/extreme-wide beat is legal only
-as a literal `استثناء تغيير الموضع:` covering the shortest readable
+as a literal `Position-change exception:` covering the shortest readable
 entrance/exit/crossing/approach/retreat/mark-transfer interval before returning
 tight.
 

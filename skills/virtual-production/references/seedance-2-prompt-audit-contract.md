@@ -11,11 +11,11 @@ safe to show for human confirmation and submit to Seedance.
 ## Required order
 
 ```text
-الإعداد العام وخريطة المراجع:
-اللقطة 1: <حجم اللقطة العربي المطابق للوحة القصة>.
+Global Setup and Reference Map:
+Shot 1: <Storyboard-authorized English shot size>.
 ...
-اللقطة N: <حجم اللقطة العربي المطابق للوحة القصة>.
-الجودة والقيود:
+Shot N: <Storyboard-authorized English shot size>.
+Quality and Constraints:
 ```
 
 The global section locks operation, approved style, identities, environment,
@@ -26,16 +26,26 @@ second ranges are forbidden.
 Each Shot must state these labels exactly once:
 
 ```text
-سلوك الكاميرا المهيمن:
-الشخصية والفعل:
-المكان والبيئة:
-الإضاءة والنبرة:
+Dominant Camera Behavior:
+Storyboard Transition and Camera Authority:
+Character Presence:
+Subject and Action:
+Setting and Environment:
+Persistent Anchors:
+Lighting and Tone:
+Landing and Edit:
 ```
 
 The audit also requires the exact Storyboard camera, action/expression,
 space/blocking/gaze, persistent-anchor, lighting/color, and landing/edit
 authority inside its owning Shot block. A well-formed paraphrase that changes or
 omits authority still fails.
+
+`Character Presence:` is stricter than ordinary prose: its value must equal the
+compiler-generated per-Shot occupancy lock exactly. The audit rejects a Prompt
+that permits a character before an authored entrance/re-entry/reveal, silently
+drops a present character, or omits the visible path of an entrance,
+concealment, or exit.
 
 ## Eight core elements
 
@@ -79,22 +89,24 @@ Reject a Shot whose dominant-camera line names zero, two, or more families.
 The final section must include this exact directive:
 
 ```text
-وضوح سينمائي عالي التفاصيل؛ ثبات هوية الشخصية ووجهها وملابسها وتشريحها؛ ملامح وجه واضحة؛ من دون قفزات في الوجه أو أطراف زائدة أو اختراق للأجسام أو قصّ أو تشوه أو شعارات أو علامات مائية.
+High-detail cinematic clarity; stable character identity, face, clothing, and anatomy; readable facial features; no facial popping, extra limbs, object penetration, accidental cropping, distortion, logos, or watermarks.
 ```
 
 Do not claim a resolution such as 4K when the verified provider parameter selects
 another resolution.
 
-## Arabic audio ownership and replacement
+## English model Prompt and Arabic speech ownership
 
-The complete Prompt prose must be Arabic and contain no Latin letters except
-inside required `@ImageN`/`@VideoN` tokens. It must use the sole audited
-speech-replacement mode, include the exact directive selected by Narration Mode,
-and state the mode-selected audio policy. In `narration`, it must forbid all
-Seedance audio, reserve the invisible narrator for later exact ElevenLabs
-delivery, and keep every visible mouth closed. In `non_narration`, it must request
-native ambience/action sound and one disposable guide performance, require later
-voice replacement, and allow no narrator/voiceover/storytelling cue. The
+The complete model-facing Prompt must be English except for exact authored
+Arabic dialogue inside literal `{...}` braces. Every heading, reference noun,
+name, camera term, style term, operation, constraint, and audio instruction must
+remain English. It must use the sole audited speech-replacement mode, include the
+exact directive selected by Narration Mode, and state the mode-selected audio
+policy. In `narration`, it must forbid all Seedance audio, reserve the invisible
+narrator for later exact ElevenLabs delivery, and keep every visible mouth
+closed. In `non_narration`, it must request native ambience/action sound and one
+disposable guide performance, require later voice replacement, and allow no
+narrator/voiceover/storytelling cue. The
 immutable provider picture remains the sole virtual-production handoff. Complete
 picture review precedes all dubbing work.
 Music remains forbidden.
@@ -104,13 +116,29 @@ text. It must contain Arabic script, contain no Latin letters, and appear exactl
 once inside literal braces. An English line, bilingual line, transliteration, or
 legacy English validation result fails the audit.
 
+## Judgment boundary
+
+Codex, not Python, owns the semantic audit. The reviewer must read the unchanged
+Storyboard and complete Prompt and explicitly judge every required check. Python
+may validate exact structure, hashes, language characters, IDs, and record shape;
+it must never infer semantic equivalence from keywords or write default PASS
+values for Storyboard fidelity, the eight elements, character presence, eyeline
+direction, camera intent, mouth performance, or narrator ownership.
+
+The record contains one explicit `PASS` or `FAIL` for every check named by the
+current work order, including character lifecycle, eyeline/screen direction,
+cue/mouth delivery, and off-camera narrator ownership. Any `FAIL` blocks human
+confirmation and provider submission until the owning Prompt or upstream authority
+is corrected and the complete review is performed again.
+
 ## PASS record
 
 `seedance-prompt-internal-audit` records:
 
 - exact Prompt SHA-256;
 - source Storyboard SHA-256;
-- `language=Arabic`, `language_code=ar`, and each Arabic line's SHA-256;
+- `model_prompt_language=English`, `model_prompt_language_code=en`, spoken
+  `language=Arabic`, `language_code=ar`, and each Arabic line's SHA-256;
 - generation-time authoring and final-audit ruleset component hashes plus their
   combined SHA-256;
 - each hard-check result;

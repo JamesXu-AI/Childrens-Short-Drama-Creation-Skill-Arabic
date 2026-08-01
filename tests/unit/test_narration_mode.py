@@ -2,15 +2,15 @@ from __future__ import annotations
 
 import pytest
 
+from arabic_short_drama.contracts.dubbing import (
+    dubbing_audio_policy_is_current,
+)
 from arabic_short_drama.contracts.screenplay.validation import (
     _validate_narration_mode,
 )
-from arabic_short_drama.contracts.segment.audio import (
-    dubbing_audio_policy_is_current,
-)
 from arabic_short_drama.contracts.segment.common import (
-    ARABIC_SEEDANCE_DIALOGUE_REPLACEMENT_DIRECTIVE,
-    ARABIC_SEEDANCE_NARRATION_REPLACEMENT_DIRECTIVE,
+    SEEDANCE_DIALOGUE_REPLACEMENT_DIRECTIVE,
+    SEEDANCE_NARRATION_REPLACEMENT_DIRECTIVE,
     SegmentRuntimeError,
     seedance_audio_directive_for_narration_mode,
 )
@@ -215,15 +215,15 @@ def test_non_narration_rejects_narrator_or_storytelling_modes(
 def test_seedance_audio_directive_disables_narration_audio() -> None:
     directive = seedance_audio_directive_for_narration_mode("narration")
 
-    assert directive == ARABIC_SEEDANCE_NARRATION_REPLACEMENT_DIRECTIVE
-    assert "صوت سيدانس: ممنوع" in directive
-    assert "من دون أي مسار صوتي" in directive
-    assert "أفواه جميع الشخصيات المرئية مغلقة" in directive
+    assert directive == SEEDANCE_NARRATION_REPLACEMENT_DIRECTIVE
+    assert "Seedance audio: disabled" in directive
+    assert "no audio track" in directive
+    assert "every visible character keeps a closed mouth" in directive
     assert seedance_generate_audio_for_narration_mode("narration") is False
     assert seedance_generate_audio_for_narration_mode("non_narration") is True
     assert (
         seedance_audio_directive_for_narration_mode("non_narration")
-        == ARABIC_SEEDANCE_DIALOGUE_REPLACEMENT_DIRECTIVE
+        == SEEDANCE_DIALOGUE_REPLACEMENT_DIRECTIVE
     )
     with pytest.raises(SegmentRuntimeError, match="Unsupported narration mode"):
         seedance_audio_directive_for_narration_mode("unknown")

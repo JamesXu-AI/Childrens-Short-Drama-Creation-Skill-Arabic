@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 import re
 import threading
+from pathlib import Path
 from typing import Any
 
-from arabic_short_drama.core.json_io import load_json_object, write_json_atomic
+from arabic_short_drama.core.json_io import load_json_object, write_json_sorted
 from arabic_short_drama.core.paths import ProjectPaths
-
 
 REPOSITORY_ROOT = ProjectPaths.resolve(Path(__file__)).repository_root
 
@@ -35,8 +34,7 @@ def announce(message: str) -> None:
         print(message, flush=True)
 
 
-def write_json(path: Path, value: Any) -> None:
-    write_json_atomic(path, value, sort_keys=True)
+write_json = write_json_sorted
 
 
 def read_json(path: Path) -> dict[str, Any]:

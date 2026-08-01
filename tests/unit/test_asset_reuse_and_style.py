@@ -779,7 +779,7 @@ class AssetReuseAndStyleTests(unittest.TestCase):
                 "path_resolution": "repository_root_relative",
                 "assets": {"one": {"type": "prop"}},
             }
-            original_write = builder._write_json
+            original_write = builder.write_json_atomic
 
             def fail_ready_write(path: Path, value: object) -> None:
                 if Path(path).name == "assets.json.ready":
@@ -787,7 +787,7 @@ class AssetReuseAndStyleTests(unittest.TestCase):
                 original_write(path, value)
 
             with mock.patch.object(
-                builder, "_write_json", side_effect=fail_ready_write
+                builder, "write_json_atomic", side_effect=fail_ready_write
             ):
                 with self.assertRaisesRegex(
                     InitialProductionDesignError, "rolled back"

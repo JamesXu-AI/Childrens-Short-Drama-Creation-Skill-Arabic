@@ -7,6 +7,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from arabic_short_drama.contracts.segment import SEGMENT_RE
 from arabic_short_drama.core.contract_ids import FINISH_SUBTITLE_STYLE_CONTRACT
 from arabic_short_drama.core.json_io import load_json_object
 from arabic_short_drama.core.paths import ProjectPaths
@@ -22,8 +23,6 @@ SKILL_ROOT = (
 )
 
 DEFAULT_STYLE = SKILL_ROOT / "assets" / "subtitle-style.json"
-ASS_PLAY_RESOLUTION_HEIGHT = 288.0
-SEGMENT_RE = re.compile(r"^segment-([0-9]{3,})$")
 STYLE_KEYS = {
     "contract",
     "text_authority",
@@ -208,16 +207,6 @@ def _require_arabic_text(text: Any, *, context: str) -> str:
         return validate_arabic_dialogue(text, context=context)
     except ProjectDomainError as exc:
         raise SubtitleBuildError(str(exc)) from exc
-
-
-def _is_cjk(text: str) -> bool:
-    return any(
-        "\u3400" <= char <= "\u4dbf"
-        or "\u4e00" <= char <= "\u9fff"
-        or "\u3040" <= char <= "\u30ff"
-        or "\uac00" <= char <= "\ud7af"
-        for char in text
-    )
 
 
 def _wrap_cjk(text: str, limit: int, max_lines: int) -> str:
@@ -424,37 +413,6 @@ def _caption_chunks(
     if reconstructed != normalized:
         raise SubtitleBuildError("Caption splitting changed exact dialogue text.")
     return result
-
-
-def _caption_intervals(
-    start: float,
-    end: float,
-    chunks: list[tuple[str, str]],
-    *,
-    is_cjk: bool,
-    minimum_duration: float,
-) -> list[tuple[float, float]]:
-    duration = end - start
-    weights = [
-        len("".join(text.split())) if is_cjk else len(text.split())
-        for text, _ in chunks
-    ]
-    total_weight = sum(weights)
-    if not weights or total_weight <= 0:
-        raise SubtitleBuildError("Caption splitting produced an empty cue.")
-    durations = [duration * weight / total_weight for weight in weights]
-    if any(value + 1e-6 < minimum_duration for value in durations):
-        raise SubtitleBuildError(
-            "Exact subtitle needs multiple screens but its authored interval "
-            "is too short."
-        )
-    intervals: list[tuple[float, float]] = []
-    cursor = start
-    for index, value in enumerate(durations):
-        chunk_end = end if index == len(durations) - 1 else cursor + value
-        intervals.append((cursor, chunk_end))
-        cursor = chunk_end
-    return intervals
 
 
 def _minimum_display_interval(

@@ -8,7 +8,6 @@ from arabic_short_drama.contracts.screenplay.schema import (
     DIEGETIC_PRESENCE_STATES,
     SEGMENT_ID_RE,
     VISIBILITY_REQUIREMENTS,
-    concrete as _concrete,
     present as _present,
 )
 from arabic_short_drama.core.validation import StoryVideoError
@@ -61,12 +60,12 @@ def _validate_character_scene_states(screenplay: dict[str, Any]) -> None:
             raise StoryVideoError(
                 f"{segment_id} {entity_id} has an invalid State Source Segment"
             )
-        if not _concrete(row["position_injury_condition_en"]):
+        if not _present(row["position_injury_condition_en"]):
             raise StoryVideoError(
                 f"{segment_id} {entity_id} requires concrete position, injury, "
                 "and condition authority"
             )
-        if incoming != outgoing and not _concrete(row["transition_cause_en"]):
+        if incoming != outgoing and not _present(row["transition_cause_en"]):
             raise StoryVideoError(
                 f"{segment_id} {entity_id} diegetic transition needs a concrete cause"
             )

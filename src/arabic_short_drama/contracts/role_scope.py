@@ -56,31 +56,6 @@ ASSET_SLUG_RE = re.compile(r"[^a-z0-9]+")
 DEFAULT_ROLE_VISUAL_TYPE_LIMIT = 8
 
 
-def _english_identity_forms(name: str) -> set[str]:
-    """Return exact word forms that cannot reappear in a silent roster."""
-
-    words = re.findall(r"[a-z0-9]+", name.casefold())
-    if not words:
-        return set()
-    identity = words[-1]
-    forms = {identity, identity + "s"}
-    if identity.endswith(("s", "x", "z", "ch", "sh", "o")):
-        forms.add(identity + "es")
-    if len(identity) > 1 and identity.endswith("y") and identity[-2] not in "aeiou":
-        forms.add(identity[:-1] + "ies")
-    return forms
-
-
-def _individual_identity_named_in_member_type(
-    member_type: str, individual_character_names: list[str]
-) -> str | None:
-    words = set(re.findall(r"[a-z0-9]+", member_type.casefold()))
-    for name in individual_character_names:
-        if words & _english_identity_forms(name):
-            return name
-    return None
-
-
 def _role_visual_type_budget(
     entities: list[dict[str, Any]],
 ) -> dict[str, Any]:
@@ -372,24 +347,10 @@ def validate_character_performance_map(
                 f"{entity_id} appears in multiple Segments and must be recurring"
             )
     member_type_owner: dict[tuple[str, str], str] = {}
-    individual_character_names = [
-        entity["screenplay_character_name_en"]
-        for entity in entities.values()
-        if entity["entity_kind"] == "individual"
-    ]
     for entity_id, entity in entities.items():
         if entity["entity_kind"] != "anonymous_ensemble":
             continue
         for member_type in entity["ensemble_member_types_en"]:
-            forbidden_name = _individual_identity_named_in_member_type(
-                member_type, individual_character_names
-            )
-            if forbidden_name is not None:
-                raise StoryVideoError(
-                    f"Ensemble member type {member_type!r} repeats standalone portrait "
-                    f"identity/species {forbidden_name!r}; an independently portrayed "
-                    "identity/species is forbidden from every group roster"
-                )
             key = (entity["group_role_type_en"].casefold(), member_type.strip().casefold())
             if key in member_type_owner:
                 raise StoryVideoError(
@@ -533,7 +494,6 @@ def role_asset_scope_gate(task_dir: Path) -> dict[str, Any]:
         "contract": ROLE_ASSET_SCOPE_GATE_CONTRACT,
         "status": "PASS",
         "image_asset_generation": "UNLOCKED",
-        "detailed_screenplay_review": "COMPLETED_IN_WRITER_PREFLIGHT",
         "role_visual_type_budget": role_visual_type_budget,
         "individual_entities": [
             {

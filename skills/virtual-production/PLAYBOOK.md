@@ -33,30 +33,33 @@ Storyboard authority. Missing or conflicting information returns upstream; do
 not draft around it or silently fill it.
 
 The Segment Prompt is the complete instruction Seedance sees. Its entire
-model-facing prose must be Arabic. Latin letters are forbidden except inside the
-provider's required `@ImageN` and `@VideoN` reference tokens. It must:
+model-facing instruction prose must be English. Arabic is permitted only for
+exact authored speech inside literal `{...}` braces. It must:
 
-- use the ordered sections `الإعداد العام وخريطة المراجع:`, exact per-Shot
-  blocks, and `الجودة والقيود:`;
+- use the ordered sections `Global Setup and Reference Map:`, exact per-Shot
+  blocks, and `Quality and Constraints:`;
 - declare every Storyboard reference token before first use and give each token one
   readable responsibility; write `@ImageN (readable subject)` or
   `@VideoN (readable subject)` and follow every later token use immediately with
   a readable noun in parentheses;
 - reproduce the Storyboard operation, ordered internal shots, framing, action,
   blocking, gaze, light, narration-mode speech/mouth behavior, and landing state;
-- before Shot 1, translate the Storyboard direction faithfully under the exact
-  Arabic labels `اقتصاد الشخصيات الظاهرة:`,
-  `محور النظرات واتجاه الشاشة:`, and
-  `تغطية تقودها اللقطات القريبة:`; keep the actual frame to the fewest story-active
+- before Shot 1, compile the Storyboard direction faithfully under the exact
+  English labels `Visible Character Economy:`,
+  `Eyeline Axis and Screen Direction:`, and
+  `Close-up-led Coverage:`; keep the actual frame to the fewest story-active
   subjects and preserve A/B screen sides, opposed looks, axis line, and camera
   side;
-- begin each beat `اللقطة N: <Arabic rendering of the exact Storyboard shot_size>.`;
+- begin each beat `Shot N: <Storyboard-authorized English shot size>.`;
   ECU/CU/MCU must dominate,
   and any MWS/WS/EWS beat must repeat the literal
   `position-change exception:` with its start mark, path, landing mark, changed
   relation, and tight return;
-- state exactly one `سلوك الكاميرا المهيمن:`, `الشخصية والفعل:`,
-  `المكان والبيئة:`, and `الإضاءة والنبرة:` field in every Shot;
+- state exactly one `Dominant Camera Behavior:`, `Character Presence:`,
+  `Subject and Action:`, `Setting and Environment:`, and `Lighting and Tone:`
+  field in every Shot; copy the compiler-generated `Character Presence` value
+  exactly so pre-entry absence, entrance/re-entry/reveal, continued occupancy,
+  concealment, and exit cannot be weakened;
   select only one dominant camera family;
 - name the exact speaker for each line and put the exact Arabic words once in
   `{braces}`; in `narration`, forbid all Seedance audio, reserve the invisible
@@ -73,9 +76,9 @@ provider's required `@ImageN` and `@VideoN` reference tokens. It must:
   image/video; in `non_narration`, include no narrator or storytelling transition;
 - preserve exact 16:9 composition and use the exact mode-selected audio directive:
   - `narration`:
-    `صوت سيدانس: ممنوع؛ يولّد سيدانس الصورة فقط من دون أي مسار صوتي أو كلام أو أجواء أو مؤثرات أو موسيقى؛ يُضاف التعليق العربي الدقيق لاحقًا من إليفن لابز مع بقاء أفواه جميع الشخصيات المرئية مغلقة، وتُمنع الترجمات.`
+    `Seedance audio: disabled; generate visuals only with no audio track, speech, ambience, sound effects, or music; add the exact Arabic external voiceover later from ElevenLabs while every visible character keeps a closed mouth; no captions or subtitles.`
   - `non_narration`:
-    `صوت سيدانس: ينشئ المسار الصوتي الأصلي الكامل للأجواء والحركة، وتنطق الشخصية المرئية الحوار العربي لتوجيه حركة الفم؛ بعد التوليد يُحذف كل صوت شخصيات ويُستبدل بالحوار العربي الدقيق من إليفن لابز، وتُمنع الموسيقى والترجمات.`;
+    `Seedance audio: generate the complete original ambience and action track, and make each visible speaking character articulate only the exact Arabic dialogue inside braces as a lip-motion guide; after generation, remove all character voices and replace them with the exact Arabic dialogue from ElevenLabs; no music, captions, or subtitles.`;
 - state the screenplay's exact approved Visual Style; resolution is supplied as
   the selected provider parameter and defaults to 1080p only when not overridden;
 - forbid generated captions, paraphrased speech, duplicate characters, identity
@@ -84,9 +87,9 @@ provider's required `@ImageN` and `@VideoN` reference tokens. It must:
   appearance/disappearance, logos, and watermarks.
 - finish with the exact quality and anti-distortion fallback owned by
   the internal Prompt Audit Contract.
-- contain no Latin prose, English headings, English camera terms, English
-  character/location names, or English negative constraints; translate product
-  names as `سيدانس` and `إليفن لابز`.
+- contain no Arabic or Chinese instruction prose outside exact Arabic dialogue
+  braces; headings, camera terms, character/location names, visual style,
+  product names, and negative constraints remain English.
 
 Use natural event order, not provider-facing second ranges. Internal timing remains
 derived from the Storyboard for subtitle and edit math.
@@ -102,17 +105,26 @@ complete Prompt set:
 ```
 
 Require `first_full_prompt_gate=PASS` and the full Segment-Prompt
-`speech_rate_gate.status=PASS`. Then execute the independent internal gate before
-showing any Prompt for human confirmation:
+`speech_rate_gate.status=PASS`. Then Codex must independently read the unchanged
+Storyboard, Prompt, authoring contract, and audit contract. Python may bind hashes
+and validate the record shape, but it must not infer or auto-fill any semantic
+PASS. Record every explicit judgment for one Segment at a time before human
+confirmation:
 
 ```bash
 ./scripts/repo.py run \
   skills/virtual-production/scripts/audit_segment_prompts.py \
-  --task-dir TASK_DIR --all
+  --task-dir TASK_DIR \
+  --segment segment-NNN \
+  --review-summary "concise independent review result" \
+  --check three_section_structure=PASS \
+  ...one --check NAME=PASS|FAIL for every required check reported by the work order
 ```
 
-Require a fresh `seedance-prompt-internal-audit` PASS record for every
-Segment. Partial validation or a missing/stale audit never opens generation.
+If any check fails, revise the owning Prompt or return missing authority upstream,
+then perform a fresh complete review. Require a fresh
+`seedance-prompt-internal-audit` PASS record for every Segment. Partial validation,
+an auto-generated verdict, or a missing/stale audit never opens generation.
 
 Preflight one Segment:
 

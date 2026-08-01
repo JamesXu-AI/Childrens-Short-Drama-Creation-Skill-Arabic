@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import re
 from pathlib import Path
 from typing import Any
@@ -19,6 +18,7 @@ from arabic_short_drama.contracts.segment.handoff import load_segment_handoff
 from arabic_short_drama.core.contract_ids import (
     FINISH_POSTPRODUCTION_EVIDENCE_CONTRACT,
 )
+from arabic_short_drama.core.hashing import sha256_file
 from arabic_short_drama.core.json_io import load_json_object, write_json_atomic
 from arabic_short_drama.media.ffmpeg import MediaCommandError, run
 
@@ -38,17 +38,6 @@ _FREEZE_EVENT_RE = re.compile(
 
 class FinishEvidenceError(RuntimeError):
     """Raised when required real-media evidence cannot be generated."""
-
-
-def _sha256_file(path: Path) -> str:
-    try:
-        digest = hashlib.sha256()
-        with path.open("rb") as handle:
-            for block in iter(lambda: handle.read(1024 * 1024), b""):
-                digest.update(block)
-        return digest.hexdigest()
-    except OSError as exc:
-        raise FinishEvidenceError(f"Cannot hash evidence source: {path}") from exc
 
 
 def _production_record(task_dir: Path, segment_id: str) -> dict[str, Any]:
@@ -410,7 +399,11 @@ def generate_evidence(
     source_identity: list[dict[str, str]] = []
     for record in records:
         production = _production_record(task_dir, record.segment_name)
-        source_hash = _sha256_file(record.video_path)
+        source_hash = sha256_file(
+            record.video_path,
+            error_type=FinishEvidenceError,
+            label="evidence source",
+        )
         dialogue_cues = [
             cue
             for block in handoffs[record.segment_name]["timeline_blocks"]

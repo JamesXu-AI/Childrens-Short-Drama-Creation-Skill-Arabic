@@ -17,9 +17,11 @@ sys.path.insert(0, str(DUBBING_SCRIPTS))
 sys.path.insert(0, str(VIRTUAL_PRODUCTION_SCRIPTS))
 
 from build_segment_audio import (  # noqa: E402
+    _parse_reviewed_cue_floats,
     _parse_reviewed_cue_seeds,
     _parse_reviewed_cue_speeds,
 )
+from generation import seedance  # noqa: E402
 from generation.attempts import (  # noqa: E402
     generate_one,
 )
@@ -30,16 +32,22 @@ from generation.runner import (  # noqa: E402
 from preflight_segment import (  # noqa: E402
     _require_current_asset_department_gate,
 )
-from publish_dubbing_candidate import publish_candidate  # noqa: E402
+from publish_dubbing_candidate import (  # noqa: E402
+    DubbingCandidatePublishError,
+    publish_candidate,
+)
 
 from arabic_short_drama.contracts.segment import (  # noqa: E402
     SegmentRuntimeError,
 )
 from arabic_short_drama.core.contract_ids import (  # noqa: E402
     ARABIC_PRONUNCIATION_CONTRACT,
+    DUBBING_CANDIDATE_VOICE_GATES_CONTRACT,
     SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT,
     SEEDANCE_PROMPT_INTERNAL_AUDIT_CONTRACT,
+    VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONTRACT,
 )
+from arabic_short_drama.providers.runtime import SeedMediaError  # noqa: E402
 
 
 def _dubbing_record() -> dict[str, object]:
@@ -75,6 +83,65 @@ def _dubbing_record() -> dict[str, object]:
 
 
 class SegmentGenerationPipelineTests(unittest.TestCase):
+    def test_provider_boundary_rejects_non_english_prompt_instructions(self) -> None:
+        for prompt in (
+            "严格编辑 @Video1 and preserve every subject.",
+            "أنشئ فيديو cinematic with no extra characters.",
+        ):
+            with self.subTest(prompt=prompt):
+                with self.assertRaisesRegex(
+                    SeedMediaError,
+                    "must be English outside exact Arabic dialogue braces",
+                ):
+                    seedance.create_video_task(
+                        {"content": [{"type": "text", "text": prompt}]}
+                    )
+
+    def test_provider_boundary_rejects_non_arabic_text_hidden_in_braces(
+        self,
+    ) -> None:
+        with self.assertRaisesRegex(
+            SeedMediaError,
+            "braces may contain exact Arabic dialogue only",
+        ):
+            seedance.create_video_task(
+                {
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "Generate a close-up with {中文字幕}.",
+                        }
+                    ]
+                }
+            )
+
+    def test_provider_boundary_allows_exact_arabic_dialogue_inside_braces(
+        self,
+    ) -> None:
+        payload = {
+            "content": [
+                {
+                    "type": "text",
+                    "text": (
+                        "Generate a close-up and preserve the exact line "
+                        "{هذه جملة عربية واضحة.} as dialogue authority."
+                    ),
+                }
+            ]
+        }
+        with (
+            patch("generation.seedance.core.require_environment"),
+            patch("generation.seedance.model_id", return_value="seedance-test"),
+            patch("generation.seedance.api_key", return_value="key"),
+            patch(
+                "generation.seedance.core.request_json",
+                return_value={"id": "task-001"},
+            ),
+        ):
+            result = seedance.create_video_task(payload)
+
+        self.assertEqual(result["id"], "task-001")
+
     def test_preflight_blocks_invalid_visual_assets(self) -> None:
         failed = Mock(
             returncode=1,
@@ -135,6 +202,24 @@ class SegmentGenerationPipelineTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             _parse_reviewed_cue_seeds(["L-013=1", "L-013=2"])
 
+    def test_reviewed_performance_float_parser_enforces_bounds(self) -> None:
+        self.assertEqual(
+            _parse_reviewed_cue_floats(
+                ["L-013=0.18"],
+                option="--reviewed-cue-style",
+                minimum=0.0,
+                maximum=0.30,
+            ),
+            {"L-013": 0.18},
+        )
+        with self.assertRaises(ValueError):
+            _parse_reviewed_cue_floats(
+                ["L-013=0.31"],
+                option="--reviewed-cue-style",
+                minimum=0.0,
+                maximum=0.30,
+            )
+
     def test_reviewed_candidate_is_published_only_after_selection(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
@@ -153,6 +238,54 @@ class SegmentGenerationPipelineTests(unittest.TestCase):
                 json.dumps(dubbing),
                 encoding="utf-8",
             )
+            candidate_video_sha256 = hashlib.sha256(
+                candidate_video.read_bytes()
+            ).hexdigest()
+            candidate_record_sha256 = hashlib.sha256(
+                candidate_record.read_bytes()
+            ).hexdigest()
+            candidate_gate_manifest = root / "candidate-voice-gates.json"
+            candidate_gate_manifest.write_text(
+                json.dumps(
+                    {
+                        "contract": DUBBING_CANDIDATE_VOICE_GATES_CONTRACT,
+                        "segment_id": "segment-001",
+                        "candidate_count": 3,
+                        "eligible_candidate_indices": [1],
+                        "candidates": [
+                            {
+                                "candidate_index": index,
+                                "status": "PASS" if index == 1 else "FAIL",
+                                "blocks_selection": index != 1,
+                                "voice_identity_gate": {
+                                    "contract": (
+                                        VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONTRACT
+                                    ),
+                                    "segment_id": "segment-001",
+                                    "status": (
+                                        "PASS" if index == 1 else "FAIL"
+                                    ),
+                                    "blocks_acceptance": index != 1,
+                                    "video_sha256": (
+                                        candidate_video_sha256
+                                        if index == 1
+                                        else "not-selected"
+                                    ),
+                                    "arabic_dialogue_authority": {
+                                        "embedding_record_sha256": (
+                                            candidate_record_sha256
+                                            if index == 1
+                                            else "not-selected"
+                                        )
+                                    },
+                                },
+                            }
+                            for index in range(3)
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
             production_record = root / "production-record.json"
             production_record.write_text(
                 json.dumps(
@@ -166,11 +299,40 @@ class SegmentGenerationPipelineTests(unittest.TestCase):
             output = root / "published" / "video.mp4"
             record_out = root / "published" / "arabic-embedding-record.json"
 
+            blocked_manifest = json.loads(
+                candidate_gate_manifest.read_text(encoding="utf-8")
+            )
+            blocked_manifest["eligible_candidate_indices"] = []
+            candidate_gate_manifest.write_text(
+                json.dumps(blocked_manifest),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(
+                DubbingCandidatePublishError,
+                "not eligible",
+            ):
+                publish_candidate(
+                    segment_id="segment-001",
+                    candidate_index=1,
+                    candidate_video=candidate_video,
+                    candidate_record=candidate_record,
+                    candidate_gate_manifest=candidate_gate_manifest,
+                    output=output,
+                    record_out=record_out,
+                    production_record_path=production_record,
+                )
+            blocked_manifest["eligible_candidate_indices"] = [1]
+            candidate_gate_manifest.write_text(
+                json.dumps(blocked_manifest),
+                encoding="utf-8",
+            )
+
             result = publish_candidate(
                 segment_id="segment-001",
                 candidate_index=1,
                 candidate_video=candidate_video,
                 candidate_record=candidate_record,
+                candidate_gate_manifest=candidate_gate_manifest,
                 output=output,
                 record_out=record_out,
                 production_record_path=production_record,
@@ -180,6 +342,10 @@ class SegmentGenerationPipelineTests(unittest.TestCase):
             self.assertEqual(output.read_bytes(), candidate_video.read_bytes())
             selected = json.loads(record_out.read_text(encoding="utf-8"))
             self.assertEqual(selected["candidate_selection"]["candidate_index"], 1)
+            self.assertEqual(
+                selected["candidate_selection"]["candidate_voice_gate_status"],
+                "PASS",
+            )
             production = json.loads(production_record.read_text(encoding="utf-8"))
             self.assertEqual(production["status"], "GENERATED")
             self.assertEqual(

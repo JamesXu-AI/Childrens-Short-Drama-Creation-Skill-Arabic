@@ -3,6 +3,7 @@
 from arabic_short_drama.contracts.segment.common import (
     CAPABILITY_PROFILE_RELATIVE,
     SCRIPT_DIR_RELATIVE,
+    SEGMENT_RE,
     WHITE_MODEL_RESET_CONTRACT_RELATIVE,
     SegmentRuntimeError,
     read_json,
@@ -10,10 +11,6 @@ from arabic_short_drama.contracts.segment.common import (
     sha256_json,
     token_sort_key,
     write_json,
-)
-from arabic_short_drama.contracts.segment.audio import (
-    dubbing_audio_policy_is_current,
-    dubbing_contract_for_narration_mode,
 )
 from arabic_short_drama.contracts.segment.execution import (
     load_execution_plan,
@@ -25,6 +22,7 @@ from arabic_short_drama.contracts.segment.media import (
 )
 from arabic_short_drama.contracts.segment.prompt import parse_segment_script
 from arabic_short_drama.contracts.segment.prompt_audit import (
+    PROMPT_AUDIT_CHECKS,
     PROMPT_AUDIT_DIR_RELATIVE,
     PROMPT_AUDIT_RULESET_RELATIVE,
     PROMPT_AUTHORING_RULESET_RELATIVE,
@@ -40,15 +38,15 @@ from arabic_short_drama.contracts.segment.storyboard import (
 
 __all__ = [
     "CAPABILITY_PROFILE_RELATIVE",
+    "PROMPT_AUDIT_CHECKS",
     "PROMPT_AUDIT_DIR_RELATIVE",
     "PROMPT_AUDIT_RULESET_RELATIVE",
     "PROMPT_AUTHORING_RULESET_RELATIVE",
     "SCRIPT_DIR_RELATIVE",
+    "SEGMENT_RE",
     "WHITE_MODEL_RESET_CONTRACT_RELATIVE",
     "SegmentRuntimeError",
     "build_prompt_audit_record",
-    "dubbing_audio_policy_is_current",
-    "dubbing_contract_for_narration_mode",
     "extension_quality_reset_schedule",
     "load_execution_plan",
     "parse_segment_script",

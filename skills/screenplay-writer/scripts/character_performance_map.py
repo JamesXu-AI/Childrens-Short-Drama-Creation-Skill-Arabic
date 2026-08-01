@@ -10,10 +10,8 @@ from typing import Any
 
 from arabic_short_drama.contracts.role_scope import (
     MAP_RELATIVE_PATH,
-    _role_visual_type_budget,
     load_character_performance_map,
     role_asset_scope_gate,
-    validate_character_performance_map,
 )
 from arabic_short_drama.core.contract_ids import ROLE_ASSET_SCOPE_GATE_CONTRACT
 
@@ -28,7 +26,6 @@ def _validate_command(task_dir: Path) -> dict[str, Any]:
         "segment_count": len(value["scene_segment_calls"]),
         "role_asset_scope_gate": scope["status"],
         "image_asset_generation": scope["image_asset_generation"],
-        "detailed_screenplay_review": scope["detailed_screenplay_review"],
     }
 
 

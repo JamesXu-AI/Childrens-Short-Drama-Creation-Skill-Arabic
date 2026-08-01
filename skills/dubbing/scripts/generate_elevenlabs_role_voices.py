@@ -33,7 +33,7 @@ from voice_reference_generation import (
     validate_voice_authority,
 )
 
-from arabic_short_drama.core.arabic_pronunciation import (
+from arabic_short_drama.contracts.dubbing import (
     ACCENT_LOCK_PHRASE,
     ACCENT_PROFILE_ID,
     GRAMMATICAL_GENDER_POLICY,
@@ -50,6 +50,7 @@ from arabic_short_drama.core.json_io import (
     write_json_atomic,
 )
 from arabic_short_drama.core.project_context import load_project_context
+from arabic_short_drama.core.project_domain import ARABIC_SCRIPT_RE, LATIN_LETTER_RE
 from arabic_short_drama.providers import runtime as provider_runtime
 
 TTS_VOICE_SETTINGS = {
@@ -59,8 +60,6 @@ TTS_VOICE_SETTINGS = {
     "use_speaker_boost": True,
     "speed": 1.0,
 }
-ARABIC_RE = re.compile(r"[\u0600-\u06ff]")
-LATIN_RE = re.compile(r"[A-Za-z]")
 MAX_VOICE_DESIGN_SEED = 2147483647
 
 
@@ -95,7 +94,7 @@ def _speaking_characters(task_root: Path) -> list[dict[str, Any]]:
         entity_id = character["entity_id"]
         text = character["voice_sample_text_ar"]
         description = character["voice_description_en"]
-        if not ARABIC_RE.search(text) or LATIN_RE.search(text):
+        if not ARABIC_SCRIPT_RE.search(text) or LATIN_LETTER_RE.search(text):
             raise RoleVoiceGenerationError(
                 f"{entity_id} voice sample must be locked Arabic without Latin text"
             )

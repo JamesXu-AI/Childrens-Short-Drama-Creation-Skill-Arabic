@@ -551,6 +551,12 @@ def preflight_segment(
         )
         or project_policy.get("prompt_authoring_structure")
         != "three_section_eight_element"
+        or project_policy.get("model_prompt_language") != "English"
+        or project_policy.get("model_prompt_language_code") != "en"
+        or project_policy.get("model_prompt_language_policy")
+        != "english_except_exact_arabic_dialogue_inside_braces"
+        or project_policy.get("spoken_language") != "Arabic"
+        or project_policy.get("spoken_language_code") != "ar"
         or project_policy.get("reference_token_policy")
         != "stable_provider_order_with_readable_noun_after_every_use"
         or project_policy.get("prompt_internal_audit_required") is not True
@@ -666,6 +672,10 @@ def preflight_segment(
         "prompt_audit_contract": prompt_audit["contract"],
         "prompt_audit_status": prompt_audit["status"],
         "prompt_audit_ruleset_sha256": prompt_audit["ruleset_sha256"],
+        "model_prompt_language": prompt_audit["model_prompt_language"],
+        "model_prompt_language_code": prompt_audit[
+            "model_prompt_language_code"
+        ],
         "model_id": parameters["model"],
         "duration_seconds": parameters["duration"],
         "operation": plan["shooting_plan"]["operation"],
@@ -680,6 +690,15 @@ def preflight_segment(
             "identity_non_submission_roles", []
         ),
         "character_segment_state_count": len(character_states),
+        "appearance_transition_character_ids": [
+            item["character_asset_id"]
+            for item in character_states
+            if item.get("segment_presence_rule")
+            in {"enter", "re_enter", "reveal", "conceal", "exit"}
+        ],
+        "character_presence_lock_shot_count": len(
+            parsed["metadata"].get("presence_requirements_by_shot", {})
+        ),
         "must_remain_visible_character_ids": [
             item["character_asset_id"]
             for item in character_states

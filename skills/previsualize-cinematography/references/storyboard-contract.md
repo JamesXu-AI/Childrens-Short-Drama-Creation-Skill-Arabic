@@ -200,6 +200,28 @@ weight-bearing limit, and established mark. `Transition Cause` is `none` for a h
 and a concrete visible action, motivated cut, or declared ellipsis for every state
 change.
 
+The character row's `Location State Chain` must exactly equal its Segment's row
+in `Location State Plan`; lifecycle continuity may never be carried on a parallel
+character-only chain. Apply this complete transition truth table:
+
+| Rule | Required transition |
+| --- | --- |
+| `must_remain_visible` | `visible -> visible`; every internal Shot is required |
+| `must_remain_present` | same non-absent state -> same non-absent state; crop is not exit, and state changes use `reveal` or `conceal` |
+| `enter` | first row for this chain/entity only; `absent -> non-absent`; visible Shot and cause required |
+| `re_enter` | prior outgoing and current incoming are `absent`; outgoing becomes non-absent; visible Shot and cause required |
+| `reveal` | `present_offscreen` or `occluded -> visible`; visible Shot and cause required |
+| `conceal` | `visible -> present_offscreen` or `occluded`; visible transition Shot and cause required |
+| `exit` | non-absent -> `absent`; visible transition Shot and cause required |
+| `remain_absent` | `absent -> absent`; no visible Shot |
+| `reset_with_reason` | any authored reset transition with a non-empty reason |
+
+Required Shots remain in exact Shot order. Before an `enter`, `re_enter`, or
+`reveal` trigger, the character may not leak into frame as a body part, shadow,
+reflection, duplicate, or unexplained background figure. The transition Shot
+must show an ordered path or occluder release; a completed state appearing on the
+first frame is not evidence of a valid transition.
+
 ## Speech Transition Plan
 
 Use one row per screenplay Line, in exact Line order:
@@ -404,6 +426,9 @@ count, word count, vocabulary, or timing syntax.
 It must explicitly carry the Segment's minimum visible-character composition,
 eyeline axis and screen directions, close-up dominance, and every labeled
 position-change exception into the final Prompt.
+It must also tell virtual production to keep every model-facing instruction in
+English, preserve exact Arabic speech only inside literal braces, and copy each
+compiler-generated per-Shot `Character Presence` lock without paraphrase.
 
 Also state the media budget decision. Prefer four or five total provider references
 when sufficient and order identity-critical references first, but treat those as

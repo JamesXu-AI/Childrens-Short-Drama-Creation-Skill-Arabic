@@ -25,6 +25,7 @@ def main() -> int:
     parser.add_argument("--task-dir", type=Path, required=True)
     parser.add_argument("--segment", required=True)
     parser.add_argument("--video", type=Path)
+    parser.add_argument("--embedding-record", type=Path)
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     parser.add_argument("--record-out", type=Path)
     parser.add_argument("--production-record", type=Path)
@@ -34,6 +35,7 @@ def main() -> int:
             args.task_dir,
             args.segment,
             video_path=args.video,
+            embedding_record_path=args.embedding_record,
             config_path=args.config,
         )
         if args.record_out:

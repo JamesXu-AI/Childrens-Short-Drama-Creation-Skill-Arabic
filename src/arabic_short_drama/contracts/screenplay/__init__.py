@@ -7,11 +7,9 @@ from arabic_short_drama.contracts.screenplay.boundaries import (
 from arabic_short_drama.contracts.screenplay.parser import (
     parse_screenplay_markdown,
 )
-from arabic_short_drama.contracts.screenplay.speech import (
-    screenplay_speech_rate_gate,
-)
 from arabic_short_drama.contracts.screenplay.validation import (
     load_screenplay_file,
+    screenplay_speech_rate_gate,
     validate_screenplay,
 )
 

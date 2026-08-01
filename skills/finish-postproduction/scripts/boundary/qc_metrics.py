@@ -197,7 +197,6 @@ def measure_boundary(
     outgoing_path = Path(getattr(outgoing, "video_path"))
     incoming_path = Path(getattr(incoming, "video_path"))
     outgoing_probe = getattr(outgoing, "probe")
-    incoming_probe = getattr(incoming, "probe")
     outgoing_source_out = float(boundary["outgoing_source_out_seconds"])
     incoming_source_in = float(boundary["incoming_source_in_seconds"])
     if (

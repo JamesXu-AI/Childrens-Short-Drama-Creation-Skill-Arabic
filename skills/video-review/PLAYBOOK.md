@@ -128,7 +128,7 @@ ECU/CU/MCU.
 
 ## Output
 
-Return:
+Picture review returns:
 
 ```text
 NO_ISSUES
@@ -136,6 +136,11 @@ NO_ISSUES
 
 or a short list containing owner, Segment/time/location, observed problem,
 expected result, and smallest correction. Picture `NO_ISSUES` releases the exact
-attempt to dubbing only after the full picture set passes. Audio/AV `NO_ISSUES` is
-not final acceptance; the user still chooses accept, revise, retry, or stop for
-the current Segment. Only accepted dubbed Segments enter final assembly.
+attempt to dubbing only after the full picture set passes.
+
+Audio/AV review returns the exact structured playback receipt defined in
+`references/audio-av-review.md`. A bare `NO_ISSUES`, an incomplete receipt, or
+normal-speed review time below one blind listen plus two picture passes is
+invalid. Audio/AV `NO_ISSUES` is not final acceptance; the user still chooses
+accept, revise, retry, or stop for the current Segment. Only accepted dubbed
+Segments enter final assembly.

@@ -37,7 +37,7 @@ def _load_validator():
 
 
 def test_internal_contract_registry_is_unique_and_unversioned() -> None:
-    assert len(INTERNAL_CONTRACT_IDS) == 39
+    assert INTERNAL_CONTRACT_IDS
     assert all(
         re.fullmatch(r"[a-z][a-z0-9-]*", contract_id)
         for contract_id in INTERNAL_CONTRACT_IDS

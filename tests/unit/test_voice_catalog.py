@@ -21,6 +21,9 @@ from voice_casting import (  # noqa: E402
 from arabic_short_drama.contracts.asset_catalog import (  # noqa: E402
     load_asset_catalog,
 )
+from arabic_short_drama.contracts.dubbing import (  # noqa: E402
+    ACCENT_LOCK_PHRASE,
+)
 from arabic_short_drama.core.contract_ids import (  # noqa: E402
     DUBBING_VOICE_CASTING_CONTRACT,
     DUBBING_VOICE_CATALOG_CONTRACT,
@@ -28,9 +31,6 @@ from arabic_short_drama.core.contract_ids import (  # noqa: E402
     VOICE_GENERATION_AUTHORITY_CONTRACT,
 )
 from arabic_short_drama.core.validation import StoryVideoError  # noqa: E402
-from arabic_short_drama.core.arabic_pronunciation import (  # noqa: E402
-    ACCENT_LOCK_PHRASE,
-)
 
 
 def _voice(entity_id: str, voice_id: str) -> dict[str, object]:

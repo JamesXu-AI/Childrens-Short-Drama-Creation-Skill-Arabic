@@ -10,22 +10,26 @@ from typing import Any
 
 from providers import elevenlabs
 from voice_casting import (
+    MAX_NARRATION_WINDOW_ADJUSTMENT_SECONDS,
+    MAX_REVIEWED_STABILITY,
+    MAX_REVIEWED_STYLE,
+    MIN_REVIEWED_STABILITY,
+    MIN_REVIEWED_STYLE,
     VOICE_CATALOG_RELATIVE_PATH,
     VoiceCastingError,
     elevenlabs_voice_map,
     load_voice_catalog,
 )
-from arabic_short_drama.contracts.segment import sha256_json
-from arabic_short_drama.contracts.segment.audio import (
-    dubbing_contract_for_narration_mode,
-)
-from arabic_short_drama.contracts.segment.handoff import load_segment_handoff
-from arabic_short_drama.core.arabic_pronunciation import (
+
+from arabic_short_drama.contracts.dubbing import (
     ACCENT_PROFILE_ID,
     GRAMMATICAL_GENDER_POLICY,
     TTS_MODEL_ID,
+    dubbing_contract_for_narration_mode,
     strip_arabic_diacritics,
 )
+from arabic_short_drama.contracts.segment import sha256_json
+from arabic_short_drama.contracts.segment.handoff import load_segment_handoff
 from arabic_short_drama.core.contract_ids import (
     ARABIC_PRONUNCIATION_CONTRACT,
     SEEDANCE_CHARACTER_SPEECH_REPLACEMENT_CONTRACT,
@@ -57,14 +61,14 @@ SAMPLE_RATE_HZ = 48000
 PHRASE_EDGE_PADDING_SECONDS = 0.03
 PHRASE_FADE_SECONDS = 0.012
 PHRASE_BREAK_GAP_SECONDS = 0.18
-DIALOGUE_PHRASE_LOUDNESS_LUFS = -18.0
-DIALOGUE_PHRASE_LOUDNESS_RANGE_LU = 7.0
+DIALOGUE_PHRASE_LOUDNESS_LUFS = -20.0
+DIALOGUE_PHRASE_LOUDNESS_RANGE_LU = 11.0
 DIALOGUE_PHRASE_TRUE_PEAK_DBFS = -3.0
-DIALOGUE_COMPRESSOR_THRESHOLD_DB = -24.0
-DIALOGUE_COMPRESSOR_RATIO = 4.0
-DIALOGUE_COMPRESSOR_ATTACK_MS = 5.0
-DIALOGUE_COMPRESSOR_RELEASE_MS = 50.0
-DIALOGUE_COMPRESSOR_MAKEUP_DB = 12.0
+DIALOGUE_COMPRESSOR_THRESHOLD_DB = -20.0
+DIALOGUE_COMPRESSOR_RATIO = 2.0
+DIALOGUE_COMPRESSOR_ATTACK_MS = 15.0
+DIALOGUE_COMPRESSOR_RELEASE_MS = 150.0
+DIALOGUE_COMPRESSOR_MAKEUP_DB = 0.0
 MAX_WORDS_PER_PHRASE = 5
 MIN_TEMPO_FACTOR = 0.75
 MIN_MOUTH_WINDOW_TEMPO_FACTOR = 0.65
@@ -531,7 +535,10 @@ def _cue_phrase_plans(
     if can_fill_with_phrase_holds:
         tempo_factor = max(required_tempo_factor, 1.0)
     elif not fill_target_window:
-        tempo_factor = max(required_tempo_factor, MIN_TEMPO_FACTOR)
+        # Narration windows are maximum semantic envelopes. Preserve the
+        # provider's native delivery when it already fits, and leave the
+        # remaining picture time silent instead of stretching the line.
+        tempo_factor = max(required_tempo_factor, 1.0)
     rendered_span = source_span / tempo_factor
     phrase_hold_seconds = (
         max(0.0, target_span - rendered_span)
@@ -633,7 +640,7 @@ def _render_embedded_video(
             "[seedance_base]"
         )
     ]
-    labels = ["seedance_base"]
+    phrase_labels: list[str] = []
     for index, phrase in enumerate(phrase_plans, start=1):
         target_duration = float(phrase["target_end_seconds"]) - float(
             phrase["target_start_seconds"]
@@ -655,6 +662,17 @@ def _render_embedded_video(
             f"aresample={SAMPLE_RATE_HZ},"
             "aformat=sample_fmts=fltp:channel_layouts=stereo,"
             f"atempo={float(phrase['tempo_factor']):.8f},"
+            f"atrim=start=0:end={target_duration:.6f},"
+            f"afade=t=in:st=0:d={fade:.6f},"
+            f"afade=t=out:st={fade_out_start:.6f}:d={fade:.6f},"
+            f"adelay={delay_samples}S:all=1[{label}]"
+        )
+        phrase_labels.append(label)
+    if phrase_labels:
+        joined_phrases = "".join(f"[{label}]" for label in phrase_labels)
+        filters.append(
+            f"{joined_phrases}amix=inputs={len(phrase_labels)}:"
+            "duration=longest:normalize=0:dropout_transition=0,"
             f"acompressor=threshold={DIALOGUE_COMPRESSOR_THRESHOLD_DB:.1f}dB:"
             f"ratio={DIALOGUE_COMPRESSOR_RATIO:.1f}:"
             f"attack={DIALOGUE_COMPRESSOR_ATTACK_MS:.1f}:"
@@ -663,18 +681,18 @@ def _render_embedded_video(
             f"loudnorm=I={DIALOGUE_PHRASE_LOUDNESS_LUFS:.1f}:"
             f"LRA={DIALOGUE_PHRASE_LOUDNESS_RANGE_LU:.1f}:"
             f"TP={DIALOGUE_PHRASE_TRUE_PEAK_DBFS:.1f},"
-            f"atrim=start=0:end={target_duration:.6f},"
-            f"afade=t=in:st=0:d={fade:.6f},"
-            f"afade=t=out:st={fade_out_start:.6f}:d={fade:.6f},"
-            f"adelay={delay_samples}S:all=1[{label}]"
+            f"atrim=start=0:end={duration_seconds:.6f}[voice_bus]"
         )
-        labels.append(label)
-    joined = "".join(f"[{label}]" for label in labels)
-    filters.append(
-        f"{joined}amix=inputs={len(labels)}:duration=first:normalize=0:"
-        "dropout_transition=0,"
-        f"alimiter=limit=0.95,atrim=start=0:end={duration_seconds:.6f}[mix]"
-    )
+        filters.append(
+            "[seedance_base][voice_bus]"
+            "amix=inputs=2:duration=first:normalize=0:dropout_transition=0,"
+            f"alimiter=limit=0.95,atrim=start=0:end={duration_seconds:.6f}[mix]"
+        )
+    else:
+        filters.append(
+            "[seedance_base]"
+            f"alimiter=limit=0.95,atrim=start=0:end={duration_seconds:.6f}[mix]"
+        )
     temporary = output.with_name(f".{output.name}.arabic-embed.tmp.mp4")
     command.extend(
         [
@@ -903,12 +921,24 @@ def _apply_reviewed_cue_window(
             storyboard_start,
             float(detected_start),
         )
+    narration_adjustment_is_bounded = (
+        abs(reviewed_start - storyboard_start)
+        <= MAX_NARRATION_WINDOW_ADJUSTMENT_SECONDS
+        and abs(reviewed_end - storyboard_end)
+        <= MAX_NARRATION_WINDOW_ADJUSTMENT_SECONDS
+    )
     if (
         (
-            not allow_full_picture_window
-            and (
-                reviewed_start < earliest_reviewable_start
-                or reviewed_end > storyboard_end
+            (
+                not allow_full_picture_window
+                and (
+                    reviewed_start < earliest_reviewable_start
+                    or reviewed_end > storyboard_end
+                )
+            )
+            or (
+                allow_full_picture_window
+                and not narration_adjustment_is_bounded
             )
         )
         or reviewed_end > picture_duration
@@ -916,9 +946,10 @@ def _apply_reviewed_cue_window(
         or reviewed_end <= reviewed_start
     ):
         raise ArabicSegmentEmbeddingError(
-            f"{cue['line_id']} reviewed cue window must stay inside the "
-            "Storyboard dialogue window, the detected mouth-performance "
-            "onset, and picture duration."
+            f"{cue['line_id']} reviewed cue window must stay within "
+            f"{MAX_NARRATION_WINDOW_ADJUSTMENT_SECONDS:.2f}s of narration "
+            "Storyboard authority, or inside the Storyboard/detected mouth "
+            "window for character dialogue, and inside picture duration."
         )
     source_start = float(timing["target_start_seconds"])
     source_end = float(timing["target_end_seconds"])
@@ -1262,6 +1293,9 @@ def embed_arabic_segment(
     reviewed_cue_windows: dict[str, tuple[float, float]] | None = None,
     reviewed_cue_speeds: dict[str, float] | None = None,
     reviewed_cue_seeds: dict[str, int] | None = None,
+    reviewed_cue_stabilities: dict[str, float] | None = None,
+    reviewed_cue_styles: dict[str, float] | None = None,
+    require_reviewed_performance: bool = False,
 ) -> dict[str, Any]:
     """Add exact ElevenLabs speech under the mode-selected Seedance policy."""
 
@@ -1285,12 +1319,16 @@ def embed_arabic_segment(
     reviewed_cue_windows = reviewed_cue_windows or {}
     reviewed_cue_speeds = reviewed_cue_speeds or {}
     reviewed_cue_seeds = reviewed_cue_seeds or {}
+    reviewed_cue_stabilities = reviewed_cue_stabilities or {}
+    reviewed_cue_styles = reviewed_cue_styles or {}
     cue_line_ids = {str(cue["line_id"]) for cue in cues}
     unknown_reviewed_lines = sorted(
         (
             set(reviewed_cue_windows)
             | set(reviewed_cue_speeds)
             | set(reviewed_cue_seeds)
+            | set(reviewed_cue_stabilities)
+            | set(reviewed_cue_styles)
         )
         - cue_line_ids
     )
@@ -1299,6 +1337,21 @@ def embed_arabic_segment(
             f"{segment_id} reviewed cue windows name unknown lines: "
             + ", ".join(unknown_reviewed_lines)
         )
+    if require_reviewed_performance:
+        incomplete_performance = sorted(
+            line_id
+            for line_id in cue_line_ids
+            if line_id not in reviewed_cue_windows
+            or line_id not in reviewed_cue_speeds
+            or line_id not in reviewed_cue_stabilities
+            or line_id not in reviewed_cue_styles
+        )
+        if incomplete_performance:
+            raise ArabicSegmentEmbeddingError(
+                f"{segment_id} requires explicit post-picture window, speed, "
+                "stability, and style direction for every cue: "
+                + ", ".join(incomplete_performance)
+            )
     invalid_reviewed_speeds = sorted(
         line_id
         for line_id, speed in reviewed_cue_speeds.items()
@@ -1309,6 +1362,30 @@ def embed_arabic_segment(
             f"{segment_id} reviewed ElevenLabs cue speeds must stay between "
             f"{MIN_ELEVENLABS_SPEED} and 1.2: "
             + ", ".join(invalid_reviewed_speeds)
+        )
+    invalid_reviewed_stabilities = sorted(
+        line_id
+        for line_id, stability in reviewed_cue_stabilities.items()
+        if float(stability) < MIN_REVIEWED_STABILITY
+        or float(stability) > MAX_REVIEWED_STABILITY
+    )
+    if invalid_reviewed_stabilities:
+        raise ArabicSegmentEmbeddingError(
+            f"{segment_id} reviewed stability must stay between "
+            f"{MIN_REVIEWED_STABILITY} and {MAX_REVIEWED_STABILITY}: "
+            + ", ".join(invalid_reviewed_stabilities)
+        )
+    invalid_reviewed_styles = sorted(
+        line_id
+        for line_id, style in reviewed_cue_styles.items()
+        if float(style) < MIN_REVIEWED_STYLE
+        or float(style) > MAX_REVIEWED_STYLE
+    )
+    if invalid_reviewed_styles:
+        raise ArabicSegmentEmbeddingError(
+            f"{segment_id} reviewed style must stay between "
+            f"{MIN_REVIEWED_STYLE} and {MAX_REVIEWED_STYLE}: "
+            + ", ".join(invalid_reviewed_styles)
         )
     invalid_reviewed_seeds = sorted(
         line_id
@@ -1501,12 +1578,22 @@ def embed_arabic_segment(
             speaker_id = str(cue["speaker_entity_id"])
             voice_profile = voice_profiles[speaker_id]
             approved_voice_settings = voice_profile["voice_settings"]
+            line_id = str(cue["line_id"])
             reviewed_tts_speed = reviewed_cue_speeds.get(
-                str(cue["line_id"])
+                line_id
             )
             reviewed_tts_seed = reviewed_cue_seeds.get(
-                str(cue["line_id"])
+                line_id
             )
+            reviewed_stability = reviewed_cue_stabilities.get(line_id)
+            reviewed_style = reviewed_cue_styles.get(line_id)
+            performance_voice_settings = dict(approved_voice_settings)
+            if reviewed_stability is not None:
+                performance_voice_settings["stability"] = float(
+                    reviewed_stability
+                )
+            if reviewed_style is not None:
+                performance_voice_settings["style"] = float(reviewed_style)
             requested_tts_speed = (
                 float(reviewed_tts_speed)
                 if reviewed_tts_speed is not None
@@ -1518,7 +1605,7 @@ def embed_arabic_segment(
                 voice_id=voices[speaker_id],
                 speed=requested_tts_speed,
                 seed=reviewed_tts_seed,
-                voice_settings=approved_voice_settings,
+                voice_settings=performance_voice_settings,
                 timeout=request_timeout,
             )
             cue_seed = int(response["seed"])
@@ -1552,7 +1639,8 @@ def embed_arabic_segment(
                 source_reference_end - source_reference_start
             ) / target_span
             if (
-                reviewed_tts_speed is None
+                seedance_generate_audio
+                and reviewed_tts_speed is None
                 and required_tempo_factor < MIN_TEMPO_FACTOR
             ):
                 requested_tts_speed = max(
@@ -1564,7 +1652,7 @@ def embed_arabic_segment(
                     voice_id=voices[speaker_id],
                     speed=requested_tts_speed,
                     seed=cue_seed,
-                    voice_settings=approved_voice_settings,
+                    voice_settings=performance_voice_settings,
                     timeout=request_timeout,
                 )
                 tts_generation_count += 1
@@ -1583,7 +1671,7 @@ def embed_arabic_segment(
                     source_words=source_words,
                     source_duration=source_duration,
                     picture_duration=duration,
-                    fill_target_window=True,
+                    fill_target_window=seedance_generate_audio,
                     target_windows=target_windows,
                 )
             except ArabicSegmentEmbeddingError:
@@ -1598,7 +1686,7 @@ def embed_arabic_segment(
                     voice_id=voices[speaker_id],
                     speed=requested_tts_speed,
                     seed=cue_seed,
-                    voice_settings=approved_voice_settings,
+                    voice_settings=performance_voice_settings,
                     timeout=request_timeout,
                 )
                 tts_generation_count += 1
@@ -1616,7 +1704,7 @@ def embed_arabic_segment(
                     source_words=source_words,
                     source_duration=source_duration,
                     picture_duration=duration,
-                    fill_target_window=True,
+                    fill_target_window=seedance_generate_audio,
                     target_windows=target_windows,
                 )
             phrase_plans.extend(cue_phrases)
@@ -1661,6 +1749,19 @@ def embed_arabic_segment(
                     "approved_voice_settings_sha256": voice_profile[
                         "voice_settings_sha256"
                     ],
+                    "reviewed_performance_settings": {
+                        "authority": "storyboard_plus_post_picture_review",
+                        "base_stability": float(
+                            approved_voice_settings["stability"]
+                        ),
+                        "base_style": float(approved_voice_settings["style"]),
+                        "reviewed_stability": float(
+                            performance_voice_settings["stability"]
+                        ),
+                        "reviewed_style": float(
+                            performance_voice_settings["style"]
+                        ),
+                    },
                     "applied_voice_settings": response["voice_settings"],
                     "elevenlabs_generation_count": tts_generation_count,
                     "elevenlabs_speed_source": (
@@ -1739,15 +1840,15 @@ def embed_arabic_segment(
         "speech_audio_source": SPEECH_AUDIO_SOURCE,
         "sound_effects_audio_source": expected_sound_effects_source,
         "elevenlabs_usage_scope": "arabic_dialogue_only",
-        "elevenlabs_voice_settings_authority": "dubbing_voice_catalog",
+        "elevenlabs_voice_settings_authority": (
+            "dubbing_voice_catalog_identity_plus_post_picture_performance"
+        ),
         "elevenlabs_seed_policy": (
             "fresh_per_audio_build_persisted_per_cue_with_reviewed_override"
         ),
         "dialogue_phrase_loudness_normalization": {
             "status": "APPLIED" if phrase_plans else "NOT_REQUIRED",
-            "method": (
-                "ffmpeg_acompressor_then_loudnorm_per_natural_phrase"
-            ),
+            "method": "ffmpeg_voice_bus_gentle_compressor_then_loudnorm",
             "compressor_threshold_db": DIALOGUE_COMPRESSOR_THRESHOLD_DB,
             "compressor_ratio": DIALOGUE_COMPRESSOR_RATIO,
             "compressor_attack_ms": DIALOGUE_COMPRESSOR_ATTACK_MS,

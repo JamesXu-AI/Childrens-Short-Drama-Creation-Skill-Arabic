@@ -17,6 +17,12 @@ from dubbing import (  # noqa: E402
     ArabicSegmentEmbeddingError,
     embed_arabic_segment,
 )
+from voice_casting import (  # noqa: E402
+    MAX_REVIEWED_STABILITY,
+    MAX_REVIEWED_STYLE,
+    MIN_REVIEWED_STABILITY,
+    MIN_REVIEWED_STYLE,
+)
 
 from arabic_short_drama.core.contract_ids import (  # noqa: E402
     VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONTRACT,
@@ -79,6 +85,33 @@ def _parse_reviewed_cue_speeds(values: list[str]) -> dict[str, float]:
                 "Reviewed cue speed must stay between 0.7 and 1.2."
             )
         result[line_id.strip()] = speed
+    return result
+
+
+def _parse_reviewed_cue_floats(
+    values: list[str],
+    *,
+    option: str,
+    minimum: float,
+    maximum: float,
+) -> dict[str, float]:
+    result: dict[str, float] = {}
+    for value in values:
+        line_id, separator, number_text = value.partition("=")
+        line_id = line_id.strip()
+        if separator != "=" or not line_id or line_id in result:
+            raise ValueError(
+                f"Each {option} must be unique and use LINE_ID=VALUE."
+            )
+        try:
+            number = float(number_text)
+        except ValueError as exc:
+            raise ValueError(f"{option} must use a numeric value.") from exc
+        if number < minimum or number > maximum:
+            raise ValueError(
+                f"{option} must stay between {minimum} and {maximum}."
+            )
+        result[line_id] = number
     return result
 
 
@@ -148,6 +181,26 @@ def main() -> int:
             "repeat for additional cues. Omit to create a fresh seed."
         ),
     )
+    parser.add_argument(
+        "--reviewed-cue-stability",
+        action="append",
+        default=[],
+        metavar="LINE_ID=STABILITY",
+        help=(
+            "Use one story- and picture-reviewed ElevenLabs stability value; "
+            "repeat for additional cues."
+        ),
+    )
+    parser.add_argument(
+        "--reviewed-cue-style",
+        action="append",
+        default=[],
+        metavar="LINE_ID=STYLE",
+        help=(
+            "Use one story- and picture-reviewed ElevenLabs style value; "
+            "repeat for additional cues."
+        ),
+    )
     args = parser.parse_args()
     output_path = args.output.expanduser().resolve()
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -164,6 +217,18 @@ def main() -> int:
         reviewed_cue_seeds = _parse_reviewed_cue_seeds(
             args.reviewed_cue_seed
         )
+        reviewed_cue_stabilities = _parse_reviewed_cue_floats(
+            args.reviewed_cue_stability,
+            option="--reviewed-cue-stability",
+            minimum=MIN_REVIEWED_STABILITY,
+            maximum=MAX_REVIEWED_STABILITY,
+        )
+        reviewed_cue_styles = _parse_reviewed_cue_floats(
+            args.reviewed_cue_style,
+            option="--reviewed-cue-style",
+            minimum=MIN_REVIEWED_STYLE,
+            maximum=MAX_REVIEWED_STYLE,
+        )
         record = embed_arabic_segment(
             task_dir=args.task_dir.expanduser().resolve(strict=True),
             segment_id=args.segment_id,
@@ -175,6 +240,9 @@ def main() -> int:
             reviewed_cue_windows=reviewed_cue_windows,
             reviewed_cue_speeds=reviewed_cue_speeds,
             reviewed_cue_seeds=reviewed_cue_seeds,
+            reviewed_cue_stabilities=reviewed_cue_stabilities,
+            reviewed_cue_styles=reviewed_cue_styles,
+            require_reviewed_performance=True,
         )
     except (ArabicSegmentEmbeddingError, OSError, ValueError) as exc:
         parser.error(str(exc))

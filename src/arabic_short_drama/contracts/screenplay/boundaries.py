@@ -4,15 +4,18 @@ from __future__ import annotations
 
 from typing import Any
 
+from arabic_short_drama.contracts.boundary import EDITORIAL_CUT_TYPES
 from arabic_short_drama.contracts.screenplay.schema import (
     BEAT_ID_RE,
-    INHERITED_VISUAL_PHASE_RE,
-    STAGE_TABLEAU_RISK_RE,
     TIGHT_ATTENTION_VIEWS,
     WIDE_SCALE_VIEWS,
-    concrete as _concrete,
 )
-from arabic_short_drama.contracts.boundary import EDITORIAL_CUT_TYPES
+from arabic_short_drama.contracts.screenplay.schema import (
+    present as _present,
+)
+from arabic_short_drama.contracts.storyboard import (
+    POSITION_CHANGE_EXCEPTION_PREFIX,
+)
 from arabic_short_drama.core.validation import StoryVideoError
 
 
@@ -36,8 +39,10 @@ def validate_cinematic_segment_contract(
         "visual_progression",
         "exit_impulse",
     ):
-        if not _concrete(scene_contract.get(field)):
-            raise StoryVideoError(f"{segment_id} Scene contract {field} must be concrete")
+        if not _present(scene_contract.get(field)):
+            raise StoryVideoError(
+                f"{segment_id} Scene contract {field} must be authored and non-placeholder"
+            )
     if not isinstance(shots, list) or not shots:
         raise StoryVideoError(f"{segment_id} must contain at least one authored Shot Beat")
     known = known_beat_ids if known_beat_ids is not None else set()
@@ -46,8 +51,6 @@ def validate_cinematic_segment_contract(
         if not isinstance(beat_id, str) or not BEAT_ID_RE.fullmatch(beat_id) or beat_id in known:
             raise StoryVideoError(f"{segment_id} repeats or invalidates a Beat ID")
         known.add(beat_id)
-        if STAGE_TABLEAU_RISK_RE.search(str(shot.get("visual_action_en", ""))):
-            raise StoryVideoError(f"{segment_id} contains stage-tableau action language")
 
 
 def validate_adjacent_visual_boundary_contract(
@@ -67,18 +70,6 @@ def validate_adjacent_visual_boundary_contract(
         raise StoryVideoError(
             f"{segment_id} cannot use {incoming} across a Scene boundary"
         )
-    if incoming == "continuous_motion":
-        combined = " ".join(
-            [
-                boundary["continuity_handoff_en"],
-                predecessor_final_shot["completion_state_en"],
-                predecessor_final_shot["blocking_movement_en"],
-            ]
-        )
-        if not INHERITED_VISUAL_PHASE_RE.search(combined):
-            raise StoryVideoError(
-                f"{segment_id} continuous_motion must name its unfinished inherited phase"
-            )
     if incoming == "strong_coverage_reset":
         if predecessor_final_shot["completion_mode"] != "completed":
             raise StoryVideoError(
@@ -135,7 +126,9 @@ def _validate_shot_scale_grammar(segments: list[dict[str, Any]]) -> None:
         for index, shot in enumerate(shots):
             if shot["scale_view"] in WIDE_SCALE_VIEWS:
                 blocking = str(shot.get("blocking_movement_en", ""))
-                if not blocking.casefold().startswith("position-change exception:"):
+                if not blocking.casefold().startswith(
+                    POSITION_CHANGE_EXCEPTION_PREFIX
+                ):
                     raise StoryVideoError(
                         f"{shot['shot_id']} {shot['scale_view']} must prefix "
                         "Blocking / Movement with 'position-change exception:'"

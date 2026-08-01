@@ -3,18 +3,9 @@
 from __future__ import annotations
 
 from typing import Any
-from urllib.parse import urlsplit
 
 from arabic_short_drama.contracts.segment.common import SegmentRuntimeError
-
-
-def _require_http_uri(value: Any, label: str) -> str:
-    if not isinstance(value, str):
-        raise SegmentRuntimeError(f"{label} has no HTTP(S) URI")
-    parsed = urlsplit(value)
-    if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
-        raise SegmentRuntimeError(f"{label} has no HTTP(S) URI")
-    return value
+from arabic_short_drama.core.validation import require_http_uri
 
 
 def resolve_catalog_media(
@@ -43,7 +34,11 @@ def resolve_catalog_media(
         return {
             "asset_id": namespace,
             "asset_type": str(asset.get("type")),
-            "uri": _require_http_uri(uri, namespace),
+            "uri": require_http_uri(
+                uri,
+                namespace,
+                error_type=SegmentRuntimeError,
+            ),
         }
     raise SegmentRuntimeError(
         f"Catalog media cannot resolve provider role {provider_role}"

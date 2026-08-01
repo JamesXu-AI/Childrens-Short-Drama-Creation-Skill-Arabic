@@ -10,6 +10,8 @@ from arabic_short_drama.contracts.segment.prompt import (
     _prompt_dialogue_blocks,
 )
 from arabic_short_drama.contracts.segment.prompt_audit import (
+    PROMPT_AUDIT_CHECKS,
+    build_prompt_audit_record,
     require_audited_model_prompt,
     require_prompt_audit,
     write_prompt_audit_record,
@@ -34,6 +36,17 @@ def _parsed(prompt_hash: str = "prompt-current") -> dict[str, object]:
                 }
             ],
         },
+    }
+
+
+def _review(*, failed_check: str | None = None) -> dict[str, object]:
+    checks = {name: "PASS" for name in PROMPT_AUDIT_CHECKS}
+    if failed_check is not None:
+        checks[failed_check] = "FAIL"
+    return {
+        "judgment_authority": "codex_semantic_prompt_audit",
+        "review_summary": "Independent semantic review completed.",
+        "checks": checks,
     }
 
 
@@ -65,6 +78,7 @@ class SeedancePromptAuditTests(unittest.TestCase):
                 written = write_prompt_audit_record(
                     task_dir,
                     "segment-001",
+                    review=_review(),
                 )
                 accepted = require_prompt_audit(task_dir, parsed)
         self.assertEqual(
@@ -78,10 +92,11 @@ class SeedancePromptAuditTests(unittest.TestCase):
             accepted["checks"]["arabic_dialogue_only_no_latin"],
             "PASS",
         )
-        self.assertEqual(accepted["model_prompt_language"], "Arabic")
+        self.assertEqual(accepted["model_prompt_language"], "English")
+        self.assertEqual(accepted["model_prompt_language_code"], "en")
         self.assertEqual(
             accepted["checks"][
-                "full_model_prompt_arabic_only_no_latin_except_provider_tokens"
+                "full_model_prompt_english_except_exact_arabic_dialogue"
             ],
             "PASS",
         )
@@ -95,7 +110,11 @@ class SeedancePromptAuditTests(unittest.TestCase):
                 "parse_segment_script",
                 return_value=_parsed("prompt-current"),
             ):
-                write_prompt_audit_record(task_dir, "segment-001")
+                write_prompt_audit_record(
+                    task_dir,
+                    "segment-001",
+                    review=_review(),
+                )
             changed = _parsed("prompt-changed")
             with mock.patch(
                 "arabic_short_drama.contracts.segment.prompt_audit."
@@ -134,7 +153,11 @@ class SeedancePromptAuditTests(unittest.TestCase):
                     side_effect=ruleset_hash,
                 ),
             ):
-                write_prompt_audit_record(task_dir, "segment-001")
+                write_prompt_audit_record(
+                    task_dir,
+                    "segment-001",
+                    review=_review(),
+                )
                 rulesets["authoring"] = "author-changed"
                 with self.assertRaisesRegex(
                     SegmentRuntimeError,
@@ -154,6 +177,7 @@ class SeedancePromptAuditTests(unittest.TestCase):
                 record = write_prompt_audit_record(
                     task_dir,
                     "segment-001",
+                    review=_review(),
                 )
             require_audited_model_prompt(
                 record,
@@ -188,7 +212,50 @@ class SeedancePromptAuditTests(unittest.TestCase):
                     write_prompt_audit_record(
                         Path(temporary),
                         "segment-001",
+                        review=_review(),
                     )
+
+    def test_audit_builder_requires_explicit_complete_model_review(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            with mock.patch(
+                "arabic_short_drama.contracts.segment.prompt_audit."
+                "parse_segment_script",
+                return_value=_parsed(),
+            ):
+                with self.assertRaisesRegex(
+                    SegmentRuntimeError,
+                    "explicitly judge every required semantic check",
+                ):
+                    build_prompt_audit_record(
+                        Path(temporary),
+                        "segment-001",
+                        review={
+                            "judgment_authority": "codex_semantic_prompt_audit",
+                            "review_summary": "Incomplete review.",
+                            "checks": {"three_section_structure": "PASS"},
+                        },
+                    )
+
+    def test_failed_model_judgment_cannot_unlock_internal_gate(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            task_dir = Path(temporary)
+            parsed = _parsed()
+            with mock.patch(
+                "arabic_short_drama.contracts.segment.prompt_audit."
+                "parse_segment_script",
+                return_value=parsed,
+            ):
+                record = write_prompt_audit_record(
+                    task_dir,
+                    "segment-001",
+                    review=_review(failed_check="storyboard_authority_no_silent_invention"),
+                )
+                self.assertEqual(record["status"], "FAIL")
+                with self.assertRaisesRegex(
+                    SegmentRuntimeError,
+                    "missing, stale, or failed",
+                ):
+                    require_prompt_audit(task_dir, parsed)
 
 
 if __name__ == "__main__":

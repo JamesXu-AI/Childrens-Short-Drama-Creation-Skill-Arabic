@@ -7,8 +7,6 @@ from typing import Any
 
 PRODUCTION_TYPE = "arabic_short_drama"
 ASPECT_RATIO = "16:9"
-DEFAULT_RESOLUTION = "1080p"
-DEFAULT_VISUAL_STYLE = "3D Healing Animation"
 SUPPORTED_RESOLUTIONS = frozenset({"480p", "720p", "1080p", "4k"})
 NARRATION_ONLY_MODE = "narration"
 NON_NARRATION_MODE = "non_narration"

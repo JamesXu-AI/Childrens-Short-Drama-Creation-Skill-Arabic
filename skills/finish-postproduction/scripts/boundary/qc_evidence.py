@@ -29,7 +29,6 @@ def _render_strict_sample(
     tail = float(strict["tail_seconds"])
     head = float(strict["head_seconds"])
     outgoing_probe = getattr(outgoing, "probe")
-    incoming_probe = getattr(incoming, "probe")
     width = int(getattr(outgoing_probe, "width"))
     height = int(getattr(outgoing_probe, "height"))
     if width <= 0 or height <= 0:

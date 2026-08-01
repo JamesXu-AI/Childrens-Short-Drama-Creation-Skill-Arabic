@@ -18,7 +18,6 @@ from typing import Any, Iterator
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 VENV_DIR = REPOSITORY_ROOT / ".venv"
-CACHE_DIR = REPOSITORY_ROOT / ".cache"
 STATE_FILE_NAME = ".arabic-short-drama-environment.json"
 INSTALL_EXTRAS = ("dev", "providers")
 INSTALL_DECLARATION_FILES = ("pyproject.toml", "setup.cfg")

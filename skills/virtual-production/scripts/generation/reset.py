@@ -11,6 +11,10 @@ from arabic_short_drama.contracts.segment import (
     WHITE_MODEL_RESET_CONTRACT_RELATIVE,
     sha256_file,
 )
+from arabic_short_drama.contracts.segment.common import (
+    SegmentRuntimeError,
+    validate_seedance_prompt_language,
+)
 from arabic_short_drama.core.contract_ids import (
     SEEDANCE_WHITE_MODEL_QUALITY_RESET_CONTRACT,
     SEEDANCE_WHITE_MODEL_QUALITY_RESET_RECORD_CONTRACT,
@@ -88,11 +92,22 @@ def _white_model_reset_contract() -> tuple[Path, dict[str, Any]]:
     }
     if any(value.get(key) != expected for key, expected in required.items()):
         raise SegmentGenerationError("White-model quality-reset contract is invalid")
-    prompt = value.get("prompt_zh")
-    if not isinstance(prompt, str) or "严格编辑 @Video1" not in prompt or "白模" not in prompt:
+    prompt = value.get("prompt_en")
+    if (
+        not isinstance(prompt, str)
+        or "Strictly edit @Video1" not in prompt
+        or "pure-white 3D model" not in prompt
+    ):
         raise SegmentGenerationError(
             "White-model quality-reset contract lacks its strict edit Prompt"
         )
+    try:
+        validate_seedance_prompt_language(
+            prompt,
+            label="White-model quality-reset Prompt",
+        )
+    except SegmentRuntimeError as exc:
+        raise SegmentGenerationError(str(exc)) from exc
     return path, value
 
 
@@ -168,7 +183,7 @@ def ensure_white_model_predecessor(
     request = {
         "model": parameters["model"],
         "content": [
-            {"type": "text", "text": contract["prompt_zh"]},
+            {"type": "text", "text": contract["prompt_en"]},
             {
                 "type": "video_url",
                 "video_url": {"url": source_url},

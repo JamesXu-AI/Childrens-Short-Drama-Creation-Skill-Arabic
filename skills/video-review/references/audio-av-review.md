@@ -15,6 +15,16 @@ hard evidence but never replace normal-speed listening. Picture defects route to
 virtual production. Exact-text or Storyboard authority defects route upstream.
 Speech-only defects route to dubbing and must reuse the immutable picture.
 
-Return exactly `NO_ISSUES` only when the complete Segment is release-worthy.
-Otherwise return `ISSUES`; defect evidence belongs in the Workflow event, not a
-new creative plan or sidecar.
+Return one JSON object and nothing else. `NO_ISSUES` requires exactly one blind
+listen, two complete picture passes, actual normal-speed review time of at least
+three times the picture duration, approved-reference comparison, and full-film
+continuity comparison:
+
+```json
+{"result":"NO_ISSUES","listen_without_picture_passes":1,"watch_with_picture_passes":2,"normal_speed_review_seconds":33.2,"approved_reference_compared":true,"full_film_continuity_compared":true}
+```
+
+When a defect is found, return the same six fields with `result="ISSUES"` and
+the passes actually completed. Defect evidence belongs in the Workflow event,
+not a new creative plan or sidecar. A bare `NO_ISSUES` string cannot release a
+Segment.

@@ -1,7 +1,11 @@
 # Arabic Short Drama Production Script Contract
 
 This file owns the exact `screenplay.md` table syntax. Creative decisions belong
-to `references/prompts/story_to_screenplay_gen.md`.
+to exactly one mode-specific Prompt:
+`references/prompts/story_to_narration_screenplay_gen.md` for `narration`, or
+`references/prompts/story_to_character_dialogue_screenplay_gen.md` for
+`non_narration`. Narration additionally requires
+`references/prompts/narration_dramaturgy_review.md` before downstream release.
 
 The writer releases exactly one UTF-8 file:
 

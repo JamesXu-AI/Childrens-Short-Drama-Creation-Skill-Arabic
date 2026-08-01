@@ -29,14 +29,6 @@ def load_json_object(
     return value
 
 
-def load_optional_json_object(path: str | Path) -> dict[str, Any] | None:
-    source = Path(path).expanduser().resolve()
-    try:
-        return load_json_object(source, label=source.name)
-    except JsonIOError:
-        return None
-
-
 def write_json_atomic(
     path: str | Path,
     value: Any,
@@ -52,3 +44,9 @@ def write_json_atomic(
     )
     temporary.replace(target)
     return target
+
+
+def write_json_sorted(path: str | Path, value: Any) -> Path:
+    """Persist canonical human-readable JSON with stable key ordering."""
+
+    return write_json_atomic(path, value, sort_keys=True)

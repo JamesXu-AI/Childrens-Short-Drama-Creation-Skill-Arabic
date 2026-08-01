@@ -11,7 +11,15 @@ from arabic_short_drama.workflow.model import (
     StageAssessment,
     WorkflowState,
 )
-from arabic_short_drama.workflow.runtime import WorkflowContext
+from arabic_short_drama.workflow.runtime import (
+    WorkflowContext,
+)
+from arabic_short_drama.workflow.runtime import (
+    event_result as _event_result,
+)
+from arabic_short_drama.workflow.runtime import (
+    event_token as _event_token,
+)
 from arabic_short_drama.workflow.stage import BaseStage
 
 BUILD_SCRIPT = (
@@ -26,16 +34,6 @@ IMAGE_DECISION_FLAGS = frozenset(
         "--codex-reject-generated-visual-asset",
     }
 )
-
-
-def _event_result(event: dict[str, Any]) -> dict[str, Any]:
-    payload = event.get("payload", {})
-    result = payload.get("result", {}) if isinstance(payload, dict) else {}
-    return result if isinstance(result, dict) else {}
-
-
-def _event_token(event: dict[str, Any]) -> str:
-    return str(event.get("event_id", "event")).replace("-", "")[:16]
 
 
 def _decision_arguments(
@@ -61,6 +59,24 @@ def _decision_arguments(
         ):
             raise ValueError("Every decision must be one allowed [flag, value] pair")
         arguments.extend((row[0], row[1]))
+    return tuple(arguments)
+
+
+def _carried_reuse_arguments(event: dict[str, Any]) -> tuple[str, ...]:
+    payload = event.get("payload", {})
+    command = payload.get("command") if isinstance(payload, dict) else None
+    if not isinstance(command, (list, tuple)):
+        return ()
+
+    arguments: list[str] = []
+    for index, value in enumerate(command[:-1]):
+        candidate = command[index + 1]
+        if (
+            value == "--codex-reuse-asset"
+            and isinstance(candidate, str)
+            and candidate
+        ):
+            arguments.extend((value, candidate))
     return tuple(arguments)
 
 
@@ -202,6 +218,7 @@ class ProductionDesignStage(BaseStage):
             command=context.public_command(
                 script,
                 *command_prefix,
+                *_carried_reuse_arguments(source_event),
                 *arguments,
             ),
             message="Codex made the decision; its bounded execution is ready.",

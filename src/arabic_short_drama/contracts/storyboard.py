@@ -2,16 +2,33 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
-import re
-
 
 STORYBOARD_RELATIVE = Path("previsualize-cinematography/storyboard.md")
 SEGMENT_HEADING_RE = re.compile(
     r"^## Generation Segment ([1-9][0-9]*) — .+$",
     re.MULTILINE,
 )
+STORYBOARD_SHOT_SIZES = frozenset(
+    {
+        "extreme_close_up",
+        "close_up",
+        "medium_close_up",
+        "medium",
+        "medium_wide",
+        "wide",
+        "extreme_wide",
+    }
+)
+STRONG_RESET_SHOT_SIZES = frozenset(
+    {"extreme_close_up", "close_up", "medium_close_up"}
+)
+WIDE_EXCEPTION_SHOT_SIZES = frozenset(
+    {"medium_wide", "wide", "extreme_wide"}
+)
+POSITION_CHANGE_EXCEPTION_PREFIX = "position-change exception:"
 
 
 class StoryboardContractError(RuntimeError):

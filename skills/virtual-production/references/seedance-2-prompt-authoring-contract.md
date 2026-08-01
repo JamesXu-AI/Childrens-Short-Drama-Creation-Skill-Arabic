@@ -62,27 +62,30 @@ audio is enabled, and the landing/edit state.
 
 ### 4. Write the engineered Prompt
 
-Use this exact Arabic order. All model-facing prose must be Arabic; Latin letters
-are permitted only inside required `@ImageN` and `@VideoN` tokens:
+Use this exact English order. All model-facing instructions, headings, readable
+reference nouns, names, camera terms, style terms, and prohibitions must be
+English. Arabic is permitted only as exact spoken authority inside literal
+`{...}` dialogue braces:
 
 ```text
-الإعداد العام وخريطة المراجع:
+Global Setup and Reference Map:
 <operation, format, style, references, population, continuity, axis, framing,
 audio ownership>
 
-اللقطة 1: <حجم اللقطة العربي المطابق للوحة القصة>.
-سلوك الكاميرا المهيمن: <عائلة واحدة>
-مرجعية الانتقال والكاميرا من لوحة القصة: <الترجمة العربية الدقيقة>
-الشخصية والفعل: <الفعل والتعبير الظاهران>
-المكان والبيئة: <الفضاء والتموضع والنظرة>
-المرتكزات الثابتة: <العناصر التي يجب الحفاظ عليها>
-الإضاءة والنبرة: <الضوء واللون والجو>
-الهبوط والتحرير: <الحالة النهائية ونقطة القطع>
+Shot 1: <Storyboard-authorized English shot size>.
+Dominant Camera Behavior: <one family>
+Storyboard Transition and Camera Authority: <exact authored meaning in English>
+Character Presence: <exact compiled per-Shot occupancy lock>
+Subject and Action: <visible action and expression>
+Setting and Environment: <space, blocking, and gaze>
+Persistent Anchors: <facts that must remain unchanged>
+Lighting and Tone: <light, color, and mood>
+Landing and Edit: <final state and edit point>
 <mode-appropriate speech and mouth behavior, selected audio mode, reaction, landing>
 
 ...
 
-الجودة والقيود:
+Quality and Constraints:
 <exact quality and anti-distortion directive plus project prohibitions>
 ```
 
@@ -107,7 +110,7 @@ instructions unsupported by the selected operation.
 Include this exact directive:
 
 ```text
-وضوح سينمائي عالي التفاصيل؛ ثبات هوية الشخصية ووجهها وملابسها وتشريحها؛ ملامح وجه واضحة؛ من دون قفزات في الوجه أو أطراف زائدة أو اختراق للأجسام أو قصّ أو تشوه أو شعارات أو علامات مائية.
+High-detail cinematic clarity; stable character identity, face, clothing, and anatomy; readable facial features; no facial popping, extra limbs, object penetration, accidental cropping, distortion, logos, or watermarks.
 ```
 
 Do not claim 4K when the verified provider parameter selects another resolution.
@@ -115,7 +118,7 @@ Also preserve all project exclusions: no duplicate or extra characters,
 identity/style/costume drift, ambiguous eyelines, unauthorized widening,
 captions, visible text, or music.
 
-## Arabic audio ownership
+## Audio ownership and exact Arabic speech
 
 In `narration`, use picture-only mode with `generate_audio=false`; Seedance must
 produce no speech, ambience, effects, music, or other audio, the invisible
@@ -133,9 +136,10 @@ applies only to `non_narration`; `narration` mixes ElevenLabs over digital silen
 Off-camera speech drives no visible mouth, and pure narration never drives any
 visible mouth. Music remains forbidden.
 
-Write those instructions in Arabic, including the names `سيدانس` and
-`إليفن لابز`. Do not leave an English instruction, heading, camera term,
-character name, place name, style name, or prohibition in the submitted Prompt.
+Write every instruction in English. Keep only the exact authored Arabic spoken
+line inside `{...}`. Arabic outside those braces, Chinese text, bilingual
+directions, and transliterated instruction prose all fail before provider
+submission.
 
 ## Authoring completion
 

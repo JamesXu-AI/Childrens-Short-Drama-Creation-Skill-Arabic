@@ -8,11 +8,10 @@ import json
 from pathlib import Path
 
 from arabic_short_drama.contracts.segment import (
+    PROMPT_AUDIT_CHECKS,
     SegmentRuntimeError,
-    build_prompt_audit_record,
     prompt_audit_path,
-    storyboard_segment_rows,
-    write_json,
+    write_prompt_audit_record,
 )
 from arabic_short_drama.core.contract_ids import (
     SEEDANCE_PROMPT_INTERNAL_AUDIT_RUN_CONTRACT,
@@ -22,60 +21,69 @@ from arabic_short_drama.core.contract_ids import (
 def audit_prompts(
     task_dir: Path,
     *,
-    segment_id: str | None,
-    audit_all: bool,
+    segment_id: str,
+    checks: dict[str, str],
+    review_summary: str,
 ) -> dict[str, object]:
     task_root = task_dir.expanduser().resolve(strict=True)
-    all_ids = [
-        str(row["segment_id"])
-        for row in storyboard_segment_rows(task_root)
-    ]
-    if audit_all:
-        selected = all_ids
-    elif segment_id in all_ids:
-        selected = [str(segment_id)]
-    else:
-        raise SegmentRuntimeError(f"Unknown Segment for Prompt audit: {segment_id}")
-
-    records = [
-        build_prompt_audit_record(task_root, current)
-        for current in selected
-    ]
-    for record in records:
-        current = str(record["segment_id"])
-        write_json(prompt_audit_path(task_root, current), record)
+    record = write_prompt_audit_record(
+        task_root,
+        segment_id,
+        review={
+            "judgment_authority": "codex_semantic_prompt_audit",
+            "review_summary": review_summary,
+            "checks": checks,
+        },
+    )
     return {
         "contract": SEEDANCE_PROMPT_INTERNAL_AUDIT_RUN_CONTRACT,
-        "status": "PASS",
+        "status": record["status"],
         "department": "virtual-production",
         "gate": "seedance_prompt_internal_audit",
-        "language": "Arabic",
-        "language_code": "ar",
-        "arabic_only_no_latin": "PASS",
-        "full_model_prompt_arabic_only_no_latin_except_provider_tokens": (
-            "PASS"
-        ),
-        "segment_count": len(records),
-        "segments": selected,
-        "records": [
-            str(prompt_audit_path(task_root, current).resolve())
-            for current in selected
-        ],
+        "model_prompt_language": "English",
+        "model_prompt_language_code": "en",
+        "spoken_language": "Arabic",
+        "spoken_language_code": "ar",
+        "segment": segment_id,
+        "record": str(prompt_audit_path(task_root, segment_id).resolve()),
     }
+
+
+def _parse_checks(values: list[str]) -> dict[str, str]:
+    checks: dict[str, str] = {}
+    for value in values:
+        name, separator, result = value.partition("=")
+        if (
+            not separator
+            or name not in PROMPT_AUDIT_CHECKS
+            or result not in {"PASS", "FAIL"}
+            or name in checks
+        ):
+            raise SegmentRuntimeError(
+                "Each --check must be one unique required NAME=PASS|FAIL judgment"
+            )
+        checks[name] = result
+    if set(checks) != set(PROMPT_AUDIT_CHECKS):
+        missing = sorted(set(PROMPT_AUDIT_CHECKS) - set(checks))
+        raise SegmentRuntimeError(
+            f"Prompt audit omitted required judgments: {missing}"
+        )
+    return checks
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--task-dir", required=True, type=Path)
-    target = parser.add_mutually_exclusive_group(required=True)
-    target.add_argument("--segment")
-    target.add_argument("--all", action="store_true", dest="audit_all")
+    parser.add_argument("--segment", required=True)
+    parser.add_argument("--review-summary", required=True)
+    parser.add_argument("--check", action="append", default=[])
     args = parser.parse_args()
     try:
         result = audit_prompts(
             args.task_dir,
             segment_id=args.segment,
-            audit_all=args.audit_all,
+            checks=_parse_checks(args.check),
+            review_summary=args.review_summary,
         )
     except Exception as exc:
         print(
@@ -87,7 +95,7 @@ def main() -> int:
         )
         return 1
     print(json.dumps(result, ensure_ascii=False, indent=2))
-    return 0
+    return 0 if result["status"] == "PASS" else 1
 
 
 if __name__ == "__main__":

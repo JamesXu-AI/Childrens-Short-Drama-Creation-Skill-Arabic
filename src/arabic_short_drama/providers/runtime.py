@@ -19,8 +19,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
-from typing import Any, Iterable
-
+from typing import Any, Callable, Iterable
 
 # Every outbound provider/API request gets a one-hour default window.  Individual
 # callers may still supply an explicit positive timeout when a task requires it.
@@ -355,22 +354,6 @@ def tos_upload_path(
     }
 
 
-def tos_upload_bytes(
-    data: bytes, *, name: str, key: str | None = None, kind: str = "assets"
-) -> dict[str, Any]:
-    _, client, settings = tos_client()
-    object_key = normalize_tos_key(key, name, kind)
-    output = client.put_object(settings["bucket"], object_key, content=data)
-    return {
-        "bucket": settings["bucket"],
-        "key": object_key,
-        "etag": getattr(output, "etag", None),
-        "request_id": getattr(output, "request_id", None),
-        "tos_uri": f"tos://{settings['bucket']}/{object_key}",
-        "public_url": tos_public_url(object_key),
-    }
-
-
 def resolve_input(value: str, *, kind: str, upload_local: bool) -> str:
     if is_remote(value):
         return value
@@ -471,8 +454,18 @@ def run_cli(parser: argparse.ArgumentParser, argv: list[str] | None = None) -> i
         return 1
 
 
-def main(argv: list[str] | None = None) -> int:
-    return run_cli(build_parser(), argv)
+def cli_entrypoint(
+    parser_factory: Callable[[], argparse.ArgumentParser],
+) -> Callable[[list[str] | None], int]:
+    """Bind one provider-specific parser to the shared CLI runner."""
+
+    def entrypoint(argv: list[str] | None = None) -> int:
+        return run_cli(parser_factory(), argv)
+
+    return entrypoint
+
+
+main = cli_entrypoint(build_parser)
 
 
 if __name__ == "__main__":

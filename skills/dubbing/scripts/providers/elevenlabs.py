@@ -11,7 +11,14 @@ import urllib.parse
 import urllib.request
 from typing import Any
 
-from arabic_short_drama.core.arabic_pronunciation import (
+from voice_casting import (
+    MAX_REVIEWED_STABILITY,
+    MAX_REVIEWED_STYLE,
+    MIN_REVIEWED_STABILITY,
+    MIN_REVIEWED_STYLE,
+)
+
+from arabic_short_drama.contracts.dubbing import (
     ACCENT_PROFILE_ID,
     GRAMMATICAL_GENDER_POLICY,
     LANGUAGE_CODE,
@@ -85,17 +92,19 @@ def _voice_settings(
         raise core.SeedMediaError(
             "ElevenLabs Arabic voice settings must be numeric"
         ) from exc
-    if not 0.65 <= stability <= 1.0:
+    if not MIN_REVIEWED_STABILITY <= stability <= MAX_REVIEWED_STABILITY:
         raise core.SeedMediaError(
-            "Saudi-Arabic voice stability must be between 0.65 and 1.0"
+            "Saudi-Arabic performance stability must be between "
+            f"{MIN_REVIEWED_STABILITY} and {MAX_REVIEWED_STABILITY}"
         )
     if not 0.80 <= similarity <= 1.0:
         raise core.SeedMediaError(
             "Saudi-Arabic voice similarity_boost must be between 0.80 and 1.0"
         )
-    if not 0.0 <= style <= 0.10:
+    if not MIN_REVIEWED_STYLE <= style <= MAX_REVIEWED_STYLE:
         raise core.SeedMediaError(
-            "Saudi-Arabic voice style must be between 0.0 and 0.10"
+            "Saudi-Arabic performance style must be between "
+            f"{MIN_REVIEWED_STYLE} and {MAX_REVIEWED_STYLE}"
         )
     if not isinstance(settings.get("use_speaker_boost"), bool):
         raise core.SeedMediaError(
@@ -530,8 +539,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: list[str] | None = None) -> int:
-    return core.run_cli(build_parser(), argv)
+main = core.cli_entrypoint(build_parser)
 
 
 if __name__ == "__main__":

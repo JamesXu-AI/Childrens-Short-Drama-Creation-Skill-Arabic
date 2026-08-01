@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import re
 from functools import lru_cache
 from pathlib import Path
@@ -11,6 +10,7 @@ from typing import Any
 from arabic_short_drama.core.contract_ids import (
     SEEDANCE_CHARACTER_SPEECH_REPLACEMENT_CONTRACT,
 )
+from arabic_short_drama.core.hashing import sha256_file as _sha256
 
 SPEECH_TOKEN_RE = re.compile(r"[^\W\d_]+", re.UNICODE)
 MINIMUM_SPEECH_TOKENS = 3
@@ -20,14 +20,6 @@ MINIMUM_MEAN_WORD_PROBABILITY = 0.45
 
 class SeedanceSpeechGateError(RuntimeError):
     """Raised when the original Seedance audio cannot be audited."""
-
-
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 @lru_cache(maxsize=1)

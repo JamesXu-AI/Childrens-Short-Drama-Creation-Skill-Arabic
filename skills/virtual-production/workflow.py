@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from arabic_short_drama.contracts.segment import (
+    PROMPT_AUDIT_CHECKS,
     load_execution_plan,
     parse_segment_script,
     prompt_audit_path,
@@ -78,6 +79,21 @@ class VirtualProductionStage(BaseStage):
             / "previsualize-cinematography"
             / "storyboard.md"
         )
+        prompt_authoring_contract = (
+            context.repository_root
+            / "skills/virtual-production/references/"
+            "seedance-2-prompt-authoring-contract.md"
+        )
+        prompt_guidance = (
+            context.repository_root
+            / "skills/virtual-production/references/"
+            "natural-language-seedance-prompt.md"
+        )
+        prompt_audit_contract = (
+            context.repository_root
+            / "skills/virtual-production/references/"
+            "seedance-2-prompt-audit-contract.md"
+        )
         prompt_root = (
             context.task_dir
             / ".pending"
@@ -93,7 +109,11 @@ class VirtualProductionStage(BaseStage):
                 kind=ActionKind.CODEX_WORK_ORDER,
                 summary="Return the invalid Segment plan to Storyboard ownership.",
                 reason_code="STORYBOARD_SEGMENT_PLAN_INVALID",
-                inputs=(storyboard,),
+                inputs=(
+                    storyboard,
+                    prompt_authoring_contract,
+                    prompt_guidance,
+                ),
                 outputs=(storyboard,),
                 metadata={"error": str(exc)},
             )
@@ -126,6 +146,37 @@ class VirtualProductionStage(BaseStage):
                 details={"segment_ids": segment_ids},
             )
 
+        capability_profile = (
+            context.task_dir
+            / "virtual-production"
+            / "seedance-capability-profile.json"
+        )
+        if not capability_profile.is_file():
+            command = context.public_command(
+                "skills/virtual-production/scripts/"
+                "refresh_seedance_capability_profile.py",
+                "--task-dir",
+                context.task_relative,
+            )
+            action = self.action(
+                context,
+                action_id="virtual-production.refresh-capability-profile",
+                kind=ActionKind.LOCAL_COMMAND,
+                summary="Record the active Seedance adapter capability profile.",
+                reason_code="SEEDANCE_CAPABILITY_PROFILE_MISSING",
+                inputs=(prompt_authoring_contract,),
+                outputs=(capability_profile,),
+                command=command,
+                safe_to_execute=True,
+            )
+            return self.stopped(
+                state=WorkflowState.READY,
+                reason_code="SEEDANCE_CAPABILITY_PROFILE_MISSING",
+                message="The task needs its current Seedance capability profile.",
+                action=action,
+                details={"segment_ids": segment_ids},
+            )
+
         prompt_gate = context.run_gate(
             "segment-prompts",
             "skills/virtual-production/scripts/validate_segment_scripts.py",
@@ -140,7 +191,12 @@ class VirtualProductionStage(BaseStage):
                 kind=ActionKind.CODEX_WORK_ORDER,
                 summary="Revise the complete Segment Prompt set against the gate.",
                 reason_code="SEGMENT_PROMPT_GATE_FAILED",
-                inputs=(storyboard, *prompt_paths),
+                inputs=(
+                    storyboard,
+                    prompt_authoring_contract,
+                    prompt_guidance,
+                    *prompt_paths,
+                ),
                 outputs=prompt_paths,
                 metadata={"gate_error": prompt_gate.details},
             )
@@ -165,28 +221,36 @@ class VirtualProductionStage(BaseStage):
         if stale_audits:
             audit_outputs = tuple(
                 prompt_audit_path(context.task_dir, segment_id)
-                for segment_id in segment_ids
-            )
-            command = context.public_command(
-                "skills/virtual-production/scripts/audit_segment_prompts.py",
-                "--task-dir",
-                context.task_relative,
-                "--all",
+                for segment_id in stale_audits
             )
             action = self.action(
                 context,
                 action_id="virtual-production.audit-prompts",
-                kind=ActionKind.LOCAL_COMMAND,
-                summary="Create fresh independent audit records for all Prompts.",
+                kind=ActionKind.CODEX_WORK_ORDER,
+                summary=(
+                    "Independently review every stale Segment Prompt, revise any "
+                    "failed Prompt, and record explicit per-check judgments."
+                ),
                 reason_code="PROMPT_AUDIT_MISSING_OR_STALE",
-                inputs=(storyboard, *prompt_paths),
-                outputs=audit_outputs,
-                command=command,
-                safe_to_execute=True,
-                metadata={"stale_segments": stale_audits},
+                inputs=(
+                    storyboard,
+                    prompt_authoring_contract,
+                    prompt_audit_contract,
+                    *prompt_paths,
+                ),
+                outputs=(*prompt_paths, *audit_outputs),
+                metadata={
+                    "stale_segments": stale_audits,
+                    "required_checks": list(PROMPT_AUDIT_CHECKS),
+                    "record_command": (
+                        "./scripts/repo.py run skills/virtual-production/scripts/"
+                        "audit_segment_prompts.py --task-dir TASK_DIR --segment "
+                        "segment-NNN --review-summary SUMMARY --check NAME=PASS|FAIL"
+                    ),
+                },
             )
             return self.stopped(
-                state=WorkflowState.READY,
+                state=WorkflowState.WAITING_FOR_CODEX,
                 reason_code="PROMPT_AUDIT_MISSING_OR_STALE",
                 message="Prompt validation passed; independent audits are not current.",
                 action=action,

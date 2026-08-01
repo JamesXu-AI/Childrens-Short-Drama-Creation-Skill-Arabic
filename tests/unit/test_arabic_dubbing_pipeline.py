@@ -32,10 +32,15 @@ from dubbing.arabic_segment import (  # noqa: E402
 from dubbing.seedance_speech_gate import (  # noqa: E402
     audit_seedance_character_speech,
 )
-
+from providers.elevenlabs import (  # noqa: E402
+    create_voice_from_preview,
+    design_voice_previews,
+    synthesize_arabic_speech,
+)
 from voice_casting import (  # noqa: E402
     elevenlabs_voice_map,
 )
+
 from arabic_short_drama.core.project_domain import (  # noqa: E402
     NARRATION_SOUND_EFFECTS_AUDIO_SOURCE,
     SOUND_EFFECTS_AUDIO_SOURCE,
@@ -43,11 +48,6 @@ from arabic_short_drama.core.project_domain import (  # noqa: E402
     ProjectDomainError,
     validate_arabic_dialogue,
     validate_project_context,
-)
-from providers.elevenlabs import (  # noqa: E402
-    create_voice_from_preview,
-    design_voice_previews,
-    synthesize_arabic_speech,
 )
 
 
@@ -228,7 +228,9 @@ class ArabicDubbingMuxTests(unittest.TestCase):
         self.assertIn("anullsrc=r=48000:cl=stereo", filter_graph)
         self.assertNotIn("[0:a:0]", filter_graph)
 
-    def test_phrase_mix_applies_consistent_dialogue_loudness(self) -> None:
+    def test_voice_bus_preserves_phrase_dynamics_before_background_mix(
+        self,
+    ) -> None:
         captured: dict[str, list[str]] = {}
 
         def _run(command: list[object], **_kwargs: object) -> None:
@@ -269,11 +271,16 @@ class ArabicDubbingMuxTests(unittest.TestCase):
         command = captured["command"]
         filter_graph = command[command.index("-filter_complex") + 1]
         self.assertIn(
-            "acompressor=threshold=-24.0dB:ratio=4.0:"
-            "attack=5.0:release=50.0:makeup=12.0dB",
+            "[phrase1]amix=inputs=1:duration=longest:normalize=0:"
+            "dropout_transition=0,acompressor=threshold=-20.0dB:ratio=2.0:"
+            "attack=15.0:release=150.0:makeup=0.0dB",
             filter_graph,
         )
-        self.assertIn("loudnorm=I=-18.0:LRA=7.0:TP=-3.0", filter_graph)
+        self.assertIn("loudnorm=I=-20.0:LRA=11.0:TP=-3.0", filter_graph)
+        self.assertIn(
+            "[seedance_base][voice_bus]amix=inputs=2",
+            filter_graph,
+        )
 
     def test_tts_request_uses_approved_settings_and_fresh_seed(self) -> None:
         class _Response:
@@ -323,7 +330,7 @@ class ArabicDubbingMuxTests(unittest.TestCase):
                 voice_settings={
                     "stability": 0.72,
                     "similarity_boost": 0.86,
-                    "style": 0.0,
+                    "style": 0.2,
                     "use_speaker_boost": True,
                     "speed": 0.98,
                 },
@@ -346,6 +353,7 @@ class ArabicDubbingMuxTests(unittest.TestCase):
         self.assertEqual(body["voice_settings"]["speed"], 0.7)
         self.assertEqual(body["voice_settings"]["stability"], 0.72)
         self.assertEqual(body["voice_settings"]["similarity_boost"], 0.86)
+        self.assertEqual(body["voice_settings"]["style"], 0.2)
         self.assertEqual(body["model_id"], "eleven_multilingual_v2")
         self.assertEqual(body["seed"], 123456789)
         self.assertNotIn("language_code", body)
@@ -539,7 +547,7 @@ class ArabicDubbingMuxTests(unittest.TestCase):
                 picture_duration=2.0,
             )
 
-    def test_short_speech_uses_natural_lower_bound_inside_window(self) -> None:
+    def test_short_narration_preserves_native_pace_inside_window(self) -> None:
         cue = {
             "line_id": "L-001",
             "start_seconds": 0.0,
@@ -552,7 +560,7 @@ class ArabicDubbingMuxTests(unittest.TestCase):
             source_duration=0.5,
             picture_duration=2.0,
         )
-        self.assertEqual(plans[0]["tempo_factor"], 0.75)
+        self.assertEqual(plans[0]["tempo_factor"], 1.0)
         self.assertLess(plans[0]["target_end_seconds"], cue["end_seconds"])
 
     def test_detected_mouth_window_is_filled_to_its_exact_end(self) -> None:
@@ -951,7 +959,7 @@ class ArabicDubbingMuxTests(unittest.TestCase):
     ) -> None:
         with self.assertRaisesRegex(
             ArabicSegmentEmbeddingError,
-            "Storyboard dialogue window",
+            "Storyboard/detected mouth window",
         ):
             _apply_reviewed_cue_window(
                 {
@@ -968,7 +976,7 @@ class ArabicDubbingMuxTests(unittest.TestCase):
                 picture_duration=15.069,
             )
 
-    def test_reviewed_narration_window_can_use_full_picture_duration(
+    def test_reviewed_narration_window_allows_bounded_story_adjustment(
         self,
     ) -> None:
         adjusted, target_windows = _apply_reviewed_cue_window(
@@ -982,7 +990,7 @@ class ArabicDubbingMuxTests(unittest.TestCase):
                 "target_end_seconds": 8.7,
                 "seedance_detected_speech_start_seconds": None,
             },
-            (0.25, 10.75),
+            (0.25, 9.2),
             picture_duration=11.041667,
             allow_full_picture_window=True,
         )
@@ -990,7 +998,30 @@ class ArabicDubbingMuxTests(unittest.TestCase):
             adjusted["timing_source"],
             "model_reviewed_narration_window",
         )
-        self.assertEqual(target_windows, [(0.25, 10.75)])
+        self.assertEqual(target_windows, [(0.25, 9.2)])
+
+    def test_reviewed_narration_window_rejects_full_picture_override(
+        self,
+    ) -> None:
+        with self.assertRaisesRegex(
+            ArabicSegmentEmbeddingError,
+            "within 0.75s of narration Storyboard authority",
+        ):
+            _apply_reviewed_cue_window(
+                {
+                    "line_id": "L-001",
+                    "start_seconds": 3.0,
+                    "end_seconds": 8.7,
+                },
+                {
+                    "target_start_seconds": 3.0,
+                    "target_end_seconds": 8.7,
+                    "seedance_detected_speech_start_seconds": None,
+                },
+                (0.25, 10.75),
+                picture_duration=11.041667,
+                allow_full_picture_window=True,
+            )
 
     def test_frame_reviewed_window_can_keep_an_earlier_detected_mouth_onset(
         self,

@@ -20,8 +20,9 @@ from arabic_short_drama.contracts.screenplay.boundaries import (  # noqa: E402
     _validate_shot_scale_grammar,
 )
 from arabic_short_drama.contracts.segment.common import (  # noqa: E402
-    ARABIC_SEEDANCE_DIALOGUE_REPLACEMENT_DIRECTIVE,
-    ARABIC_SEEDANCE_NARRATION_REPLACEMENT_DIRECTIVE,
+    QUALITY_FALLBACK_DIRECTIVE,
+    SEEDANCE_DIALOGUE_REPLACEMENT_DIRECTIVE,
+    SEEDANCE_NARRATION_REPLACEMENT_DIRECTIVE,
     SegmentRuntimeError,
 )
 from arabic_short_drama.contracts.segment.prompt import (  # noqa: E402
@@ -52,19 +53,15 @@ def _segments(*shots: dict) -> list[dict]:
 
 
 def _prompt_row() -> dict:
-    economy = "يظهر الثعلب وحده، وتبقى البومة حاضرة خارج حدود القص."
+    economy = "Fox is the only visible active character; Owl remains off-crop."
     axis = (
-        "يمتد محور النظرات بين الثعلب والبومة؛ يقف الثعلب يسار الشاشة وينظر "
-        "يمينًا، وتقف البومة يمين الشاشة وتنظر يسارًا، وتبقى الكاميرا شمال المحور."
+        "The eyeline axis runs between Fox and Owl; Fox holds screen-left and "
+        "looks right, Owl holds screen-right and looks left, and the camera "
+        "remains on the north side of the axis."
     )
     size_policy = (
-        "تسود اللقطات شديدة القرب والقريبة والمتوسطة القريبة؛ ولا تُستخدم "
-        "اللقطات الأوسع إلا لأقصر استثناء معلّم لتغيير الموضع ثم العودة إلى لقطة ضيقة."
-    )
-    fallback = (
-        "وضوح سينمائي عالي التفاصيل؛ ثبات هوية الشخصية ووجهها وملابسها "
-        "وتشريحها؛ ملامح وجه واضحة؛ من دون قفزات في الوجه أو أطراف زائدة أو "
-        "اختراق للأجسام أو قصّ أو تشوه أو شعارات أو علامات مائية."
+        "Extreme close-ups, close-ups, and medium close-ups dominate; wider "
+        "framing is limited to the shortest labeled position-change exception."
     )
     return {
         "segment_id": "segment-001",
@@ -81,33 +78,38 @@ def _prompt_row() -> dict:
                 "return_to_owning_upstream_department_without_silent_modification"
             ),
             "engineered_prompt_sections": [
-                "الإعداد العام وخريطة المراجع:",
-                "اللقطة N: <حجم اللقطة العربي المطابق للوحة القصة>.",
-                "الجودة والقيود:",
+                "Global Setup and Reference Map:",
+                "Shot N: <Storyboard-authorized English shot size>.",
+                "Quality and Constraints:",
             ],
             "single_dominant_camera_move_per_shot": True,
             "reference_noun_after_every_token": True,
-            "model_prompt_language": "Arabic",
-            "latin_text_policy": "forbidden_except_provider_reference_tokens",
+            "model_prompt_language": "English",
+            "english_text_policy": (
+                "required_except_exact_arabic_dialogue_inside_braces"
+            ),
             "shot_element_labels": [
-                "سلوك الكاميرا المهيمن:",
-                "الشخصية والفعل:",
-                "المكان والبيئة:",
-                "الإضاءة والنبرة:",
+                "Dominant Camera Behavior:",
+                "Subject and Action:",
+                "Setting and Environment:",
+                "Lighting and Tone:",
             ],
             "shot_authority_labels": [
-                "مرجعية الانتقال والكاميرا من لوحة القصة:",
-                "المرتكزات الثابتة:",
-                "الهبوط والتحرير:",
+                "Storyboard Transition and Camera Authority:",
+                "Character Presence:",
+                "Persistent Anchors:",
+                "Landing and Edit:",
             ],
-            "visible_character_economy_ar": economy,
-            "eyeline_axis_and_screen_direction_ar": axis,
-            "shot_size_policy_ar": size_policy,
-            "visual_style_instruction_ar": "أسلوب اختباري",
-            "seedance_audio_directive": (
-                ARABIC_SEEDANCE_DIALOGUE_REPLACEMENT_DIRECTIVE
-            ),
-            "quality_and_fallback_directive": fallback,
+            "visible_character_economy_source_en": economy,
+            "eyeline_axis_and_screen_direction_source_en": axis,
+            "shot_size_policy_en": size_policy,
+            "visual_style_instruction_en": "test cinematic style",
+            "seedance_audio_directive": SEEDANCE_DIALOGUE_REPLACEMENT_DIRECTIVE,
+            "quality_and_fallback_directive": QUALITY_FALLBACK_DIRECTIVE,
+        },
+        "presence_requirements_by_shot": {
+            "Shot 1": "Fox remains clearly visible in this shot without duplication",
+            "Shot 2": "Fox remains clearly visible in this shot without duplication",
         },
         "ordered_shots": [
             [
@@ -141,48 +143,52 @@ def _prompt_row() -> dict:
 def _prompt(
     *,
     include_wide_exception: bool,
-    camera_behavior: str = "كاميرا ثابتة",
+    camera_behavior: str = "locked camera",
 ) -> str:
     row = _prompt_row()
     contract = row["prompt_contract"]
-    economy = contract["visible_character_economy_ar"]
-    axis = contract["eyeline_axis_and_screen_direction_ar"]
-    size_policy = contract["shot_size_policy_ar"]
+    economy = contract["visible_character_economy_source_en"]
+    axis = contract["eyeline_axis_and_screen_direction_source_en"]
+    size_policy = contract["shot_size_policy_en"]
     exception = (
-        "استثناء تغيير الموضع: يعبر الثعلب من علامة الشجرة إلى علامة الحجر، "
-        "ويستقر قبالة البومة، ثم يعود الانتباه إلى عيني الثعلب.\n"
+        "Position-change exception: Fox crosses from the tree mark to the stone "
+        "mark, lands opposite Owl, then coverage returns to Fox's eyes.\n"
         if include_wide_exception
-        else "يبقى الثعلب ظاهرًا في الغابة.\n"
+        else "Fox remains visible in the forest.\n"
     )
     return (
-        "الإعداد العام وخريطة المراجع:\n"
-        "العملية: توليد بالمرجع متعدد الوسائط. أنشئ فيديو بنسبة ١٦:٩ "
-        "وبأسلوب اختباري.\n"
-        "اقتصاد الشخصيات الظاهرة: "
+        "Global Setup and Reference Map:\n"
+        "Operation: multimodal reference generation. Create a 16:9 video in "
+        "test cinematic style.\n"
+        "Visible Character Economy: "
         f"{economy}\n"
-        "محور النظرات واتجاه الشاشة: "
+        "Eyeline Axis and Screen Direction: "
         f"{axis}\n"
-        "تغطية تقودها اللقطات القريبة: "
+        "Close-up-led Coverage: "
         f"{size_policy}\n"
-        f"{ARABIC_SEEDANCE_DIALOGUE_REPLACEMENT_DIRECTIVE}\n"
-        "اللقطة 1: لقطة واسعة.\n"
-        f"سلوك الكاميرا المهيمن: {camera_behavior}\n"
-        "مرجعية الانتقال والكاميرا من لوحة القصة: كاميرا ثابتة.\n"
-        "الشخصية والفعل: يعبر الثعلب بين العلامات المحددة.\n"
-        "المكان والبيئة: ممر الغابة والبومة خارج حدود القص.\n"
-        "المرتكزات الثابتة: شجرة مضاءة بضوء القمر.\n"
-        "الإضاءة والنبرة: ضوء قمر ناعم ونبرة درامية هادئة.\n"
-        "الهبوط والتحرير: يستقر الثعلب عند علامة الحجر.\n"
+        f"{SEEDANCE_DIALOGUE_REPLACEMENT_DIRECTIVE}\n"
+        "Shot 1: wide shot.\n"
+        f"Dominant Camera Behavior: {camera_behavior}\n"
+        "Storyboard Transition and Camera Authority: locked camera.\n"
+        "Character Presence: Fox remains clearly visible in this shot without "
+        "duplication\n"
+        "Subject and Action: Fox crosses between the authored marks.\n"
+        "Setting and Environment: forest path with Owl outside the crop.\n"
+        "Persistent Anchors: moonlit tree.\n"
+        "Lighting and Tone: soft moonlight with a calm dramatic tone.\n"
+        "Landing and Edit: Fox lands at the stone mark.\n"
         f"{exception}"
-        "اللقطة 2: لقطة قريبة.\n"
-        "سلوك الكاميرا المهيمن: كاميرا ثابتة\n"
-        "مرجعية الانتقال والكاميرا من لوحة القصة: كاميرا ثابتة.\n"
-        "الشخصية والفعل: تثبيت على عيني الثعلب ونفَسه المستقر.\n"
-        "المكان والبيئة: الحفاظ على ممر الغابة نفسه.\n"
-        "المرتكزات الثابتة: شجرة مضاءة بضوء القمر.\n"
-        "الإضاءة والنبرة: الحفاظ على ضوء القمر الناعم.\n"
-        "الهبوط والتحرير: يحافظ الثعلب على خط النظر النهائي.\n"
-        "الجودة والقيود:\n"
+        "Shot 2: close-up.\n"
+        "Dominant Camera Behavior: locked camera\n"
+        "Storyboard Transition and Camera Authority: locked camera.\n"
+        "Character Presence: Fox remains clearly visible in this shot without "
+        "duplication\n"
+        "Subject and Action: hold on Fox's eyes and settled breath.\n"
+        "Setting and Environment: preserve the same forest path.\n"
+        "Persistent Anchors: moonlit tree.\n"
+        "Lighting and Tone: preserve the soft moonlight.\n"
+        "Landing and Edit: Fox holds the final eyeline.\n"
+        "Quality and Constraints:\n"
         f"{contract['quality_and_fallback_directive']}"
     )
 
@@ -300,23 +306,41 @@ class CloseupVisualDoctrineTests(unittest.TestCase):
             _prompt_row(),
             Path("segment-001.md"),
         )
-        self.assertIn("اللقطة 2: لقطة قريبة.", validated)
+        self.assertIn("Shot 2: close-up.", validated)
+
+    def test_segment_prompt_rejects_weakened_character_presence_lock(self) -> None:
+        prompt = _prompt(include_wide_exception=True).replace(
+            (
+                "Character Presence: Fox remains clearly visible in this shot "
+                "without duplication\nSubject and Action: hold on Fox's eyes"
+            ),
+            (
+                "Character Presence: Fox may appear when convenient\n"
+                "Subject and Action: hold on Fox's eyes"
+            ),
+        )
+
+        with self.assertRaisesRegex(
+            SegmentRuntimeError,
+            "exact compiled Character Presence lock",
+        ):
+            _validate_prompt(prompt, _prompt_row(), Path("segment-001.md"))
 
     def test_segment_prompt_uses_narration_audio_directive(self) -> None:
         row = _prompt_row()
         row["narration_mode"] = "narration"
         row["prompt_contract"]["seedance_audio_directive"] = (
-            ARABIC_SEEDANCE_NARRATION_REPLACEMENT_DIRECTIVE
+            SEEDANCE_NARRATION_REPLACEMENT_DIRECTIVE
         )
         prompt = _prompt(include_wide_exception=True).replace(
-            ARABIC_SEEDANCE_DIALOGUE_REPLACEMENT_DIRECTIVE,
-            ARABIC_SEEDANCE_NARRATION_REPLACEMENT_DIRECTIVE,
+            SEEDANCE_DIALOGUE_REPLACEMENT_DIRECTIVE,
+            SEEDANCE_NARRATION_REPLACEMENT_DIRECTIVE,
         )
 
         validated = _validate_prompt(prompt, row, Path("segment-001.md"))
 
-        self.assertIn("صوت سيدانس: ممنوع", validated)
-        self.assertIn("أفواه جميع الشخصيات المرئية مغلقة", validated)
+        self.assertIn("Seedance audio: disabled", validated)
+        self.assertIn("every visible character keeps a closed mouth", validated)
 
     def test_segment_prompt_rejects_dialogue_directive_in_narration_mode(self) -> None:
         row = _prompt_row()
@@ -329,16 +353,16 @@ class CloseupVisualDoctrineTests(unittest.TestCase):
                 Path("segment-001.md"),
             )
 
-    def test_segment_prompt_rejects_latin_prose_outside_provider_tokens(
+    def test_segment_prompt_rejects_arabic_instruction_outside_dialogue_braces(
         self,
     ) -> None:
         prompt = _prompt(include_wide_exception=True).replace(
+            "Create a 16:9 video",
             "أنشئ فيديو",
-            "أنشئ English فيديو",
         )
         with self.assertRaisesRegex(
             SegmentRuntimeError,
-            "must be Arabic-only",
+            "must be English outside exact Arabic dialogue braces",
         ):
             _validate_prompt(
                 prompt,
@@ -354,25 +378,23 @@ class CloseupVisualDoctrineTests(unittest.TestCase):
             _validate_prompt(
                 _prompt(
                     include_wide_exception=True,
-                    camera_behavior=(
-                        "حركة بانورامية أفقية مع دفع دولي إلى الداخل"
-                    ),
+                    camera_behavior="pan while the camera dollies inward",
                 ),
                 _prompt_row(),
                 Path("segment-001.md"),
             )
 
-    def test_segment_prompt_accepts_native_arabic_dolly_push(self) -> None:
+    def test_segment_prompt_accepts_english_dolly_push(self) -> None:
         validated = _validate_prompt(
             _prompt(
                 include_wide_exception=True,
-                camera_behavior="حركة دفع خفيفة إلى الداخل",
+                camera_behavior="slow dolly push in",
             ),
             _prompt_row(),
             Path("segment-001.md"),
         )
         self.assertIn(
-            "سلوك الكاميرا المهيمن: حركة دفع خفيفة إلى الداخل",
+            "Dominant Camera Behavior: slow dolly push in",
             validated,
         )
 
@@ -385,22 +407,22 @@ class CloseupVisualDoctrineTests(unittest.TestCase):
             }
         ]
         prompt = _prompt(include_wide_exception=True).replace(
-            "أنشئ فيديو بنسبة ١٦:٩ وبأسلوب اختباري.",
-            "@Image1 (الثعلب) هو مرجع الهوية المعتمد.\n"
-            "أنشئ فيديو بنسبة ١٦:٩ وبأسلوب اختباري.",
+            "Create a 16:9 video in test cinematic style.",
+            "@Image1 (Fox) is the approved identity reference.\n"
+            "Create a 16:9 video in test cinematic style.",
         ).replace(
-            "الشخصية والفعل: تثبيت على عيني الثعلب",
-            "الشخصية والفعل: @Image1 تثبيت على عيني الثعلب",
+            "Subject and Action: hold on Fox's eyes",
+            "Subject and Action: @Image1 hold on Fox's eyes",
         )
         with self.assertRaisesRegex(
             SegmentRuntimeError,
-            "followed immediately by the same Arabic readable noun",
+            "followed immediately by the same English readable noun",
         ):
             _validate_prompt(prompt, row, Path("segment-001.md"))
 
     def test_segment_prompt_rejects_silent_storyboard_rewrite(self) -> None:
         prompt = _prompt(include_wide_exception=True).replace(
-            "الإضاءة والنبرة: الحفاظ على ضوء القمر الناعم.\n",
+            "Lighting and Tone: preserve the soft moonlight.\n",
             "",
         )
         with self.assertRaisesRegex(

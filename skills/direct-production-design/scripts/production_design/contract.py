@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path, PurePosixPath
 from typing import Any
 
 from arabic_short_drama.core.contract_ids import PRODUCTION_DESIGN_PLAN_CONTRACT
 from arabic_short_drama.core.json_io import load_json_object
+from arabic_short_drama.core.validation import ASSET_ID_RE
 
 PLAN_RELATIVE_PATH = Path("direct-production-design/production-design-plan.json")
 ROOT_KEYS = {
@@ -98,22 +98,6 @@ LOCATION_KEYS = {
     "media_path",
     "generation_prompt",
 }
-ASSET_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
-STORY_BOUND_ACTOR_PROFILE_RE = re.compile(
-    r"\b(?:screenplay|segment|current story|story objective|narrative function|"
-    r"plot event|scene-specific)\b",
-    re.IGNORECASE,
-)
-STORY_BOUND_CHARACTER_PROMPT_RE = re.compile(
-    r"\b(?:screenplay|segment|current story|plot event|narrative function|"
-    r"first dialogue|line delivery|victory|defeat|injury state)\b",
-    re.IGNORECASE,
-)
-PROMPT_PATCH_LANGUAGE_RE = re.compile(
-    r"\b(?:append(?:ed)?|supplemental|emergency correction|ignore previous|"
-    r"override previous|despite previous|additional negative block)\b",
-    re.IGNORECASE,
-)
 MAX_GENERATION_PROMPT_CHARS = 3500
 PURE_WHITE_BACKGROUND_EN = (
     "Seamless pure-white (#FFFFFF) studio backdrop; no environment, horizon, "
@@ -214,10 +198,6 @@ def _actor_profile(value: Any, label: str) -> dict[str, str]:
     result: dict[str, str] = {}
     for key in sorted(ACTOR_PROFILE_KEYS):
         text = _text(profile[key], f"{label}.{key}")
-        if STORY_BOUND_ACTOR_PROFILE_RE.search(text):
-            raise ProductionDesignPlanError(
-                f"{label}.{key} must describe a reusable actor, not one story"
-            )
         result[key] = text
     return result
 
@@ -391,20 +371,10 @@ def _generation_prompt(
         raise ProductionDesignPlanError(
             f"{label}.background_en must exactly equal the pure-white asset backdrop"
         )
-    if asset_type == "character" and STORY_BOUND_CHARACTER_PROMPT_RE.search(
-        json.dumps(result, ensure_ascii=False)
-    ):
-        raise ProductionDesignPlanError(
-            f"{label} must present a reusable actor, not a story performance state"
-        )
     serialized = json.dumps(result, ensure_ascii=False, separators=(",", ":"))
     if len(serialized) > MAX_GENERATION_PROMPT_CHARS:
         raise ProductionDesignPlanError(
             f"{label} exceeds the {MAX_GENERATION_PROMPT_CHARS}-character limit"
-        )
-    if PROMPT_PATCH_LANGUAGE_RE.search(serialized):
-        raise ProductionDesignPlanError(
-            f"{label} contains patch/override language instead of one coherent Prompt"
         )
     exclusions = " ".join(result["exclusions_en"]).casefold()
     required_groups = [

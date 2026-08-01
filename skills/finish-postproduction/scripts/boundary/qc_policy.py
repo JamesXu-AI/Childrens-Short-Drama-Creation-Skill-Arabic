@@ -10,7 +10,7 @@ from arabic_short_drama.core.contract_ids import (
 )
 from arabic_short_drama.core.json_io import (
     load_json_object,
-    write_json_atomic,
+    write_json_sorted,
 )
 from arabic_short_drama.core.paths import ProjectPaths
 from arabic_short_drama.media.ffmpeg import MediaCommandError, run
@@ -68,8 +68,7 @@ def load_config(path: Path = DEFAULT_CONFIG) -> dict[str, Any]:
     return config
 
 
-def _write_json(path: Path, payload: dict[str, Any]) -> None:
-    write_json_atomic(path, payload, sort_keys=True)
+_write_json = write_json_sorted
 
 
 def _run(command: list[str], *, label: str) -> None:

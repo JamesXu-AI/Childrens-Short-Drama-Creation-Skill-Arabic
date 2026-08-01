@@ -28,6 +28,14 @@ handoff. Before generating any final speech, inspect:
 - the task-owned `dubbing/voice-casting.json` and approved reusable voice record
   in repository-root `workspace/voices/voices.json`.
 
+The screenplay stage generates the correct narration wording from the story; the
+Storyboard decides who says each exact line and its intended story window. The
+dubbing department must not generate replacement narration. Its first Segment
+step is the post-picture performance-direction work order: for every cue, convert
+the Storyboard beat plus actual action, reaction, cut, breath, and landing into a
+complete reviewed window/speed/stability/style bundle. Candidate synthesis is
+blocked until every cue has that bundle.
+
 Before Segment synthesis, author the casting file from the Story, screenplay,
 Storyboard, and actual performances. Generate exactly three bounded Voice Design
 previews for each speaker, listen to all three, select one, publish its Voice ID
@@ -79,10 +87,16 @@ must not receive `--production-record`, because an unreviewed take may not claim
   --record-out .../speech-candidates/.../candidate-0.json
 ```
 
+After generating all three takes, the Workflow measures every take against the
+approved reference and writes `candidate-voice-gates.json`. Candidate review may
+select only an acoustically eligible index and must submit a complete normal-speed
+playback receipt covering the picture, all three candidates, approved reference,
+and adjacent continuity. There is no default candidate index.
+
 If all three takes fail, the next Workflow work order may revise only bounded
-cue windows, speeds, or recorded retry seeds and generates a new three-take
-round. Text, speaker, Voice ID, delivery mode, and picture stay immutable. After
-three failed rounds, stop for authority or timing escalation.
+cue windows, speeds, stability, style, or recorded retry seeds and generates a
+new three-take round. Text, speaker, Voice ID, delivery mode, and picture stay
+immutable. After three failed rounds, stop for authority or timing escalation.
 
 The selected take is published by the safe local
 `scripts/publish_dubbing_candidate.py` action. Publication records the selected
@@ -92,8 +106,9 @@ identity gate. Unselected candidates remain technical evidence and never enter
 delivery.
 
 For `narration`, keep Seedance picture-only, place the one invisible narrator's
-exact ElevenLabs Arabic over digital silence, and fit natural phrases to the
-actual action and edit landings. Every visible mouth remains closed. For
+exact ElevenLabs Arabic over digital silence, and place natural phrases inside
+the reviewed story window without stretching short narration to fill it. Every
+visible mouth remains closed. For
 `non_narration`, detect actual disposable Seedance speech and mouth performance,
 remove all generated character voice, preserve native non-dialogue audio outside
 the bounded cuts, and insert the correct character's exact ElevenLabs Arabic.
@@ -107,15 +122,16 @@ immutable source.
 
 After every candidate publication:
 
-1. require one bounded full-picture direction result, three complete fresh takes,
-   and one explicit normal-speed candidate selection;
+1. require one complete story/picture-driven performance bundle per cue, three
+   complete fresh takes, acoustic eligibility evidence for all three, and one
+   explicit normal-speed candidate selection receipt;
 2. verify the output contains unchanged picture duration and one readable final
    audio stream;
 3. validate exact Arabic text, pronunciation-only tashkeel reversibility, speaker
    Voice ID, model/settings provenance, phrase timing, and mode-specific audio
    ownership;
-4. run `scripts/prepare_voice_identity_gate.py` against every cue and its approved
-   reference;
+4. run the same approved-reference voice gate before candidate selection and
+   again against the published candidate;
 5. require `PASS` or `NOT_APPLICABLE`, `blocks_acceptance=false`, and a separate
    normal-speed `video-review` audio/AV inspection;
 6. on failure, retain `seedance-source.mp4`, change only the affected speech

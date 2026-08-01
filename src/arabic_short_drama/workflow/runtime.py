@@ -28,7 +28,6 @@ _DETAIL_KEYS = frozenset(
         "speech_rate_gate",
         "first_full_prompt_gate",
         "image_asset_generation",
-        "detailed_screenplay_review",
         "human_confirmation_ready",
         "provider_submission_ready",
     }
@@ -44,6 +43,16 @@ def _compact_gate_details(payload: dict[str, Any]) -> dict[str, Any]:
         if key in _DETAIL_KEYS
         or key.endswith(("_count", "_status", "_path"))
     }
+
+
+def event_result(event: dict[str, Any]) -> dict[str, Any]:
+    payload = event.get("payload", {})
+    result = payload.get("result", {}) if isinstance(payload, dict) else {}
+    return result if isinstance(result, dict) else {}
+
+
+def event_token(event: dict[str, Any]) -> str:
+    return str(event.get("event_id", "event")).replace("-", "")[:16]
 
 
 @dataclass

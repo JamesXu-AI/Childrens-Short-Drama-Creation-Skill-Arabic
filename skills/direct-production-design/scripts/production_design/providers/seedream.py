@@ -89,8 +89,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: list[str] | None = None) -> int:
-    return core.run_cli(build_parser(), argv)
+main = core.cli_entrypoint(build_parser)
 
 
 if __name__ == "__main__":

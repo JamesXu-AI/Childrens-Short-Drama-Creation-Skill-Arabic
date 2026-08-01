@@ -89,6 +89,18 @@ def load_execution_plan(task_dir: Path, segment_id: str) -> dict[str, Any]:
     capabilities = capability_profile.get("provider_capabilities")
     if not isinstance(project_policy, dict) or not isinstance(capabilities, dict):
         raise SegmentRuntimeError("Seedance capability profile is incomplete")
+    if (
+        project_policy.get("model_prompt_language") != "English"
+        or project_policy.get("model_prompt_language_code") != "en"
+        or project_policy.get("model_prompt_language_policy")
+        != "english_except_exact_arabic_dialogue_inside_braces"
+        or project_policy.get("spoken_language") != "Arabic"
+        or project_policy.get("spoken_language_code") != "ar"
+    ):
+        raise SegmentRuntimeError(
+            "Seedance capability profile must require English model Prompts and "
+            "reserve Arabic for exact dialogue inside braces"
+        )
     maximum_hops = project_policy.get(
         "maximum_direct_extension_hops_without_quality_reset"
     )

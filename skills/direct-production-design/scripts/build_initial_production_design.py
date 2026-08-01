@@ -97,10 +97,6 @@ def _load(path: Path, label: str) -> dict[str, Any]:
     )
 
 
-def _write_json(path: Path, value: Any) -> None:
-    write_json_atomic(path, value)
-
-
 def reusable_visual_candidate_from_current_record(
     *,
     root: Path,
@@ -714,7 +710,7 @@ def _load_candidate_state(root: Path, repository_root: Path) -> dict[str, Any]:
 def _write_candidate_state(
     root: Path, repository_root: Path, state: dict[str, Any]
 ) -> None:
-    _write_json(_candidate_state_path(root, repository_root), state)
+    write_json_atomic(_candidate_state_path(root, repository_root), state)
 
 
 def _repository_relative_file(
@@ -1730,8 +1726,8 @@ def _publish_asset_transaction(
         "moves": manifest_moves,
     }
     try:
-        _write_json(transaction_root / "transaction.json", manifest)
-        _write_json(catalog_ready, catalog)
+        write_json_atomic(transaction_root / "transaction.json", manifest)
+        write_json_atomic(catalog_ready, catalog)
         for move in manifest_moves:
             source = repository_root / move["staged_path"]
             final = repository_root / move["final_path"]
@@ -2088,7 +2084,6 @@ def _publish_assets(
     return {
         "status": "PASS",
         "role_asset_scope_gate": role_scope["status"],
-        "detailed_screenplay_review": role_scope["detailed_screenplay_review"],
         "asset_count": len(catalog["assets"]),
         "seedream_asset_job_count": len(jobs),
         "aesthetic_reference_frame_count": (

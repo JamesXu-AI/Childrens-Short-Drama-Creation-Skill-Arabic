@@ -21,7 +21,7 @@ from production_design.providers import seedream
 from arabic_short_drama.contracts.role_scope import role_asset_scope_gate
 from arabic_short_drama.core.paths import ProjectPaths
 from arabic_short_drama.core.project_context import load_project_context
-from arabic_short_drama.core.validation import StoryVideoError
+from arabic_short_drama.core.validation import ASSET_ID_RE, StoryVideoError
 from arabic_short_drama.providers import runtime as provider_runtime
 
 REPOSITORY_ROOT = ProjectPaths.resolve(Path(__file__)).repository_root
@@ -36,7 +36,6 @@ ASSET_KINDS = frozenset(
         "ensemble_roster",
     }
 )
-ASSET_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 SIZE_RE = re.compile(r"^(?:[1-9][0-9]{2,4}x[1-9][0-9]{2,4}|[1-9][0-9]*[Kk])$")
 MAX_REFERENCE_IMAGES = 10
 DEFAULT_IMAGE_SIZE = seedream.SEEDREAM_MAX_IMAGE_SIZE

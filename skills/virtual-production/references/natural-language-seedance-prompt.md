@@ -6,21 +6,22 @@ Storyboard.
 
 ## Required engineered order
 
-All submitted prose is Arabic. Latin letters are forbidden except inside
-`@ImageN` and `@VideoN` reference tokens.
+All submitted instructions are English. Arabic is allowed only for exact spoken
+authority inside literal `{...}` braces.
 
-1. Begin `الإعداد العام وخريطة المراجع:`. State the task operation, 16:9
+1. Begin `Global Setup and Reference Map:`. State the task operation, 16:9
    cinematic style, population, continuity, visible-character, eyeline-axis, and
    close-up-led constraints.
 2. Declare each `@ImageN (readable subject)` and
    `@VideoN (readable subject)` token from the Storyboard Reference Plan, with
    one responsibility per token. Repeat a readable noun in parentheses after
    every later token use.
-3. Write ordered `اللقطة N: <Arabic rendering of exact shot_size>.` beats. Each
-   Shot states exactly one `سلوك الكاميرا المهيمن:`, `الشخصية والفعل:`,
-   `المكان والبيئة:`, and `الإضاءة والنبرة:` field before its mouth,
-   sound, reaction, and landing direction.
-4. End `الجودة والقيود:` with the exact Arabic quality and anti-distortion
+3. Write ordered `Shot N: <Storyboard-authorized English shot size>.` beats.
+   Each Shot states exactly one `Dominant Camera Behavior:`, `Character Presence:`,
+   `Subject and Action:`, `Setting and Environment:`, and `Lighting and Tone:`
+   field before its mouth, sound, reaction, and landing direction. Copy the exact
+   compiled `Character Presence` value for that Shot without paraphrase.
+4. End `Quality and Constraints:` with the exact English quality and anti-distortion
    directive from the Prompt Audit Contract.
 
 Use event order, phrases such as “after his breath settles,” and relative pacing.
@@ -93,9 +94,9 @@ Before `Shot 1`, include these exact labels and copy the approved Segment
 direction without weakening it:
 
 ```text
-اقتصاد الشخصيات الظاهرة: <أقل عدد من الشخصيات الفاعلة الظاهرة والأدوار الحاضرة خارج القص>.
-محور النظرات واتجاه الشاشة: <خط المحور والعلامات والجوانب واتجاهات النظر المتقابلة وجانب الكاميرا>.
-تغطية تقودها اللقطات القريبة: تسود اللقطات شديدة القرب والقريبة والمتوسطة القريبة؛ ولا تُستخدم اللقطات الأوسع إلا لاستثناءات معلّمة لتغيير الموضع.
+Visible Character Economy: <minimum visible story-active population and physically present off-crop roles>.
+Eyeline Axis and Screen Direction: <axis line, marks, screen sides, opposed look directions, and camera side>.
+Close-up-led Coverage: extreme close-ups, close-ups, and medium close-ups dominate; wider framing is allowed only for a labeled position-change exception.
 ```
 
 Keep the actual frame to one story-active subject or one speaker/listener pair
@@ -108,11 +109,11 @@ eye line, hand, clue, or reaction dominant; it does not widen merely to show eve
 physically present character. Use off-screen sound, foreground edges, gaze, and
 listener reactions to preserve space.
 
-Begin every beat with the exact Arabic form
-`اللقطة N: <Arabic rendering of Storyboard shot_size>.` Preserve
+Begin every beat with the exact English form
+`Shot N: <Storyboard-authorized English shot size>.` Preserve
 the declared axis through singles, OTS, reactions, and reverses. For
 `medium_wide`, `wide`, or `extreme_wide`, repeat
-`استثناء تغيير الموضع:` and show only the shortest readable
+`Position-change exception:` and show only the shortest readable
 entrance/exit/crossing/approach/retreat/mark-transfer interval from start mark to
 landing mark, then return directly to ECU/CU/MCU. Scenery, scale, atmosphere,
 Scene/Segment openings, full-cast presence, continuity proof, and visual variety do
@@ -150,3 +151,7 @@ source-authored body design or topology, identity/style/costume drift,
 unmotivated appearance or disappearance, and discontinuous light, space, or
 props. Never infer body-part counts or proportions from real-world species
 anatomy.
+
+The final provider boundary independently rejects any alphabetic non-Latin
+instruction outside exact dialogue braces, including Arabic or Chinese Prompt
+directions. Passing an upstream authoring review does not bypass that boundary.

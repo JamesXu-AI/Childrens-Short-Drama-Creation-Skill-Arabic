@@ -9,10 +9,10 @@
   "minimum_candidate_duration_seconds": 0.5,
   "minimum_pitch_hz": 80.0,
   "maximum_pitch_hz": 500.0,
-  "maximum_median_pitch_ratio": 2.75,
-  "maximum_spectral_centroid_ratio": 1.75,
-  "maximum_spectral_centroid_ratio_with_strong_envelope": 2.25,
-  "maximum_pitch_ratio_with_strong_envelope": 1.75,
-  "strong_spectral_envelope_similarity": 0.93,
-  "minimum_spectral_envelope_similarity": 0.85
+  "maximum_median_pitch_ratio": 1.18,
+  "maximum_spectral_centroid_ratio": 1.35,
+  "maximum_spectral_centroid_ratio_with_strong_envelope": 1.5,
+  "maximum_pitch_ratio_with_strong_envelope": 1.18,
+  "strong_spectral_envelope_similarity": 0.95,
+  "minimum_spectral_envelope_similarity": 0.92
 }

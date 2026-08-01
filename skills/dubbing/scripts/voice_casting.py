@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import urlsplit
 
+from arabic_short_drama.contracts.dubbing import ACCENT_LOCK_PHRASE
 from arabic_short_drama.contracts.role_scope import load_character_performance_map
-from arabic_short_drama.core.arabic_pronunciation import ACCENT_LOCK_PHRASE
 from arabic_short_drama.core.contract_ids import (
     DUBBING_VOICE_CASTING_CONTRACT,
     DUBBING_VOICE_CATALOG_CONTRACT,
@@ -17,6 +16,8 @@ from arabic_short_drama.core.contract_ids import (
 )
 from arabic_short_drama.core.json_io import load_json_object
 from arabic_short_drama.core.paths import ProjectPaths
+from arabic_short_drama.core.project_domain import ARABIC_SCRIPT_RE, LATIN_LETTER_RE
+from arabic_short_drama.core.validation import ASSET_ID_RE
 
 REPOSITORY_ROOT = ProjectPaths.resolve(Path(__file__)).repository_root
 VOICE_CASTING_RELATIVE_PATH = Path("dubbing/voice-casting.json")
@@ -39,10 +40,12 @@ VOICE_PROMPT_KEYS = {
 CATALOG_ROOT_KEYS = {"contract", "path_resolution", "voices"}
 CATALOG_VOICE_KEYS = {"description_en", "reference", "generation"}
 REFERENCE_KEYS = {"path", "uri"}
-ENTITY_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
-ARABIC_RE = re.compile(r"[\u0600-\u06ff]")
-LATIN_RE = re.compile(r"[A-Za-z]")
 MAX_VOICE_PROMPT_CHARS = 2000
+MAX_NARRATION_WINDOW_ADJUSTMENT_SECONDS = 0.75
+MIN_REVIEWED_STABILITY = 0.55
+MAX_REVIEWED_STABILITY = 0.90
+MIN_REVIEWED_STYLE = 0.0
+MAX_REVIEWED_STYLE = 0.30
 
 
 class VoiceCastingError(RuntimeError):
@@ -116,13 +119,13 @@ def _parse_casting_voice(index: int, value: Any) -> dict[str, Any]:
     label = f"voices[{index}]"
     raw = _exact(value, CASTING_VOICE_KEYS, label)
     entity_id = _text(raw["entity_id"], f"{label}.entity_id")
-    if not ENTITY_ID_RE.fullmatch(entity_id):
+    if not ASSET_ID_RE.fullmatch(entity_id):
         raise VoiceCastingError(f"{label}.entity_id is not canonical")
     description = _text(
         raw["voice_description_en"], f"{label}.voice_description_en"
     )
     sample = _text(raw["voice_sample_text_ar"], f"{label}.voice_sample_text_ar")
-    if not ARABIC_RE.search(sample) or LATIN_RE.search(sample):
+    if not ARABIC_SCRIPT_RE.search(sample) or LATIN_LETTER_RE.search(sample):
         raise VoiceCastingError(
             f"{entity_id} voice sample must be Arabic without Latin text"
         )
@@ -239,7 +242,7 @@ def load_voice_catalog(
     voices: dict[str, dict[str, Any]] = {}
     voice_ids: dict[str, str] = {}
     for entity_id, raw in raw_voices.items():
-        if not isinstance(entity_id, str) or not ENTITY_ID_RE.fullmatch(entity_id):
+        if not isinstance(entity_id, str) or not ASSET_ID_RE.fullmatch(entity_id):
             raise VoiceCastingError(f"invalid voice entity ID: {entity_id!r}")
         voice = _exact(raw, CATALOG_VOICE_KEYS, f"voice {entity_id}")
         reference = _exact(
@@ -298,6 +301,11 @@ def elevenlabs_voice_map(catalog: dict[str, Any]) -> dict[str, str]:
 
 
 __all__ = [
+    "MAX_NARRATION_WINDOW_ADJUSTMENT_SECONDS",
+    "MAX_REVIEWED_STABILITY",
+    "MAX_REVIEWED_STYLE",
+    "MIN_REVIEWED_STABILITY",
+    "MIN_REVIEWED_STYLE",
     "REPOSITORY_ROOT",
     "VOICE_CASTING_RELATIVE_PATH",
     "VOICE_CATALOG_RELATIVE_PATH",

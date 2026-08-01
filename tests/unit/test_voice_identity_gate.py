@@ -1,9 +1,6 @@
 from __future__ import annotations
 
-import hashlib
-import json
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -18,15 +15,6 @@ from review.voice_identity import (  # noqa: E402
     acoustic_profile,
     compare_profiles,
     load_config,
-)
-from voice_precheck import (  # noqa: E402
-    recorded_voice_gate_allows_downstream,
-)
-
-from arabic_short_drama.core.contract_ids import (  # noqa: E402
-    ARABIC_PRONUNCIATION_CONTRACT,
-    GENERATED_SEGMENT_PRODUCTION_RECORD_CONTRACT,
-    SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT,
 )
 
 
@@ -59,7 +47,7 @@ class VoiceIdentityGateTests(unittest.TestCase):
             ],
         }
         candidate = {
-            "median_pitch_hz": 180.0,
+            "median_pitch_hz": 170.0,
             "median_spectral_centroid_hz": 550.0,
             "mean_log_mel_spectral_envelope": [
                 float(index) for index in reversed(range(26))
@@ -84,8 +72,8 @@ class VoiceIdentityGateTests(unittest.TestCase):
             "mean_log_mel_spectral_envelope": envelope,
         }
         candidate = {
-            "median_pitch_hz": 180.0,
-            "median_spectral_centroid_hz": 630.0,
+            "median_pitch_hz": 170.0,
+            "median_spectral_centroid_hz": 420.0,
             "mean_log_mel_spectral_envelope": envelope,
         }
         comparison = compare_profiles(
@@ -106,7 +94,7 @@ class VoiceIdentityGateTests(unittest.TestCase):
             "mean_log_mel_spectral_envelope": envelope,
         }
         candidate = {
-            "median_pitch_hz": 180.0,
+            "median_pitch_hz": 170.0,
             "median_spectral_centroid_hz": 700.0,
             "mean_log_mel_spectral_envelope": envelope,
         }
@@ -119,6 +107,52 @@ class VoiceIdentityGateTests(unittest.TestCase):
         self.assertIn(
             "spectral_centroid_ratio exceeds",
             comparison["failure_reasons"][0],
+        )
+
+    def test_observed_narrator_pitch_drift_blocks(self) -> None:
+        envelope = [float(index) for index in range(26)]
+        comparison = compare_profiles(
+            {
+                "median_pitch_hz": 219.2,
+                "median_spectral_centroid_hz": 555.0,
+                "mean_log_mel_spectral_envelope": envelope,
+            },
+            {
+                "median_pitch_hz": 175.8,
+                "median_spectral_centroid_hz": 555.0,
+                "mean_log_mel_spectral_envelope": envelope,
+            },
+            config=self.config,
+        )
+        self.assertEqual(comparison["status"], "FAIL")
+        self.assertTrue(
+            any(
+                "median_pitch_ratio exceeds" in reason
+                for reason in comparison["failure_reasons"]
+            )
+        )
+
+    def test_observed_narrator_spectral_brightness_drift_blocks(self) -> None:
+        envelope = [float(index) for index in range(26)]
+        comparison = compare_profiles(
+            {
+                "median_pitch_hz": 219.2,
+                "median_spectral_centroid_hz": 555.0,
+                "mean_log_mel_spectral_envelope": envelope,
+            },
+            {
+                "median_pitch_hz": 219.2,
+                "median_spectral_centroid_hz": 848.0,
+                "mean_log_mel_spectral_envelope": envelope,
+            },
+            config=self.config,
+        )
+        self.assertEqual(comparison["status"], "FAIL")
+        self.assertTrue(
+            any(
+                "spectral_centroid_ratio exceeds" in reason
+                for reason in comparison["failure_reasons"]
+            )
         )
 
     def test_reviewed_window_can_keep_earlier_detected_mouth_onset(
@@ -142,138 +176,6 @@ class VoiceIdentityGateTests(unittest.TestCase):
                 reviewed_end=5.82,
             )
         )
-
-    def test_missing_or_failed_gate_blocks_successor(
-        self,
-    ) -> None:
-        with tempfile.TemporaryDirectory() as temp:
-            task_dir = Path(temp)
-            prompt_path = (
-                task_dir
-                / ".pending"
-                / "virtual-production"
-                / "seedance-segment-scripts"
-                / "segment-001.md"
-            )
-            prompt_path.parent.mkdir(parents=True)
-            prompt_path.write_text("موجّه عربي", encoding="utf-8")
-            prompt_hash = hashlib.sha256(prompt_path.read_bytes()).hexdigest()
-            record_dir = (
-                task_dir
-                / ".pending"
-                / "virtual-production"
-                / "generation-segments"
-                / "segment-001"
-            )
-            record_dir.mkdir(parents=True)
-            record_path = record_dir / "production-record.json"
-            record_path.write_text(
-                json.dumps(
-                    {
-                        "contract": GENERATED_SEGMENT_PRODUCTION_RECORD_CONTRACT,
-                        "segment_id": "segment-001",
-                        "status": "GENERATED",
-                        "segment_prompt_sha256": prompt_hash,
-                    }
-                ),
-                encoding="utf-8",
-            )
-            self.assertFalse(
-                recorded_voice_gate_allows_downstream(
-                    task_dir,
-                    "segment-001",
-                )
-            )
-            record = json.loads(record_path.read_text(encoding="utf-8"))
-            record["dubbing"] = {
-                "contract": "elevenlabs-arabic-segment-embedding",
-                "seedance_generate_audio": False,
-                "seedance_audio_in_delivery": False,
-                "seedance_background_audio_retained": False,
-                "seedance_speech_forbidden": True,
-                "seedance_speech_in_delivery": False,
-            }
-            record["voice_identity_gate"] = {
-                "status": "PASS",
-                "blocks_acceptance": False,
-            }
-            record_path.write_text(json.dumps(record), encoding="utf-8")
-            self.assertFalse(
-                recorded_voice_gate_allows_downstream(
-                    task_dir,
-                    "segment-001",
-                )
-            )
-            record = json.loads(record_path.read_text(encoding="utf-8"))
-            record["dubbing"] = {
-                "contract": SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT,
-                "narration_mode": "non_narration",
-                "language_code": "ar",
-                "language_code_sent": False,
-                "tts_model_id": "eleven_multilingual_v2",
-                "accent_profile_id": (
-                    "saudi_arabic_neutral_urban_riyadh_v1"
-                ),
-                "grammatical_gender_policy": "masculine",
-                "pronunciation_contract": (
-                    ARABIC_PRONUNCIATION_CONTRACT
-                ),
-                "speech_audio_source": "elevenlabs_dubbed",
-                "sound_effects_audio_source": "seedance_native",
-                "native_audio_full_duration": True,
-                "elevenlabs_usage_scope": "arabic_dialogue_only",
-                "elevenlabs_non_dialogue_request_count": 0,
-                "dialogue_gap_fill_source": (
-                    "digital_silence"
-                ),
-                "alignment_method": (
-                    "seedance_detected_or_storyboard_window_natural_phrase_atempo"
-                ),
-                "seedance_generate_audio": True,
-                "seedance_audio_forbidden": False,
-                "seedance_audio_in_delivery": True,
-                "seedance_background_audio_retained": True,
-                "seedance_speech_forbidden": True,
-                "seedance_speech_in_delivery": False,
-                "seedance_clean_background_speech_gate": {
-                    "status": "PASS",
-                },
-                "seedance_audio_edit": {
-                    "status": "APPLIED",
-                },
-                "picture_frames_retimed": False,
-            }
-            record_path.write_text(json.dumps(record), encoding="utf-8")
-            record["voice_identity_gate"] = {
-                "status": "FAIL",
-                "blocks_acceptance": True,
-            }
-            record_path.write_text(json.dumps(record), encoding="utf-8")
-            self.assertFalse(
-                recorded_voice_gate_allows_downstream(
-                    task_dir,
-                    "segment-001",
-                )
-            )
-            record["voice_identity_gate"] = {
-                "status": "PASS",
-                "blocks_acceptance": False,
-            }
-            record_path.write_text(json.dumps(record), encoding="utf-8")
-            self.assertTrue(
-                recorded_voice_gate_allows_downstream(
-                    task_dir,
-                    "segment-001",
-                )
-            )
-            prompt_path.write_text("موجّه عربي جديد", encoding="utf-8")
-            self.assertFalse(
-                recorded_voice_gate_allows_downstream(
-                    task_dir,
-                    "segment-001",
-                )
-            )
-
 
 if __name__ == "__main__":
     unittest.main()

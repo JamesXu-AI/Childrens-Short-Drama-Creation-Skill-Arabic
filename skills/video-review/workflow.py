@@ -2,11 +2,53 @@
 
 from __future__ import annotations
 
+import json
+
 from arabic_short_drama.contracts.segment import storyboard_segment_rows
 from arabic_short_drama.core.json_io import load_json_object
 from arabic_short_drama.workflow.model import ActionKind, WorkflowState
 from arabic_short_drama.workflow.runtime import WorkflowContext
 from arabic_short_drama.workflow.stage import BaseStage
+
+
+def _audio_review_decision(
+    event: dict[str, object],
+    *,
+    minimum_review_seconds: float,
+) -> bool:
+    payload = event.get("payload")
+    raw = payload.get("result") if isinstance(payload, dict) else None
+    try:
+        decision = json.loads(raw) if isinstance(raw, str) else None
+    except json.JSONDecodeError as exc:
+        raise ValueError("Audio review result is not valid JSON") from exc
+    expected_keys = {
+        "result",
+        "listen_without_picture_passes",
+        "watch_with_picture_passes",
+        "normal_speed_review_seconds",
+        "approved_reference_compared",
+        "full_film_continuity_compared",
+    }
+    if not isinstance(decision, dict) or set(decision) != expected_keys:
+        raise ValueError("Audio review must return the complete playback receipt")
+    if decision.get("result") == "ISSUES":
+        return False
+    review_seconds = decision.get("normal_speed_review_seconds")
+    if (
+        decision.get("result") != "NO_ISSUES"
+        or decision.get("listen_without_picture_passes") != 1
+        or decision.get("watch_with_picture_passes") != 2
+        or isinstance(review_seconds, bool)
+        or not isinstance(review_seconds, (int, float))
+        or float(review_seconds) + 0.01 < float(minimum_review_seconds)
+        or decision.get("approved_reference_compared") is not True
+        or decision.get("full_film_continuity_compared") is not True
+    ):
+        raise ValueError(
+            "Audio NO_ISSUES lacks complete normal-speed listening evidence"
+        )
+    return True
 
 
 class _VideoReviewStage(BaseStage):
@@ -71,7 +113,9 @@ class PictureReviewStage(_VideoReviewStage):
                 kind=ActionKind.CODEX_WORK_ORDER,
                 summary=(
                     f"Watch the complete immutable {segment_id} picture and last "
-                    "frame; return NO_ISSUES or routed picture defects."
+                    "frame; verify first-frame occupancy and every authored "
+                    "character entrance, re-entry, reveal, concealment, and exit; "
+                    "return NO_ISSUES or routed picture defects."
                 ),
                 reason_code="COMPLETE_PICTURE_REVIEW_REQUIRED",
                 inputs=(storyboard, source, last_frame),
@@ -80,6 +124,12 @@ class PictureReviewStage(_VideoReviewStage):
                     "production_record": context.display_path(record),
                     "allowed_results": ["NO_ISSUES", "ISSUES"],
                     "review_scope": "picture_only_complete_clip",
+                    "required_checks": [
+                        "first_frame_matches_incoming_character_presence",
+                        "no_character_pop_in_teleportation_or_duplication",
+                        "all_authored_presence_transitions_are_visible_and_ordered",
+                        "last_frame_matches_outgoing_character_presence",
+                    ],
                 },
             )
             completed = context.action_completed(
@@ -188,8 +238,8 @@ class AudioReviewStage(_VideoReviewStage):
                     kind=ActionKind.CODEX_WORK_ORDER,
                     summary=f"Return incomplete {segment_id} speech to dubbing.",
                     reason_code="DUBBING_HANDOFF_INCOMPLETE",
-                inputs=(review_prompt, storyboard, record),
-                outputs=(record, video, embedding),
+                    inputs=(review_prompt, storyboard, record),
+                    outputs=(record, video, embedding),
                     metadata={
                         "owning_department": "dubbing",
                         "record": payload,
@@ -203,6 +253,35 @@ class AudioReviewStage(_VideoReviewStage):
                     action=action,
                     details={"segments": states},
                 )
+            dubbing = payload.get("dubbing")
+            picture_duration = (
+                dubbing.get("picture_duration_seconds")
+                if isinstance(dubbing, dict)
+                else None
+            )
+            if (
+                isinstance(picture_duration, bool)
+                or not isinstance(picture_duration, (int, float))
+                or float(picture_duration) <= 0.0
+            ):
+                action = self.action(
+                    context,
+                    action_id=f"audio-review.return-duration.{segment_id}",
+                    kind=ActionKind.CODEX_WORK_ORDER,
+                    summary=f"Restore authoritative {segment_id} picture duration.",
+                    reason_code="DUBBING_HANDOFF_INCOMPLETE",
+                    inputs=(review_prompt, record, embedding),
+                    outputs=(record, embedding),
+                    metadata={"owning_department": "dubbing"},
+                )
+                return self.stopped(
+                    state=WorkflowState.FAILED,
+                    reason_code="DUBBING_HANDOFF_INCOMPLETE",
+                    message=f"{segment_id} lacks authoritative picture duration.",
+                    action=action,
+                    details={"segments": states},
+                )
+            minimum_review_seconds = float(picture_duration) * 3.0
             review = self.action(
                 context,
                 action_id=f"audio-review.inspect.{segment_id}",
@@ -230,6 +309,26 @@ class AudioReviewStage(_VideoReviewStage):
                         "watch_normal_speed_twice",
                         "compare_full_film_continuity",
                     ],
+                    "minimum_normal_speed_review_seconds": round(
+                        minimum_review_seconds,
+                        3,
+                    ),
+                    "result_format": {
+                        "result": "NO_ISSUES",
+                        "listen_without_picture_passes": 1,
+                        "watch_with_picture_passes": 2,
+                        "normal_speed_review_seconds": "number",
+                        "approved_reference_compared": True,
+                        "full_film_continuity_compared": True,
+                    },
+                    "issues_result_format": {
+                        "result": "ISSUES",
+                        "listen_without_picture_passes": "integer",
+                        "watch_with_picture_passes": "integer",
+                        "normal_speed_review_seconds": "number",
+                        "approved_reference_compared": "boolean",
+                        "full_film_continuity_compared": "boolean",
+                    },
                 },
             )
             completed = context.action_completed(
@@ -244,7 +343,35 @@ class AudioReviewStage(_VideoReviewStage):
                     action=review,
                     details={"segments": states},
                 )
-            if str(completed.get("payload", {}).get("result", "")) != "NO_ISSUES":
+            try:
+                audio_passed = _audio_review_decision(
+                    completed,
+                    minimum_review_seconds=minimum_review_seconds,
+                )
+            except ValueError as exc:
+                invalid = self.action(
+                    context,
+                    action_id=f"audio-review.invalid.{segment_id}",
+                    kind=ActionKind.CODEX_WORK_ORDER,
+                    summary=f"Repeat invalid {segment_id} audio review.",
+                    reason_code="COMPLETE_AUDIO_REVIEW_INVALID",
+                    inputs=(review_prompt, storyboard, record, embedding, video),
+                    metadata={
+                        "error": str(exc),
+                        "minimum_normal_speed_review_seconds": round(
+                            minimum_review_seconds,
+                            3,
+                        ),
+                    },
+                )
+                return self.stopped(
+                    state=WorkflowState.FAILED,
+                    reason_code="COMPLETE_AUDIO_REVIEW_INVALID",
+                    message=str(exc),
+                    action=invalid,
+                    details={"segments": states},
+                )
+            if not audio_passed:
                 action = self.action(
                     context,
                     action_id=f"audio-review.route-defects.{segment_id}",
