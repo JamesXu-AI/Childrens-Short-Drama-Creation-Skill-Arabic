@@ -13,53 +13,47 @@
 - Python 3.11 或更高版本；
 - 运行媒体审查和后期时，`ffmpeg`、`ffprobe` 必须在 `PATH` 中；
 - 烧录字幕所用 FFmpeg 需要支持 `movie`、`overlay` 滤镜和 H.264 编码；
-- `python3 -m pip install -e .` 会安装字幕渲染所需的 Pillow；阿拉伯文字整形
-  必须能启用 Pillow RAQM，因此宿主还需要 FriBiDi 运行库；
+- 仓库运行器会安装字幕渲染所需的 Pillow；阿拉伯文字整形必须能启用 Pillow
+  RAQM，因此宿主还需要 FriBiDi 运行库；
 - 字幕字体使用仓库内固定 SHA-256 的 OFL 版 Noto Sans Arabic，不依赖 Tahoma、
   `fontconfig` 或 `fc-match`；
 - 只有图片、声音、视频生成阶段需要远程服务配置；
 - 上传本地参考媒体或把结果持久化到 TOS 时，需要官方 TOS Python 包。
 
-建议在仓库根目录创建独立环境：
+在仓库根目录运行一次环境同步。该命令会创建或修复 `.venv`，以 editable
+方式安装当前 checkout、运行依赖、TOS provider 依赖和开发工具；此后只有
+`pyproject.toml` 变化、仓库移动或环境损坏时才会重新同步：
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python3 -m pip install -e .
+./scripts/repo.py bootstrap
 ```
 
-安装后检查阿拉伯文字整形能力：
+不需要激活环境，也不要临时拼接 `PYTHONPATH`。所有仓库 Python 命令都通过
+`./scripts/repo.py` 执行。完整检查 Python 包、阿拉伯文字整形能力以及
+FFmpeg/FFprobe。运行器会将 Python、pytest、Ruff、pip、模型下载和临时缓存统一
+写入仓库根目录的 `.cache/`，不再污染源码目录或用户级缓存目录：
 
 ```bash
-python3 -c "from PIL import features; assert features.check_feature('raqm')"
+./scripts/repo.py doctor
 ```
 
 如果检查失败，请为当前系统安装 FriBiDi 运行库并重新安装官方 Pillow wheel；
 从源码构建 Pillow 时还必须显式启用 RAQM。字幕渲染不会退回到未整形文本或系统
 字体。
 
-需要 TOS 时：
-
-```bash
-python3 -m pip install 'tos>=2.9,<3'
-```
-
 先确认仓库结构和共享包可用：
 
 ```bash
-narrated-fable-drama validate-repository
-```
-
-也可以直接运行：
-
-```bash
-python3 scripts/validate_repository.py
+./scripts/repo.py validate
 ```
 
 ## 创建任务
 
 任务目录位于 `workspace/tasks/`。根目录只放一个 UTF-8、非空的 `story.md`；
-不要创建任务表单、旁白 JSON 或其他创作元数据。
+它必须遵守
+[`story-input-contract.md`](../skills/screenplay-writer/references/story-input-contract.md)
+的固定标题、Production Requirements 表和 Story 正文结构。不要创建独立任务表单、
+旁白 JSON 或其他创作元数据。
 
 ```text
 workspace/tasks/my-fable/
@@ -74,6 +68,15 @@ workspace/tasks/my-fable/
 对话。项目保持原故事的前提、人物关系、因果转折、高潮、后果和结尾；除非用户
 明确授权改写，否则只改善表演、节奏、清晰度和可拍性。
 
+`story.md` 必须同时写入 `Target Country = Saudi Arabia`、受支持的
+`Resolution` 和非空 `Visual Style`。未指定时，在创建该文件时分别写入 `1080p`
+和 `3D Healing Animation`。剧本生成前运行：
+
+```bash
+./scripts/repo.py run skills/screenplay-writer/scripts/task_input.py \
+  --task-dir TASK_DIR
+```
+
 ### 阶段 2：剧本
 
 Codex 根据剧本合同编写：
@@ -82,9 +85,9 @@ Codex 根据剧本合同编写：
 TASK_DIR/screenplay-writer/screenplay.md
 ```
 
-剧本必须记录目标国家、固定目标语言 `Arabic`、视觉风格、分辨率、`16:9`、
-预计时长和 `elevenlabs_dubbed` 音频来源。每一句台词都必须是阿拉伯文字且不
-混入拉丁字母，并包含：
+剧本必须从 `story.md` 原样复制目标国家、视觉风格和分辨率，并记录固定目标语言
+`Arabic`、`16:9`、预计时长和 `elevenlabs_dubbed` 音频来源。每一句台词都必须
+是阿拉伯文字且不混入拉丁字母，并包含：
 
 ```text
 L-NNN; speaker=<entity>; mode=<delivery-mode>;
@@ -107,11 +110,11 @@ embedded_character_dialogue
 `screenplay.md`：
 
 ```bash
-python3 skills/screenplay-writer/scripts/build_screenplay.py build \
+./scripts/repo.py run skills/screenplay-writer/scripts/build_screenplay.py build \
   --task-dir TASK_DIR
-python3 skills/screenplay-writer/scripts/build_screenplay.py check \
+./scripts/repo.py run skills/screenplay-writer/scripts/build_screenplay.py check \
   --task-dir TASK_DIR
-python3 skills/screenplay-writer/scripts/character_performance_map.py \
+./scripts/repo.py run skills/screenplay-writer/scripts/character_performance_map.py \
   role-asset-scope --task-dir TASK_DIR
 ```
 
@@ -144,14 +147,14 @@ workspace/assets/costumes/
 任何 Seedream 调用前必须先检查语义复用和未登记的现存文件：
 
 ```bash
-python3 skills/direct-production-design/scripts/build_initial_production_design.py \
+./scripts/repo.py run skills/direct-production-design/scripts/build_initial_production_design.py \
   --task-dir TASK_DIR --inspect-semantic-reuse
 ```
 
 确认复用、重新生成或接受新图片后再执行构建。以下参数可以重复使用：
 
 ```bash
-python3 skills/direct-production-design/scripts/build_initial_production_design.py \
+./scripts/repo.py run skills/direct-production-design/scripts/build_initial_production_design.py \
   --task-dir TASK_DIR --max-workers 4 \
   --codex-reuse-asset TARGET_ASSET_ID=SOURCE_ASSET_ID \
   --codex-regenerate-visual-asset TARGET_ASSET_ID \
@@ -161,7 +164,7 @@ python3 skills/direct-production-design/scripts/build_initial_production_design.
 最后验证：
 
 ```bash
-python3 skills/direct-production-design/scripts/validate_production_design.py \
+./scripts/repo.py run skills/direct-production-design/scripts/validate_production_design.py \
   --task-dir TASK_DIR
 ```
 
@@ -184,7 +187,7 @@ Storyboard 负责最终的表演、摄影、灯光、剪辑、ElevenLabs 配音�
 验证：
 
 ```bash
-python3 skills/previsualize-cinematography/scripts/validate_storyboard.py \
+./scripts/repo.py run skills/previsualize-cinematography/scripts/validate_storyboard.py \
   --task-dir TASK_DIR
 ```
 
@@ -210,7 +213,7 @@ Prompt 必须自包含全部镜头顺序、动作、表演、精确阿语台词�
 必须先写完全部首版 Prompt，再运行无 `--segments` 参数的全量验证：
 
 ```bash
-python3 skills/virtual-production/scripts/validate_segment_scripts.py validate \
+./scripts/repo.py run skills/virtual-production/scripts/validate_segment_scripts.py validate \
   --task-dir TASK_DIR
 ```
 
@@ -224,7 +227,7 @@ speech_rate_gate.status=PASS
 还必须运行独立的内部 Prompt 审计：
 
 ```bash
-.venv/bin/python \
+./scripts/repo.py run \
   skills/virtual-production/scripts/audit_segment_prompts.py \
   --task-dir TASK_DIR --all
 ```
@@ -240,7 +243,7 @@ Storyboard 权威和阿语音频归属，并为每段写入当前
 生成前先预检当前段：
 
 ```bash
-python3 skills/virtual-production/scripts/preflight_segment.py \
+./scripts/repo.py run skills/virtual-production/scripts/preflight_segment.py \
   --task-dir TASK_DIR \
   --segment-script TASK_DIR/.pending/virtual-production/seedance-segment-scripts/segment-NNN.md
 ```
@@ -249,7 +252,7 @@ python3 skills/virtual-production/scripts/preflight_segment.py \
 人工确认断言：
 
 ```bash
-python3 skills/virtual-production/scripts/generate_segment_videos.py \
+./scripts/repo.py run skills/virtual-production/scripts/generate_segment_videos.py \
   --task-dir TASK_DIR \
   --segments segment-NNN \
   --human-confirmed-segment segment-NNN
@@ -294,7 +297,7 @@ TASK_DIR/.pending/virtual-production/generation-segments/segment-NNN/
 `production-record.json`，且用户确认装配计划后，先生成真实媒体证据：
 
 ```bash
-python3 skills/finish-postproduction/scripts/inspect_finish_media.py \
+./scripts/repo.py run skills/finish-postproduction/scripts/inspect_finish_media.py \
   --task-dir TASK_DIR
 ```
 
@@ -307,7 +310,7 @@ TASK_DIR/.pending/finish-postproduction/llm-repair-plan.json
 验证修复计划：
 
 ```bash
-python3 skills/finish-postproduction/scripts/validate_repair_plan.py \
+./scripts/repo.py run skills/finish-postproduction/scripts/validate_repair_plan.py \
   --task-dir TASK_DIR \
   --evidence-manifest \
     TASK_DIR/.pending/finish-postproduction/llm-evidence/evidence-manifest.json \
@@ -318,7 +321,7 @@ python3 skills/finish-postproduction/scripts/validate_repair_plan.py \
 让脚本自动决定创作修复。最终执行：
 
 ```bash
-python3 skills/finish-postproduction/scripts/finish_postproduction.py \
+./scripts/repo.py run skills/finish-postproduction/scripts/finish_postproduction.py \
   --task-dir TASK_DIR \
   --evidence-manifest \
     TASK_DIR/.pending/finish-postproduction/llm-evidence/evidence-manifest.json \
@@ -334,7 +337,7 @@ captioned master 必须时长一致并保留同步 ElevenLabs 阿语配音。
 
 | 部门 | 输入 | 拥有的输出与职责 |
 | --- | --- | --- |
-| `screenplay-writer` | `story.md`、对话中的国家/风格/分辨率 | 唯一 `screenplay.md`；故事改编、精确台词、说话方式、表演、状态变化、讲述切换 |
+| `screenplay-writer` | 固定格式 `story.md` 中的故事/国家/风格/分辨率 | 唯一 `screenplay.md`；故事改编、精确台词、说话方式、表演、状态变化、讲述切换 |
 | `direct-production-design` | 故事、已验证剧本、共享资产库 | `production-design-plan.json`；角色、声音、服装、道具、场景和共享资产目录 |
 | `previsualize-cinematography` | 剧本、生产设计、资产目录 | 唯一 `storyboard.md`；表演、摄影、灯光、剪辑、Segment 划分、引用绑定与连续性 |
 | `virtual-production` | 已验证 Storyboard | 编写并审计每段 Prompt；提交 Seedance 画面与原生音轨；切除临时人物声，用无对白原生声修补切口，仅混入 ElevenLabs 阿语对白；完成内部音频门禁 |
@@ -464,26 +467,28 @@ provider 只从宿主进程环境读取配置，不会自动加载仓库内 `.en
 | Seedance 视频创建 | `ARK_BASE_URL`、`SEEDANCE_API_KEY`、`SEEDANCE_MODEL` |
 | Seedance 查询/取消 | `ARK_BASE_URL`、`SEEDANCE_API_KEY` |
 | SeedAudio 声音 | `SEEDAUDIO_API`、`SEEDAUDIO_API_KEY`、`SEEDAUDIO_MODEL` |
-| ElevenLabs 阿语配音 | `ELEVENLABS_API_KEY`、`ELEVENLABS_MODEL_ID`、`ELEVENLABS_VOICE_MAP` |
+| ElevenLabs 阿语配音 | `ELEVENLABS_API_KEY` |
 | TOS 持久化 | `STORAGE_TOS_REGION`、`STORAGE_TOS_ENDPOINT`、`STORAGE_TOS_BUCKET`、`STORAGE_TOS_ACCESS_KEY_ID`、`STORAGE_TOS_SECRET_ACCESS_KEY`、`STORAGE_TOS_KEY_PREFIX` |
 
 `ARK_BASE_URL` 和 `SEEDAUDIO_API` 必须是 HTTPS。当前 Seedream 适配器只接受
 代码中声明的固定模型 ID，使用其他值会直接失败。
 
-`ELEVENLABS_VOICE_MAP` 是以剧本 Entity ID 为键、ElevenLabs Voice ID 为值的
-JSON 对象，例如 `{"grandfather":"voice-id-1","fox":"voice-id-2"}`。可选
-`ELEVENLABS_OUTPUT_FORMAT` 当前必须为 `mp3_*` 格式，缺省为
-`mp3_44100_128`。`ELEVENLABS_MODEL_ID` 必须精确为
-`eleven_multilingual_v2`；阿语分支不会把 `language_code=ar` 作为口音锁，
+角色 Voice ID、生成来源、TTS 设置和字级时间统一读取仓库根目录
+`workspace/assets/assets.json` 中的角色 `voice` 记录；不使用任务级映射、环境变量
+映射或角色 JSON sidecar。TTS 模型由仓库固定为 `eleven_multilingual_v2`，不再要求
+重复设置 `ELEVENLABS_MODEL_ID`；如果宿主为了兼容仍提供该变量，其值必须与固定
+模型一致。可选 `ELEVENLABS_OUTPUT_FORMAT` 当前必须为 `mp3_*` 格式，缺省为
+`mp3_44100_128`。阿语分支不会把 `language_code=ar` 作为口音锁，
 而是由角色资产中的中性城市利雅得沙特音色 Prompt 锁定口音，并仅在发送 TTS
 时使用不改变原文字符的局部阿语注音。
 
 安全检查配置状态，不输出密钥：
 
 ```bash
-python3 -m narrated_fable_drama.providers.seedream --pretty config
-python3 -m narrated_fable_drama.providers.seedance --pretty config
-python3 -m narrated_fable_drama.providers.seedaudio --pretty config
+./scripts/repo.py module narrated_fable_drama.providers.seedream --pretty config
+./scripts/repo.py module narrated_fable_drama.providers.seedance --pretty config
+./scripts/repo.py module narrated_fable_drama.providers.seedaudio --pretty config
+./scripts/repo.py module narrated_fable_drama.providers.elevenlabs --pretty config
 ```
 
 远程访问只能通过 `src/narrated_fable_drama/providers/`。部门脚本不能重复实现
@@ -504,7 +509,7 @@ NARRATED_FABLE_DRAMA_WORKSPACE
 | --- | --- |
 | 写剧本前停止 | 缺少必填目标国家；在对话中提供即可 |
 | `Cannot find the narrated-fable repository` | 从仓库内运行，或设置有效的 `NARRATED_FABLE_DRAMA_ROOT` |
-| 无法导入 `narrated_fable_drama` | 在仓库根目录执行 `python3 -m pip install -e .` |
+| 无法导入 `narrated_fable_drama` | 运行 `./scripts/repo.py bootstrap --force`，它会修复缺失或指向旧 checkout 的 editable 安装 |
 | `speech_rate_gate` 失败 | 缩短精确台词或增加所属 Shot/Segment 的可用说话时间 |
 | 角色/资产范围失败 | 检查剧本 `Kind`、角色定义和最多 8 种视觉类型限制 |
 | 发现未登记资产文件 | 恢复其目录语义和 provider URI 到 `workspace/assets/assets.json`，不要覆盖生成 |
@@ -522,15 +527,15 @@ NARRATED_FABLE_DRAMA_WORKSPACE
 先运行最接近改动的测试，再运行完整单元测试和结构校验：
 
 ```bash
-python3 -m pytest tests/unit/test_relevant_file.py -q
-python3 -m pytest tests/unit -q
-python3 scripts/validate_repository.py
+./scripts/repo.py test tests/unit/test_relevant_file.py -q
+./scripts/repo.py test tests/unit -q
+./scripts/repo.py validate
 ```
 
 代码风格配置位于 `pyproject.toml`：
 
 ```bash
-python3 -m ruff check src skills scripts tests
+./scripts/repo.py lint src skills scripts tests
 ```
 
 仓库定位与检索请遵循 `AGENTS.md`：先按路径地图缩小范围，再搜索符号并只读取

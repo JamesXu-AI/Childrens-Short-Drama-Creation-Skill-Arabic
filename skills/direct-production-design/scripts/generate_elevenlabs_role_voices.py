@@ -6,7 +6,6 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import os
 import re
 import secrets
 import shutil
@@ -26,6 +25,8 @@ from voice_reference_generation import (
 
 from narrated_fable_drama.contracts.asset_catalog import (
     ASSET_CATALOG_RELATIVE_PATH,
+    elevenlabs_voice_map,
+    load_asset_catalog,
 )
 from narrated_fable_drama.contracts.role_scope import (
     load_character_performance_map,
@@ -46,11 +47,11 @@ from narrated_fable_drama.core.json_io import (
 )
 from narrated_fable_drama.core.paths import ProjectPaths
 from narrated_fable_drama.core.project_context import load_project_context
+from narrated_fable_drama.core.validation import StoryVideoError
 from narrated_fable_drama.providers import elevenlabs
 from narrated_fable_drama.providers import runtime as provider_runtime
 
 REPOSITORY_ROOT = ProjectPaths.resolve(Path(__file__)).repository_root
-VOICE_MAP_RELATIVE_PATH = Path("direct-production-design/elevenlabs-voice-map.json")
 TTS_VOICE_SETTINGS = {
     "stability": 0.72,
     "similarity_boost": 0.86,
@@ -190,27 +191,32 @@ def _voice_design_prompt(character: dict[str, Any]) -> str:
     return rendered
 
 
-def _load_voice_map(path: Path) -> dict[str, str]:
-    if not path.exists():
-        return {}
-    payload = load_json_object(
-        path,
-        label="asset-department ElevenLabs role voice map",
-        error_type=RoleVoiceGenerationError,
-    )
-    result: dict[str, str] = {}
-    for entity_id, voice_id in payload.items():
-        if (
-            not isinstance(entity_id, str)
-            or not entity_id.strip()
-            or not isinstance(voice_id, str)
-            or not voice_id.strip()
-        ):
-            raise RoleVoiceGenerationError(
-                "ElevenLabs role voice map must contain non-empty string pairs"
-            )
-        result[entity_id.strip()] = voice_id.strip()
-    return result
+def _load_catalog_voice_bindings(task_root: Path) -> dict[str, str]:
+    try:
+        catalog = load_asset_catalog(
+            task_root,
+            repository_root=REPOSITORY_ROOT,
+        )
+        return elevenlabs_voice_map(catalog)
+    except StoryVideoError as exc:
+        raise RoleVoiceGenerationError(str(exc)) from exc
+
+
+def _load_catalog_character_voice(entity_id: str) -> dict[str, Any]:
+    try:
+        catalog = load_asset_catalog(
+            REPOSITORY_ROOT,
+            repository_root=REPOSITORY_ROOT,
+        )
+    except StoryVideoError as exc:
+        raise RoleVoiceGenerationError(str(exc)) from exc
+    asset = catalog["assets"].get(entity_id)
+    voice = asset.get("voice") if isinstance(asset, dict) else None
+    if not isinstance(voice, dict):
+        raise RoleVoiceGenerationError(
+            f"Shared asset catalog lacks voice authority for {entity_id}"
+        )
+    return voice
 
 
 def _alignment_words(
@@ -284,6 +290,7 @@ def _update_catalog_voice(
     entity_id: str,
     description: str,
     uri: str,
+    generation: dict[str, Any],
 ) -> None:
     catalog_path = REPOSITORY_ROOT / ASSET_CATALOG_RELATIVE_PATH
     catalog = load_json_object(
@@ -302,6 +309,7 @@ def _update_catalog_voice(
             "path": (f"workspace/assets/characters/{entity_id}/voice.wav"),
             "uri": uri,
         },
+        "generation": generation,
     }
     write_json_atomic(catalog_path, catalog)
 
@@ -318,14 +326,8 @@ def _generate_reference(
         entity_id,
         TTS_VOICE_SETTINGS,
     )
-    os.environ["ELEVENLABS_MODEL_ID"] = TTS_MODEL_ID
-    os.environ["ELEVENLABS_VOICE_SETTINGS"] = json.dumps(
-        tts_settings,
-        separators=(",", ":"),
-    )
     folder = REPOSITORY_ROOT / "workspace/assets/characters" / entity_id
     target = folder / "voice.wav"
-    brief_path = folder / "voice.brief.json"
     with tempfile.TemporaryDirectory(
         prefix=f"elevenlabs-{entity_id}-"
     ) as temporary_dir:
@@ -333,6 +335,7 @@ def _generate_reference(
             exact_text=character["voice_sample_text_en"],
             voice_id=voice_id,
             speed=float(tts_settings["speed"]),
+            voice_settings=tts_settings,
             timeout=timeout,
         )
         source = Path(temporary_dir) / "voice.mp3"
@@ -380,11 +383,11 @@ def _generate_reference(
             "words": words,
         },
     }
-    write_json_atomic(brief_path, brief)
     _update_catalog_voice(
         entity_id=entity_id,
         description=character["voice_description_en"],
         uri=uri,
+        generation=brief,
     )
     return {
         "entity_id": entity_id,
@@ -408,13 +411,9 @@ def _existing_reference_result(
         character,
         expected_voice_id=voice_id,
     )
-    folder = REPOSITORY_ROOT / "workspace/assets/characters" / entity_id
-    target = folder / "voice.wav"
-    brief = load_json_object(
-        folder / "voice.brief.json",
-        label=f"{entity_id} ElevenLabs voice brief",
-        error_type=RoleVoiceGenerationError,
-    )
+    target = REPOSITORY_ROOT / "workspace/assets/characters" / entity_id / "voice.wav"
+    voice = _load_catalog_character_voice(entity_id)
+    brief = voice["generation"]
     wav_evidence = _wav_evidence(target)
     evidence = brief.get("evidence")
     if (
@@ -446,19 +445,7 @@ def _validate_elevenlabs_voice_brief(
     expected_voice_id: str,
 ) -> dict[str, Any]:
     entity_id = character["entity_id"]
-    brief_path = (
-        REPOSITORY_ROOT
-        / "workspace"
-        / "assets"
-        / "characters"
-        / entity_id
-        / "voice.brief.json"
-    )
-    brief = load_json_object(
-        brief_path,
-        label=f"{entity_id} ElevenLabs voice brief",
-        error_type=RoleVoiceGenerationError,
-    )
+    brief = _load_catalog_character_voice(entity_id)["generation"]
     authored_authority = {
         key: value
         for key, value in brief.items()
@@ -495,7 +482,7 @@ def _validate_elevenlabs_voice_brief(
     provider = brief.get("elevenlabs")
     if not isinstance(provider, dict):
         raise RoleVoiceGenerationError(
-            f"{entity_id} voice reference lacks ElevenLabs provider provenance"
+            f"{entity_id} asset voice lacks ElevenLabs provider provenance"
         )
     voice_design = provider.get("voice_design")
     expected_labels = {
@@ -532,31 +519,37 @@ def _validate_elevenlabs_voice_brief(
     }
     if observed_provider != expected_provider:
         raise RoleVoiceGenerationError(
-            f"{entity_id} voice reference lacks the current Multilingual v2, "
+            f"{entity_id} asset voice lacks the current Multilingual v2, "
             "Saudi accent, masculine pronunciation, or stable-settings evidence"
         )
     return voice_design
 
 
-def validate_role_voice_map(task_root: Path) -> dict[str, Any]:
+def validate_role_voice_assets(task_root: Path) -> dict[str, Any]:
     task_root = task_root.expanduser().resolve(strict=True)
     characters = _speaking_characters(task_root)
     expected = [character["entity_id"] for character in characters]
-    mapping_path = task_root / VOICE_MAP_RELATIVE_PATH
-    mapping = _load_voice_map(mapping_path)
-    if set(mapping) != set(expected):
+    mapping = _load_catalog_voice_bindings(task_root)
+    missing = set(expected) - set(mapping)
+    if missing:
         raise RoleVoiceGenerationError(
-            "Asset-department ElevenLabs role map must exactly cover speaking "
-            f"characters: expected={sorted(expected)}, actual={sorted(mapping)}"
+            "workspace/assets/assets.json must assign an ElevenLabs voice ID to "
+            f"every speaking character: missing={sorted(missing)}"
         )
-    if len(set(mapping.values())) != len(mapping):
+    task_voice_ids = [mapping[entity_id] for entity_id in expected]
+    if len(set(task_voice_ids)) != len(task_voice_ids):
         raise RoleVoiceGenerationError(
             "Every speaking character must use a distinct ElevenLabs voice ID"
         )
     voice_authority = validate_voice_authority(task_root)
-    if voice_authority["speaker_count"] != len(expected):
+    validated_speakers = {
+        speaker["asset_id"] for speaker in voice_authority["speakers"]
+    }
+    missing_references = set(expected) - validated_speakers
+    if missing_references:
         raise RoleVoiceGenerationError(
-            "Arabic ElevenLabs reference WAVs do not cover all speaking characters"
+            "Arabic ElevenLabs reference WAVs do not cover speaking characters: "
+            f"{sorted(missing_references)}"
         )
     for character in characters:
         _validate_elevenlabs_voice_brief(
@@ -574,9 +567,11 @@ def validate_role_voice_map(task_root: Path) -> dict[str, Any]:
         "language_code_sent": False,
         "tts_voice_settings": TTS_VOICE_SETTINGS,
         "role_tts_voice_settings": ROLE_TTS_VOICE_SETTINGS,
-        "voice_map_path": str(mapping_path),
+        "voice_catalog_path": str(
+            REPOSITORY_ROOT / ASSET_CATALOG_RELATIVE_PATH
+        ),
         "speaker_count": len(expected),
-        "distinct_voice_id_count": len(set(mapping.values())),
+        "distinct_voice_id_count": len(set(task_voice_ids)),
         "voices": [
             {
                 "entity_id": entity_id,
@@ -620,18 +615,7 @@ def generate_role_voices(
             f"Unknown speaking character IDs: {sorted(unknown_ids)}"
         )
 
-    os.environ["ELEVENLABS_MODEL_ID"] = TTS_MODEL_ID
-    os.environ["ELEVENLABS_VOICE_SETTINGS"] = json.dumps(
-        TTS_VOICE_SETTINGS,
-        separators=(",", ":"),
-    )
-    mapping_path = task_root / VOICE_MAP_RELATIVE_PATH
-    mapping = _load_voice_map(mapping_path)
-    unexpected = set(mapping) - set(expected_ids)
-    if unexpected:
-        raise RoleVoiceGenerationError(
-            f"ElevenLabs role voice map contains unexpected roles: {sorted(unexpected)}"
-        )
+    mapping = _load_catalog_voice_bindings(task_root)
 
     generated: list[dict[str, Any]] = []
     for character in characters:
@@ -673,9 +657,10 @@ def generate_role_voices(
                 ],
                 "labels": _voice_labels(entity_id),
             }
-            mapping[entity_id] = voice_id
-            mapping_path.parent.mkdir(parents=True, exist_ok=True)
-            write_json_atomic(mapping_path, mapping)
+            if voice_id in mapping.values():
+                raise RoleVoiceGenerationError(
+                    "Newly saved role voice duplicates an existing asset voice ID"
+                )
         else:
             voice_design = _validate_elevenlabs_voice_brief(
                 character,
@@ -689,14 +674,20 @@ def generate_role_voices(
                 timeout=timeout,
             )
         )
+        mapping[entity_id] = voice_id
 
-    if set(mapping) == set(expected_ids):
-        gate: dict[str, Any] = validate_role_voice_map(task_root)
+    if set(expected_ids).issubset(mapping):
+        gate: dict[str, Any] = validate_role_voice_assets(task_root)
     else:
+        task_voice_ids = [
+            mapping[entity_id]
+            for entity_id in expected_ids
+            if entity_id in mapping
+        ]
         gate = {
             "status": "PENDING",
             "missing_entity_ids": sorted(set(expected_ids) - set(mapping)),
-            "distinct_voice_id_count": len(set(mapping.values())),
+            "distinct_voice_id_count": len(set(task_voice_ids)),
         }
     return {
         "status": gate["status"],
@@ -773,9 +764,9 @@ def generate_role_voice_previews(
         "department": "direct-production-design",
         "task_root": str(task_root),
         "entity_id": entity_id,
-        "current_voice_id": _load_voice_map(
-            task_root / VOICE_MAP_RELATIVE_PATH
-        ).get(entity_id),
+        "current_voice_id": _load_catalog_voice_bindings(task_root).get(
+            entity_id
+        ),
         "voice_name": VOICE_NAMES[entity_id],
         "model_id": designed["model_id"],
         "seed": designed["seed"],
@@ -803,9 +794,9 @@ def generate_role_voice_previews(
     return {
         "status": "AWAITING_SELECTION",
         "entity_id": entity_id,
-        "current_voice_id": _load_voice_map(
-            task_root / VOICE_MAP_RELATIVE_PATH
-        ).get(entity_id),
+        "current_voice_id": _load_catalog_voice_bindings(task_root).get(
+            entity_id
+        ),
         "existing_voice_preserved": True,
         "metadata_path": str(metadata_path),
         "previews": previews,
@@ -890,8 +881,7 @@ def select_role_voice_preview(
     ):
         raise RoleVoiceGenerationError("Selected Voice Design preview is invalid")
 
-    mapping_path = task_root / VOICE_MAP_RELATIVE_PATH
-    mapping = _load_voice_map(mapping_path)
+    mapping = _load_catalog_voice_bindings(task_root)
     old_voice_id = mapping.get(entity_id)
     selected_generated_voice_id = selected["generated_voice_id"]
     recovered_partial_selection = old_voice_id == selected_generated_voice_id
@@ -927,11 +917,6 @@ def select_role_voice_preview(
 
     tts_settings = ROLE_TTS_VOICE_SETTINGS.get(entity_id, TTS_VOICE_SETTINGS)
     if not recovered_partial_selection:
-        os.environ["ELEVENLABS_MODEL_ID"] = TTS_MODEL_ID
-        os.environ["ELEVENLABS_VOICE_SETTINGS"] = json.dumps(
-            tts_settings,
-            separators=(",", ":"),
-        )
         reference = _generate_reference(
             character=character,
             voice_id=new_voice_id,
@@ -949,7 +934,6 @@ def select_role_voice_preview(
             timeout=timeout,
         )
         mapping[entity_id] = new_voice_id
-        write_json_atomic(mapping_path, mapping)
     _validate_elevenlabs_voice_brief(
         character,
         expected_voice_id=new_voice_id,
@@ -957,21 +941,25 @@ def select_role_voice_preview(
     expected_ids = {
         item["entity_id"] for item in _speaking_characters(task_root)
     }
-    if set(mapping) == expected_ids:
+    if expected_ids.issubset(mapping):
         try:
-            gate: dict[str, Any] = validate_role_voice_map(task_root)
+            gate: dict[str, Any] = validate_role_voice_assets(task_root)
         except (RoleVoiceGenerationError, VoiceAuthorityError) as exc:
+            task_voice_ids = [mapping[item] for item in expected_ids]
             gate = {
                 "status": "PENDING",
                 "reason": str(exc),
                 "speaker_count": len(expected_ids),
-                "distinct_voice_id_count": len(set(mapping.values())),
+                "distinct_voice_id_count": len(set(task_voice_ids)),
             }
     else:
+        task_voice_ids = [
+            mapping[item] for item in expected_ids if item in mapping
+        ]
         gate = {
             "status": "PENDING",
             "missing_entity_ids": sorted(expected_ids - set(mapping)),
-            "distinct_voice_id_count": len(set(mapping.values())),
+            "distinct_voice_id_count": len(set(task_voice_ids)),
         }
 
     previous_voice_id = (
@@ -1050,7 +1038,7 @@ def main() -> int:
                 "--preview-seed is valid only with --preview-only"
             )
         if args.validate_only:
-            result = validate_role_voice_map(args.task_dir)
+            result = validate_role_voice_assets(args.task_dir)
         elif args.preview_only:
             if len(args.entity_id) != 1 or args.preview_dir is None:
                 raise RoleVoiceGenerationError(

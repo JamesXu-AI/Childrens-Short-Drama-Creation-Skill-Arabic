@@ -19,7 +19,6 @@ from narrated_fable_drama.contracts.asset_catalog import (
 )
 from narrated_fable_drama.core.json_io import (
     load_optional_json_object,
-    write_json_atomic,
 )
 from narrated_fable_drama.core.paths import ProjectPaths
 from narrated_fable_drama.core.validation import StoryVideoError
@@ -43,7 +42,7 @@ VOICE_MAX_EDGE_SILENCE_SECONDS = 1.0
 VOICE_MAX_INTERNAL_WORD_GAP_SECONDS = 0.8
 VOICE_MAX_PUNCTUATED_WORD_GAP_SECONDS = 1.5
 VOICE_DURATION_TOLERANCE_SECONDS = 0.02
-VOICE_BRIEF_CONTRACT = "voice-reference-brief/dynamic-duration"
+VOICE_GENERATION_CONTRACT = "voice-generation-authority/v1"
 VOICE_DURATION_POLICY = "natural_duration_from_exact_sample_text"
 
 
@@ -55,12 +54,17 @@ class VoiceAuthorityError(StoryVideoError):
     """Raised when repository-owned voice evidence is missing or inconsistent."""
 
 
-def _atomic_json(path: Path, value: dict[str, Any]) -> None:
-    write_json_atomic(path, value)
-
-
-def _load_json(path: Path) -> dict[str, Any] | None:
-    return load_optional_json_object(path)
+def _existing_catalog_voice(
+    repository_root: Path,
+    entity_id: str,
+) -> dict[str, Any] | None:
+    catalog = load_optional_json_object(
+        repository_root / ASSET_CATALOG_RELATIVE_PATH
+    )
+    assets = catalog.get("assets") if isinstance(catalog, dict) else None
+    asset = assets.get(entity_id) if isinstance(assets, dict) else None
+    voice = asset.get("voice") if isinstance(asset, dict) else None
+    return voice if isinstance(voice, dict) else None
 
 
 def _wav_evidence(path: Path) -> dict[str, Any] | None:
@@ -158,7 +162,7 @@ def _existing_voice_is_current(
 
 def _brief(character: dict[str, Any]) -> dict[str, Any]:
     return {
-        "contract": VOICE_BRIEF_CONTRACT,
+        "contract": VOICE_GENERATION_CONTRACT,
         "entity_id": character["entity_id"],
         "voice_description_en": character["voice_description_en"],
         "sample_text_en": character["voice_sample_text_en"],
@@ -381,9 +385,13 @@ def _generate_one(
     entity_id = character["entity_id"]
     folder = repository_root / ASSET_MEDIA_RELATIVE_PATH / "characters" / entity_id
     target = folder / "voice.wav"
-    brief_path = folder / "voice.brief.json"
     expected_brief = _brief(character)
-    existing_brief = _load_json(brief_path)
+    existing_voice = _existing_catalog_voice(repository_root, entity_id)
+    existing_brief = (
+        existing_voice.get("generation")
+        if isinstance(existing_voice, dict)
+        else None
+    )
     if (
         not force_regenerate
         and _existing_voice_is_current(
@@ -400,6 +408,7 @@ def _generate_one(
                 "path": target.relative_to(repository_root).as_posix(),
                 "uri": existing_brief["evidence"]["uri"],
             },
+            "generation": existing_brief,
         }
 
     provider_prompt = _provider_prompt(character)
@@ -467,13 +476,13 @@ def _generate_one(
             "words": word_timing,
         },
     }
-    _atomic_json(brief_path, final_brief)
     return entity_id, {
         "description_en": character["voice_description_en"],
         "reference": {
             "path": target.relative_to(repository_root).as_posix(),
             "uri": uri,
         },
+        "generation": final_brief,
     }
 
 
@@ -713,11 +722,10 @@ def validate_voice_authority(
                 f"character {asset_id} voice must be pcm_s16le, "
                 f"{VOICE_SAMPLE_RATE_HZ} Hz, {VOICE_CHANNELS} channels"
             )
-        brief_path = audio_path.parent / "voice.brief.json"
-        brief = _load_json(brief_path)
+        brief = asset["voice"].get("generation")
         if (
             not isinstance(brief, dict)
-            or brief.get("contract") != VOICE_BRIEF_CONTRACT
+            or brief.get("contract") != VOICE_GENERATION_CONTRACT
             or brief.get("entity_id") != asset_id
             or not isinstance(brief.get("sample_text_en"), str)
             or not brief["sample_text_en"].strip()
@@ -727,7 +735,7 @@ def validate_voice_authority(
             or brief["evidence"].get("uri") != reference.get("uri")
         ):
             raise VoiceAuthorityError(
-                f"character {asset_id} voice sample brief is stale or incomplete"
+                f"character {asset_id} voice generation evidence is stale or incomplete"
             )
         _validate_dynamic_timing(
             asset_id=asset_id,

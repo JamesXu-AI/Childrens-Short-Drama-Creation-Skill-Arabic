@@ -95,7 +95,7 @@ Author every Segment Prompt before opening the human loop. Then validate the
 complete Prompt set:
 
 ```bash
-python3 skills/virtual-production/scripts/validate_segment_scripts.py validate \
+./scripts/repo.py run skills/virtual-production/scripts/validate_segment_scripts.py validate \
   --task-dir TASK_DIR
 ```
 
@@ -104,7 +104,7 @@ Require `first_full_prompt_gate=PASS` and the full Segment-Prompt
 showing any Prompt for human confirmation:
 
 ```bash
-.venv/bin/python \
+./scripts/repo.py run \
   skills/virtual-production/scripts/audit_segment_prompts.py \
   --task-dir TASK_DIR --all
 ```
@@ -115,7 +115,7 @@ Segment. Partial validation or a missing/stale audit never opens generation.
 Preflight one Segment:
 
 ```bash
-python3 skills/virtual-production/scripts/preflight_segment.py \
+./scripts/repo.py run skills/virtual-production/scripts/preflight_segment.py \
   --task-dir TASK_DIR \
   --segment-script TASK_DIR/.pending/virtual-production/seedance-segment-scripts/segment-NNN.md
 ```
@@ -131,7 +131,7 @@ Only after that first full gate passes, begin the human-in-the-loop phase and
 generate after the human approves that exact Segment Prompt:
 
 ```bash
-python3 skills/virtual-production/scripts/generate_segment_videos.py \
+./scripts/repo.py run skills/virtual-production/scripts/generate_segment_videos.py \
   --task-dir TASK_DIR --segments segment-NNN
 ```
 

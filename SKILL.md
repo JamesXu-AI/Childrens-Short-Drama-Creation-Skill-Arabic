@@ -29,27 +29,45 @@ maintain this repository's Skill files.
 All remote media and storage access goes through the shared
 `narrated_fable_drama.providers` package.
 
+## Run
+
+Use the repository's single command entry point:
+
+```bash
+./scripts/repo.py bootstrap
+./scripts/repo.py doctor
+./scripts/repo.py run path/to/script.py ARGS
+```
+
+The runner keeps generated Python, pytest, Ruff, pip, model, and temporary
+caches below the repository's single `.cache/` directory.
+
 ## Intake
 
 The user supplies the Story in ordinary language. Persist it as the current
-`TASK_DIR/story.md` without inventing a task form.
-The fable/drama may center humans, animals, fantasy beings, living objects, or a
-mixed cast; do not force an animal-only domain.
+`TASK_DIR/story.md` using the exact title, Production Requirements table, and
+Story section in
+[Story Input Contract](skills/screenplay-writer/references/story-input-contract.md).
+Do not create a separate intake form. The fable/drama may center humans, animals,
+fantasy beings, living objects, or a mixed cast; do not force an animal-only
+domain.
 
 Before writing the screenplay:
 
-1. Look for the target country in the current conversation.
-2. If absent, ask exactly one concise country question and stop; country is
-   mandatory and has no default.
-3. If already supplied, do not ask again.
-4. Use the latest conversational Visual Style, defaulting to
-   `3D Healing Animation`.
-5. Use the latest conversational resolution, defaulting to `1080p`.
-6. Record country, fixed target language `Arabic`, style, resolution, and `16:9` format in
-   `screenplay-writer/screenplay.md`.
+1. Require `story.md` to contain `Target Country = Saudi Arabia`.
+2. Require a supported `Resolution`; write `1080p` when the user did not choose
+   one.
+3. Require a concrete `Visual Style`; write `3D Healing Animation` when the user
+   did not choose one.
+4. Validate the complete fixed `story.md` contract with
+   `skills/screenplay-writer/scripts/task_input.py`.
+5. Copy country, fixed target language `Arabic`, style, resolution, and `16:9`
+   format into `screenplay-writer/screenplay.md`; the three copied values must
+   exactly match `story.md`.
 
-The Story and country conversation are the complete intake; create no separate
-intake form.
+After `story.md` exists, a conversational change to country, resolution, visual
+style, or story content must update `story.md` before downstream work. The fixed
+`story.md` is the complete intake authority.
 
 ## Authority chain
 
@@ -98,7 +116,8 @@ review, and final edit:
 
 ## Production order
 
-1. Require `story.md` and known target country.
+1. Require a valid fixed-format `story.md` with country, resolution, visual style,
+   and complete Story.
 2. Execute `screenplay-writer`. Require a valid complete `screenplay.md` and a
    full speech-rate PASS with exact speech, delivery modes, natural transitions,
    and separate framing/embedded story worlds.
@@ -170,7 +189,8 @@ Require the screenplay, Storyboard, and final Prompt to state:
   the switch natural;
 - whether the speaker is visually present, cropped but present, or absent; and
 - which image references are included or deliberately omitted, and which
-  ElevenLabs voice ID owns each speaking entity.
+  ElevenLabs voice ID in `workspace/assets/assets.json` owns each speaking
+  entity.
 
 When a storyteller becomes voice-only over an embedded tale, do not bind that
 character's positive image or audio reference to Seedance. Keep the established

@@ -15,7 +15,7 @@ finishing pipeline are all handled automatically.
 ## You Only Do Three Things
 
 1. **Write the story** — write it in plain language, or just tell it in the chat;
-2. **Name the target country** — used to decide the language and cultural context;
+2. **State preferences** — mention any visual-style or resolution change in chat;
 3. **Review each clip** — after each clip is generated, take a look and choose
    *Accept / Redo / Pause*.
 
@@ -48,12 +48,12 @@ finishing pipeline are all handled automatically.
 
 | Item          | Rule                                                        |
 | :------------ | :---------------------------------------------------------- |
-| You provide   | One story + a target country                                |
+| You provide   | One story; the project writes its production requirements into `story.md` |
 | Aspect ratio  | Fixed `16:9` (landscape)                                    |
-| Visual style  | Defaults to "3D Healing Animation"; specify another in chat |
-| Resolution    | Defaults to `1080p`; choose `480p` / `720p` / `1080p` / `4K` |
+| Visual style  | Required in `story.md`; defaults to "3D Healing Animation" |
+| Resolution    | Required in `story.md`; defaults to `1080p`; choose `480p` / `720p` / `1080p` / `4K` |
 | Max duration  | `240` seconds                                               |
-| Language      | Arabic only; target country guides dialect and cultural context |
+| Country/language | `story.md` fixes `Saudi Arabia`; language is Arabic only |
 | Audio         | Seedance generates disposable character speech plus native ambience/action audio; each clip hard-mutes the mixed Seedance track only inside dialogue-replacement intervals, preserves it unchanged elsewhere, and inserts exact ElevenLabs Arabic. ElevenLabs generates dialogue only |
 | Subtitles     | External and burned-in subtitles generated automatically; no text forced into the frame |
 
@@ -62,7 +62,7 @@ finishing pipeline are all handled automatically.
 ## How It Works
 
 ```text
-Your story + target country
+story.md (story + country + resolution + visual style)
         │
         ▼
 Auto: rewrite screenplay → design characters & locations → plan shots
@@ -89,7 +89,6 @@ Before video generation actually starts, the project automatically completes the
 upstream screenplay, design, and shot planning. It usually pauses to ask you only
 when:
 
-- The target country is missing;
 - An important creative choice can't be decided safely on your behalf;
 - It is about to overwrite content you already have.
 
@@ -245,7 +244,7 @@ A ready-to-use set of master files:
 
 | Situation                          | What you do                              |
 | :--------------------------------- | :--------------------------------------- |
-| It stops at the start asking for the country | Just tell it the target country in the chat |
+| You want a different style or resolution | Say so in chat; the project updates `story.md` first |
 | A generated picture needs review | Review the picture; a pass may release the next separately confirmed picture attempt |
 | A dubbed clip needs acceptance | Watch the complete clip with sound and reply *Accept / Redo / Pause* |
 | It warns a line is too long / pacing too fast | Ask it to shorten the line, or spread it into a longer clip |

@@ -95,12 +95,11 @@ review can detect visible-mouth drift or any mixed-track leakage.
 - Do not send `language_code=ar` to Multilingual v2 or claim that it locks an
   accent. Persist `language_code=ar` only as project metadata; the Saudi voice
   asset and its accent Prompt are the accent authority.
-- Resolve voices only through screenplay entity IDs and
-  `ELEVENLABS_VOICE_MAP`.
-- Resolve every role's approved TTS settings from its current
-  `workspace/assets/characters/<entity_id>/voice.brief.json`; the mapped voice
-  ID must match the brief before synthesis. A process-wide default may not
-  replace these role-owned settings.
+- Resolve Voice IDs, Voice Design provenance, approved TTS settings, reference
+  media, and word timing only through screenplay entity IDs and their canonical
+  character `voice` records in repository-root `workspace/assets/assets.json`.
+  No task map, environment mapping, or per-character JSON sidecar may replace
+  this shared authority.
 - Create a fresh 32-bit ElevenLabs seed for each cue in every new audio build,
   persist it with the cue, and reuse that same seed only for cue-local speed-fit
   retries within the build. Use
@@ -139,7 +138,7 @@ dubbing.alignment_method = seedance_detected_or_storyboard_window_natural_phrase
 dubbing.speech_audio_source = elevenlabs_dubbed
 dubbing.sound_effects_audio_source = seedance_native
 dubbing.elevenlabs_usage_scope = arabic_dialogue_only
-dubbing.elevenlabs_voice_settings_authority = workspace_role_voice_brief
+dubbing.elevenlabs_voice_settings_authority = workspace_asset_catalog
 dubbing.elevenlabs_seed_policy = fresh_per_audio_build_persisted_per_cue_with_reviewed_override
 dubbing.dialogue_phrase_loudness_normalization.status = APPLIED | NOT_REQUIRED
 dubbing.elevenlabs_non_dialogue_request_count = 0
@@ -171,7 +170,7 @@ Fail the current Segment when:
 - exact Arabic character identity differs;
 - the model, Saudi accent profile, masculine pronunciation policy, derived
   `tts_text` hash, or tashkeel rules are stale;
-- an ElevenLabs speaker mapping is missing;
+- an ElevenLabs speaker binding is missing from `workspace/assets/assets.json`;
 - any non-dialogue ElevenLabs request is attempted or recorded;
 - cue tempo falls outside the natural range;
 - the final output lacks video or mixed audio; or

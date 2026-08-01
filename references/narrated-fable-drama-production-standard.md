@@ -8,9 +8,9 @@ or a character who becomes the storyteller. Preserve the supplied premise,
 relationships, causal turns, climax, consequence, and ending unless the user asks
 for a rewrite.
 
-The user supplies the Story. If the target country is not already known from the
-conversation or the current screenplay, ask for it once before screenplay
-authorship. Do not ask the user to create or edit task metadata.
+The user supplies the Story. Persist the Story and its fixed production
+requirements in `story.md`; the agent, not the user, maintains the required
+Markdown structure. Do not create separate task metadata.
 
 ## Creative authority
 
@@ -32,12 +32,14 @@ story, performance, speech, camera, or continuity authority.
 ## Project format
 
 - Required aspect ratio: `16:9`.
-- Visual style comes from conversation and defaults to `3D Healing Animation`.
-- Delivery resolution comes from conversation and defaults to `1080p`; supported
-  choices are `480p`, `720p`, `1080p`, and `4k`.
+- `story.md` contains the required `Visual Style`; write
+  `3D Healing Animation` when the user does not choose one.
+- `story.md` contains the required delivery `Resolution`; write `1080p` when the
+  user does not choose one. Supported choices are `480p`, `720p`, `1080p`, and
+  `4k`.
 - Target language is fixed to `Arabic`; every spoken authority line uses Arabic
   script without Latin-letter dialogue.
-- Target country is fixed to `Saudi Arabia`; role voice assets use one neutral
+- `story.md` contains `Target Country = Saudi Arabia`; role voice assets use one neutral
   urban Riyadh Saudi accent while dialogue wording remains authored MSA.
 - Every Segment Prompt uses the sole Arabic audio mode
   `original_audio_dialogue_replacement` and `generate_audio=true`, so Seedance
@@ -66,8 +68,10 @@ story, performance, speech, camera, or continuity authority.
   delivery; nominal Storyboard speech windows are never a release fallback.
 - Total runtime must not exceed 240 seconds.
 
-The Arabic branch rejects any target country other than `Saudi Arabia`. Style
-and resolution use their defaults when absent.
+The Arabic branch rejects a missing or different target country and rejects a
+missing, empty, or unsupported Production Requirements value. Defaults are
+written into `story.md` when it is first created, never inferred later from
+conversation.
 
 ## Project-wide visual doctrine
 
@@ -178,7 +182,7 @@ When an on-screen storyteller hands off to an embedded tale:
 - carry the outgoing voice naturally across the visual cut when authored;
 - omit the storyteller and listener image references from an embedded-story
   Segment in which they must remain absent;
-- retain only the storyteller's ElevenLabs voice-ID mapping when that voice
+- retain only the storyteller's ElevenLabs voice binding from the shared asset catalog when that voice
   continues; and
 - state in the Prompt that no storyteller body, portrait, reflection, silhouette,
   or extra observer may appear.
@@ -196,7 +200,8 @@ landmarks, fixed dressing, population, time, weather, light, and ambience.
 
 References are positive conditioning. Never bind a character image merely because
 the character is speaking off-screen when that image could cause an unwanted
-appearance. Use the ElevenLabs voice mapping alone for an absent storyteller. Split a
+appearance. Use the ElevenLabs voice binding in `workspace/assets/assets.json`
+alone for an absent storyteller. Split a
 Generation Segment at a motivated speech or scene boundary when visible and absent
 reference requirements conflict.
 
@@ -245,7 +250,8 @@ reference requirements conflict.
 
 Release a phase only when:
 
-1. `story.md` exists and the target country is stated in `screenplay.md`;
+1. `story.md` passes its fixed input contract and the screenplay exactly matches
+   its target country, resolution, and visual style;
 2. the screenplay and Storyboard both state `16:9`;
 3. every spoken line is exact and has a delivery mode and natural transition;
 4. a character storyteller keeps one identity and voice across narrative layers;

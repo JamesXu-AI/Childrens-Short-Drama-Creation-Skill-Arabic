@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 
 from aesthetic_reference import load_aesthetic_reference
-from generate_elevenlabs_role_voices import validate_role_voice_map
+from generate_elevenlabs_role_voices import validate_role_voice_assets
 from production_design.contract import load_production_design_plan
 from voice_reference_generation import validate_voice_authority
 
@@ -116,27 +116,32 @@ def validate_task(task_dir: Path) -> dict[str, object]:
             f"expected={sorted(expected_scene_ids)}, actual={sorted(planned_scene_ids)}"
         )
     voice_result = validate_voice_authority(task_dir)
-    expected_speaker_count = sum(
-        1 for character in plan["characters"] if character["speaks"]
-    )
-    if voice_result["speaker_count"] != expected_speaker_count:
+    expected_speaker_ids = {
+        character["entity_id"]
+        for character in plan["characters"]
+        if character["speaks"]
+    }
+    actual_speaker_ids = {
+        speaker["asset_id"] for speaker in voice_result["speakers"]
+    }
+    missing_speaker_ids = expected_speaker_ids - actual_speaker_ids
+    if missing_speaker_ids:
         raise ProductionDesignError(
-            "Voice assets must exactly cover speaking Kind=individual entities; "
-            f"expected={expected_speaker_count}, "
-            f"actual={voice_result['speaker_count']}"
+            "Voice assets must cover speaking Kind=individual entities; "
+            f"missing={sorted(missing_speaker_ids)}"
         )
     role_voice_gate = None
     if (
         project_context.get("target_language") == "Arabic"
         and project_context.get("speech_audio_source") == "elevenlabs_dubbed"
     ):
-        role_voice_gate = validate_role_voice_map(task_dir)
+        role_voice_gate = validate_role_voice_assets(task_dir)
     return {
         "status": "PASS",
         "asset_count": len(catalog["assets"]),
         "individual_character_count": len(plan["characters"]),
         "anonymous_ensemble_count": anonymous_ensemble_count,
-        "speaker_voice_count": voice_result["speaker_count"],
+        "speaker_voice_count": len(expected_speaker_ids),
         "distinct_elevenlabs_voice_count": (
             role_voice_gate["distinct_voice_id_count"]
             if role_voice_gate is not None

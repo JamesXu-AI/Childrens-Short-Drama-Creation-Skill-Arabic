@@ -65,11 +65,9 @@ Ending Event and Obligation
 `Production Type` is `ai_narrated_fable_drama`; `Aspect Ratio` is `16:9`;
 `Target Language` is exactly `Arabic`; and `Speech Audio Source` is
 `elevenlabs_dubbed`. `Sound Effects Audio Source` is exactly
-`seedance_native`. ElevenLabs generates Arabic dialogue only. `Visual Style` uses the latest
-conversation choice, or `3D Healing Animation` by default. `Resolution` uses the
-latest conversation choice from `480p`, `720p`, `1080p`, or `4k`, defaulting to
-`1080p`.
-`Target Country` is a concrete authored value.
+`seedance_native`. ElevenLabs generates Arabic dialogue only. `Visual Style`,
+`Resolution`, and `Target Country` copy the exact validated values from
+`story.md`. `Resolution` is one of `480p`, `720p`, `1080p`, or `4k`.
 Opening and ending rows describe authored screen events, not promotional slogans.
 
 ## Characters

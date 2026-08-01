@@ -8,6 +8,11 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from narrated_fable_drama.contracts.asset_catalog import (
+    ASSET_CATALOG_RELATIVE_PATH,
+    elevenlabs_voice_map,
+    load_asset_catalog,
+)
 from narrated_fable_drama.contracts.segment import sha256_json
 from narrated_fable_drama.contracts.segment.handoff import load_segment_handoff
 from narrated_fable_drama.core.arabic_pronunciation import (
@@ -17,7 +22,6 @@ from narrated_fable_drama.core.arabic_pronunciation import (
     TTS_MODEL_ID,
     strip_arabic_diacritics,
 )
-from narrated_fable_drama.core.json_io import load_json_object
 from narrated_fable_drama.core.project_context import load_project_context
 from narrated_fable_drama.core.project_domain import (
     SOUND_EFFECTS_AUDIO_SOURCE,
@@ -25,6 +29,7 @@ from narrated_fable_drama.core.project_domain import (
     TARGET_LANGUAGE,
     validate_arabic_dialogue,
 )
+from narrated_fable_drama.core.validation import StoryVideoError
 from narrated_fable_drama.dubbing.seedance_speech_gate import (
     SeedanceSpeechGateError,
     audit_seedance_character_speech,
@@ -81,39 +86,42 @@ def _approved_voice_profiles(
         raise ArabicSegmentEmbeddingError(
             f"Could not resolve repository root from task directory: {task_dir}"
         ) from exc
+    try:
+        catalog = load_asset_catalog(
+            task_dir,
+            repository_root=repository_root,
+        )
+    except StoryVideoError as exc:
+        raise ArabicSegmentEmbeddingError(str(exc)) from exc
     profiles: dict[str, dict[str, Any]] = {}
     for entity_id, mapped_voice_id in sorted(voices.items()):
         if Path(entity_id).name != entity_id:
             raise ArabicSegmentEmbeddingError(
-                f"Invalid speaker entity ID in ElevenLabs voice map: {entity_id!r}"
+                f"Invalid speaker entity ID in asset catalog: {entity_id!r}"
             )
-        brief_path = (
-            repository_root
-            / "workspace"
-            / "assets"
-            / "characters"
-            / entity_id
-            / "voice.brief.json"
+        asset = catalog["assets"].get(entity_id)
+        voice = asset.get("voice") if isinstance(asset, dict) else None
+        generation = (
+            voice.get("generation") if isinstance(voice, dict) else None
         )
-        brief = load_json_object(
-            brief_path,
-            label=f"{entity_id} approved voice brief",
-            error_type=ArabicSegmentEmbeddingError,
+        provider = (
+            generation.get("elevenlabs")
+            if isinstance(generation, dict)
+            else None
         )
-        provider = brief.get("elevenlabs")
         if not isinstance(provider, dict):
             raise ArabicSegmentEmbeddingError(
-                f"{entity_id} approved voice brief lacks ElevenLabs provenance"
+                f"{entity_id} asset voice lacks ElevenLabs provenance"
             )
         approved_voice_id = provider.get("voice_id")
         settings = provider.get("voice_settings")
         if approved_voice_id != mapped_voice_id:
             raise ArabicSegmentEmbeddingError(
-                f"{entity_id} voice map ID does not match its approved voice brief"
+                f"{entity_id} asset voice ID is inconsistent"
             )
         if not isinstance(settings, dict):
             raise ArabicSegmentEmbeddingError(
-                f"{entity_id} approved voice brief lacks voice settings"
+                f"{entity_id} asset voice lacks approved settings"
             )
         try:
             approved_speed = float(settings.get("speed", 1.0))
@@ -130,7 +138,7 @@ def _approved_voice_profiles(
             "voice_id": mapped_voice_id,
             "voice_settings": dict(settings),
             "approved_speed": approved_speed,
-            "source": brief_path.relative_to(repository_root).as_posix(),
+            "source": ASSET_CATALOG_RELATIVE_PATH.as_posix(),
             "voice_settings_sha256": sha256_json(settings),
         }
     return profiles
@@ -1288,7 +1296,19 @@ def embed_arabic_segment(
         require_audio=True,
     )
     duration = float(source_probe["duration_seconds"])
-    voices = elevenlabs.voice_map() if cues else {}
+    if cues:
+        try:
+            repository_root = task_dir.expanduser().resolve().parents[2]
+            voices = elevenlabs_voice_map(
+                load_asset_catalog(
+                    task_dir,
+                    repository_root=repository_root,
+                )
+            )
+        except (IndexError, StoryVideoError) as exc:
+            raise ArabicSegmentEmbeddingError(str(exc)) from exc
+    else:
+        voices = {}
     missing_speakers = sorted(
         {
             str(cue["speaker_entity_id"])
@@ -1298,7 +1318,8 @@ def embed_arabic_segment(
     )
     if missing_speakers:
         raise ArabicSegmentEmbeddingError(
-            "ELEVENLABS_VOICE_MAP lacks speakers: " + ", ".join(missing_speakers)
+            "workspace/assets/assets.json lacks ElevenLabs voices for speakers: "
+            + ", ".join(missing_speakers)
         )
     voice_profiles = _approved_voice_profiles(
         task_dir=task_dir,
@@ -1655,9 +1676,7 @@ def embed_arabic_segment(
         "speech_audio_source": SPEECH_AUDIO_SOURCE,
         "sound_effects_audio_source": SOUND_EFFECTS_AUDIO_SOURCE,
         "elevenlabs_usage_scope": "arabic_dialogue_only",
-        "elevenlabs_voice_settings_authority": (
-            "workspace_role_voice_brief"
-        ),
+            "elevenlabs_voice_settings_authority": "workspace_asset_catalog",
         "elevenlabs_seed_policy": (
             "fresh_per_audio_build_persisted_per_cue_with_reviewed_override"
         ),

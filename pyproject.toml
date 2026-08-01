@@ -13,6 +13,15 @@ dependencies = [
   "Pillow>=12,<13",
 ]
 
+[project.optional-dependencies]
+providers = [
+  "tos>=2.9,<3",
+]
+dev = [
+  "pytest>=8.4,<9",
+  "ruff>=0.16,<1",
+]
+
 [project.scripts]
 narrated-fable-drama = "narrated_fable_drama.cli:main"
 
@@ -21,6 +30,7 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+cache_dir = ".cache/pytest"
 markers = [
   "live_provider: requires real remote provider credentials",
 ]
@@ -28,6 +38,7 @@ markers = [
 [tool.ruff]
 target-version = "py311"
 line-length = 88
+cache-dir = ".cache/ruff"
 
 [tool.ruff.lint]
 select = ["E", "F", "I"]

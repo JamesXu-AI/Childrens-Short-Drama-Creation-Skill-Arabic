@@ -31,8 +31,9 @@ Production design owns reusable appearance and voice identity:
 - one standalone character identity for every `Kind=individual` entity and one
   voice reference only for each speaking individual;
 - for an Arabic ElevenLabs project, one separately designed Saudi-Arabic
-  ElevenLabs Voice ID per speaking individual, the exact role-to-Voice-ID map,
-  and one Arabic reference WAV with exact provider timing per role;
+  ElevenLabs Voice ID per speaking individual and one Arabic reference WAV with
+  exact provider timing per role, all registered in the character's canonical
+  `workspace/assets/assets.json` voice record;
 - ensemble, costume, appearance-state, prop, and Location assets;
 - reusable sound-material direction for environments, footsteps, impacts,
   clothing, wings, and other recurring effects; exact per-Shot timing remains
@@ -90,13 +91,15 @@ Segment is generated or dubbed:
   pronunciation-only `tts_text` with conservative tashkeel for masculine
   grammatical forms and names, and reject any derivation that changes letters,
   punctuation, spacing, or word order;
-- persist the technical mapping at
-  `TASK_DIR/direct-production-design/elevenlabs-voice-map.json`; and
+- persist the Voice ID, Voice Design provenance, TTS settings, reference-media
+  authority, and word timing only inside that character's `voice` record in
+  repository-root `workspace/assets/assets.json`; never create a task map or a
+  per-character voice sidecar; and
 - pass the distinct-ID gate in `validate_production_design.py`.
 
-Downstream Segment dubbing may consume this map with
-`ELEVENLABS_VOICE_MAP=@TASK_DIR/direct-production-design/elevenlabs-voice-map.json`.
-It may not design, substitute, merge, or silently reuse character voices.
+Downstream Segment dubbing reads the shared asset catalog directly; no process
+environment variable or secondary JSON mapping supplies voice identity. It may not design,
+substitute, merge, or silently reuse character voices.
 `language_code=ar` metadata is not treated as proof of accent and is not sent to
 Multilingual v2; the selected Saudi voice plus the authored accent Prompt are
 the accent authority.
@@ -150,18 +153,18 @@ loop begins only after every Segment Prompt exists and the first full Prompt gat
 passes. Then run:
 
 ```text
-python3 skills/screenplay-writer/scripts/character_performance_map.py role-asset-scope \
+./scripts/repo.py run skills/screenplay-writer/scripts/character_performance_map.py role-asset-scope \
   --task-dir TASK_DIR
-python3 skills/direct-production-design/scripts/build_initial_production_design.py \
+./scripts/repo.py run skills/direct-production-design/scripts/build_initial_production_design.py \
   --task-dir TASK_DIR --inspect-semantic-reuse
-python3 skills/direct-production-design/scripts/build_initial_production_design.py \
+./scripts/repo.py run skills/direct-production-design/scripts/build_initial_production_design.py \
   --task-dir TASK_DIR --max-workers 4 \
   [--codex-reuse-asset TARGET_ASSET_ID=SOURCE_ASSET_ID ...] \
   [--codex-regenerate-visual-asset TARGET_ASSET_ID ...] \
   [--codex-accept-generated-visual-asset ASSET_ID=SOURCE_URI ...]
-python3 skills/direct-production-design/scripts/generate_elevenlabs_role_voices.py \
+./scripts/repo.py run skills/direct-production-design/scripts/generate_elevenlabs_role_voices.py \
   --task-dir TASK_DIR
-python3 skills/direct-production-design/scripts/validate_production_design.py \
+./scripts/repo.py run skills/direct-production-design/scripts/validate_production_design.py \
   --task-dir TASK_DIR
 ```
 

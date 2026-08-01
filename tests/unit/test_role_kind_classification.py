@@ -293,10 +293,26 @@ class RoleKindClassificationTests(unittest.TestCase):
                         "path": "workspace/assets/characters/speaker/voice.wav",
                         "uri": "https://example.com/speaker.wav",
                     },
+                    "generation": {
+                        "contract": "voice-generation-authority/v1",
+                        "entity_id": "speaker",
+                        "voice_description_en": (
+                            "A clear measured adult English voice."
+                        ),
+                        "sample_text_en": "A complete voice sample.",
+                        "speech_rate": 0,
+                        "generation_prompt": {},
+                        "output": {},
+                        "evidence": {
+                            "uri": "https://example.com/speaker.wav",
+                            "words": [],
+                        },
+                    },
                 }
             },
         )
         self.assertIn("voice", catalog["assets"]["speaker"])
+        self.assertIn("generation", catalog["assets"]["speaker"]["voice"])
         self.assertNotIn("voice", catalog["assets"]["silent-guide"])
 
     def test_omitting_silent_individual_is_rejected(self) -> None:

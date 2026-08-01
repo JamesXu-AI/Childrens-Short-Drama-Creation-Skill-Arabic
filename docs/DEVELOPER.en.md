@@ -17,9 +17,9 @@ project.
 - When running media review and finishing, `ffmpeg` and `ffprobe` must be on `PATH`;
 - The FFmpeg used to burn in subtitles must support the `movie` and `overlay`
   filters plus H.264 encoding;
-- `python3 -m pip install -e .` installs Pillow for subtitle rendering. Arabic
-  shaping must have Pillow RAQM available, so the host also needs the FriBiDi
-  runtime library;
+- The repository runner installs Pillow for subtitle rendering. Arabic shaping
+  must have Pillow RAQM available, so the host also needs the FriBiDi runtime
+  library;
 - Subtitle rendering uses the repository-bundled, SHA-256-pinned OFL Noto Sans
   Arabic font and does not depend on Tahoma, `fontconfig`, or `fc-match`;
 - Only the image, sound, and video generation stages require remote service
@@ -27,47 +27,44 @@ project.
 - Uploading local reference media or persisting results to TOS requires the
   official TOS Python package.
 
-We recommend creating an isolated environment at the repository root:
+Synchronize the environment once at the repository root. This creates or repairs
+`.venv` and installs the current checkout in editable mode together with runtime
+dependencies, the TOS provider dependency, and development tools. Later calls
+only synchronize again when `pyproject.toml` changes, the checkout moves, or the
+environment becomes invalid:
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python3 -m pip install -e .
+./scripts/repo.py bootstrap
 ```
 
-Verify Arabic shaping after installation:
+There is no need to activate the environment or assemble a temporary
+`PYTHONPATH`. Run every repository Python command through
+`./scripts/repo.py`. Check the Python packages, Arabic shaping support, and
+FFmpeg/FFprobe together. The runner keeps Python, pytest, Ruff, pip, model, and
+temporary caches under the repository's single `.cache/` directory instead of
+writing into source or user cache directories:
 
 ```bash
-python3 -c "from PIL import features; assert features.check_feature('raqm')"
+./scripts/repo.py doctor
 ```
 
 If the check fails, install the FriBiDi runtime library for the host and reinstall
 an official Pillow wheel. A source build of Pillow must explicitly enable RAQM.
 Subtitle rendering never falls back to unshaped text or a system font.
 
-When you need TOS:
-
-```bash
-python3 -m pip install 'tos>=2.9,<3'
-```
-
 First confirm the repository structure and shared package are usable:
 
 ```bash
-narrated-fable-drama validate-repository
-```
-
-You can also run it directly:
-
-```bash
-python3 scripts/validate_repository.py
+./scripts/repo.py validate
 ```
 
 ## Creating a Task
 
 Task directories live under `workspace/tasks/`. Put only a single UTF-8, non-empty
-`story.md` at the root; do not create task forms, narration JSON, or other
-creative metadata.
+`story.md` at the root. It must follow the fixed title, Production Requirements
+table, and Story body in
+[`story-input-contract.md`](../skills/screenplay-writer/references/story-input-contract.md).
+Do not create a separate task form, narration JSON, or other creative metadata.
 
 ```text
 workspace/tasks/my-fable/
@@ -157,6 +154,16 @@ original story's premise, character relationships, causal turns, climax,
 consequences, and ending; unless the user explicitly authorizes a rewrite, it only
 improves performance, pacing, clarity, and shootability.
 
+`story.md` also contains `Target Country = Saudi Arabia`, one supported
+`Resolution`, and a non-empty `Visual Style`. When the user does not choose the
+last two, write `1080p` and `3D Healing Animation` as the file is created. Validate
+before screenplay authorship:
+
+```bash
+./scripts/repo.py run skills/screenplay-writer/scripts/task_input.py \
+  --task-dir TASK_DIR
+```
+
 ### Stage 2: Screenplay
 
 Codex writes it according to the screenplay contract:
@@ -165,9 +172,9 @@ Codex writes it according to the screenplay contract:
 TASK_DIR/screenplay-writer/screenplay.md
 ```
 
-The screenplay must record the target country, fixed target language `Arabic`,
-visual style, resolution, `16:9`, estimated duration, and the
-`elevenlabs_dubbed` audio source.
+The screenplay must copy target country, visual style, and resolution exactly from
+`story.md`, and record fixed target language `Arabic`, `16:9`, estimated duration,
+and the `elevenlabs_dubbed` audio source.
 Every line contains:
 
 ```text
@@ -191,11 +198,11 @@ The validation commands do not write the screenplay for Codex; both `build` and
 `check` read and validate the current `screenplay.md`:
 
 ```bash
-python3 skills/screenplay-writer/scripts/build_screenplay.py build \
+./scripts/repo.py run skills/screenplay-writer/scripts/build_screenplay.py build \
   --task-dir TASK_DIR
-python3 skills/screenplay-writer/scripts/build_screenplay.py check \
+./scripts/repo.py run skills/screenplay-writer/scripts/build_screenplay.py check \
   --task-dir TASK_DIR
-python3 skills/screenplay-writer/scripts/character_performance_map.py \
+./scripts/repo.py run skills/screenplay-writer/scripts/character_performance_map.py \
   role-asset-scope --task-dir TASK_DIR
 ```
 
@@ -231,7 +238,7 @@ Before any Seedream call, first inspect semantic reuse and unregistered existing
 files:
 
 ```bash
-python3 skills/direct-production-design/scripts/build_initial_production_design.py \
+./scripts/repo.py run skills/direct-production-design/scripts/build_initial_production_design.py \
   --task-dir TASK_DIR --inspect-semantic-reuse
 ```
 
@@ -239,7 +246,7 @@ Run the build after confirming reuse, regenerating, or accepting new images. The
 following parameters can be reused:
 
 ```bash
-python3 skills/direct-production-design/scripts/build_initial_production_design.py \
+./scripts/repo.py run skills/direct-production-design/scripts/build_initial_production_design.py \
   --task-dir TASK_DIR --max-workers 4 \
   --codex-reuse-asset TARGET_ASSET_ID=SOURCE_ASSET_ID \
   --codex-regenerate-visual-asset TARGET_ASSET_ID \
@@ -249,7 +256,7 @@ python3 skills/direct-production-design/scripts/build_initial_production_design.
 Finally validate:
 
 ```bash
-python3 skills/direct-production-design/scripts/validate_production_design.py \
+./scripts/repo.py run skills/direct-production-design/scripts/validate_production_design.py \
   --task-dir TASK_DIR
 ```
 
@@ -274,7 +281,7 @@ listener reactions, and audio/picture handoffs.
 Validate:
 
 ```bash
-python3 skills/previsualize-cinematography/scripts/validate_storyboard.py \
+./scripts/repo.py run skills/previsualize-cinematography/scripts/validate_storyboard.py \
   --task-dir TASK_DIR
 ```
 
@@ -302,7 +309,7 @@ You must finish all first-version prompts before running the full validation
 without the `--segments` parameter:
 
 ```bash
-python3 skills/virtual-production/scripts/validate_segment_scripts.py validate \
+./scripts/repo.py run skills/virtual-production/scripts/validate_segment_scripts.py validate \
   --task-dir TASK_DIR
 ```
 
@@ -316,7 +323,7 @@ speech_rate_gate.status=PASS
 Then run the independent internal Prompt audit:
 
 ```bash
-.venv/bin/python \
+./scripts/repo.py run \
   skills/virtual-production/scripts/audit_segment_prompts.py \
   --task-dir TASK_DIR --all
 ```
@@ -334,7 +341,7 @@ generation is allowed only after both full validation and independent audit pass
 Preflight the current segment before generating:
 
 ```bash
-python3 skills/virtual-production/scripts/preflight_segment.py \
+./scripts/repo.py run skills/virtual-production/scripts/preflight_segment.py \
   --task-dir TASK_DIR \
   --segment-script TASK_DIR/.pending/virtual-production/seedance-segment-scripts/segment-NNN.md
 ```
@@ -344,7 +351,7 @@ conversation, the generation command must provide both the target segment and th
 ephemeral human-confirmation assertion:
 
 ```bash
-python3 skills/virtual-production/scripts/generate_segment_videos.py \
+./scripts/repo.py run skills/virtual-production/scripts/generate_segment_videos.py \
   --task-dir TASK_DIR \
   --segments segment-NNN \
   --human-confirmed-segment segment-NNN
@@ -399,7 +406,7 @@ Once every current Segment has an accepted `video.mp4` and a matching
 generate real media evidence:
 
 ```bash
-python3 skills/finish-postproduction/scripts/inspect_finish_media.py \
+./scripts/repo.py run skills/finish-postproduction/scripts/inspect_finish_media.py \
   --task-dir TASK_DIR
 ```
 
@@ -413,7 +420,7 @@ TASK_DIR/.pending/finish-postproduction/llm-repair-plan.json
 Validate the repair plan:
 
 ```bash
-python3 skills/finish-postproduction/scripts/validate_repair_plan.py \
+./scripts/repo.py run skills/finish-postproduction/scripts/validate_repair_plan.py \
   --task-dir TASK_DIR \
   --evidence-manifest \
     TASK_DIR/.pending/finish-postproduction/llm-evidence/evidence-manifest.json \
@@ -425,7 +432,7 @@ render short candidate clips and inspect them manually; do not let the script
 decide creative repairs automatically. Finally execute:
 
 ```bash
-python3 skills/finish-postproduction/scripts/finish_postproduction.py \
+./scripts/repo.py run skills/finish-postproduction/scripts/finish_postproduction.py \
   --task-dir TASK_DIR \
   --evidence-manifest \
     TASK_DIR/.pending/finish-postproduction/llm-evidence/evidence-manifest.json \
@@ -442,7 +449,7 @@ Each department only modifies the artifacts it owns:
 
 | Department | Input | Owned outputs and responsibilities |
 | --- | --- | --- |
-| `screenplay-writer` | `story.md`, country/style/resolution from the conversation | The single `screenplay.md`; story adaptation, exact lines, delivery mode, performance, state changes, narration switches |
+| `screenplay-writer` | Story/country/style/resolution from fixed-format `story.md` | The single `screenplay.md`; story adaptation, exact lines, delivery mode, performance, state changes, narration switches |
 | `direct-production-design` | Story, validated screenplay, shared asset library | `production-design-plan.json`; characters, voices, wardrobe, props, locations, and the shared asset catalog |
 | `previsualize-cinematography` | Screenplay, production design, asset catalog | The single `storyboard.md`; performance, cinematography, lighting, editing, Segment division, reference binding, and continuity |
 | `virtual-production` | Validated storyboard | Author and audit each Prompt; submit Seedance picture plus native audio; hard-mute the mixed Seedance track in dialogue intervals, preserve it unchanged elsewhere, and mix only ElevenLabs Arabic dialogue; run the internal audio gates |
@@ -578,19 +585,21 @@ auto-load a repository `.env`. Do not commit secrets to the repository.
 | Seedance video creation | `ARK_BASE_URL`, `SEEDANCE_API_KEY`, `SEEDANCE_MODEL` |
 | Seedance query/cancel | `ARK_BASE_URL`, `SEEDANCE_API_KEY` |
 | SeedAudio voice | `SEEDAUDIO_API`, `SEEDAUDIO_API_KEY`, `SEEDAUDIO_MODEL` |
-| ElevenLabs Arabic dubbing | `ELEVENLABS_API_KEY`, `ELEVENLABS_MODEL_ID`, `ELEVENLABS_VOICE_MAP` |
+| ElevenLabs Arabic dubbing | `ELEVENLABS_API_KEY` |
 | TOS persistence | `STORAGE_TOS_REGION`, `STORAGE_TOS_ENDPOINT`, `STORAGE_TOS_BUCKET`, `STORAGE_TOS_ACCESS_KEY_ID`, `STORAGE_TOS_SECRET_ACCESS_KEY`, `STORAGE_TOS_KEY_PREFIX` |
 
 `ARK_BASE_URL` and `SEEDAUDIO_API` must be HTTPS. The current Seedream adapter
 only accepts the fixed model ID declared in code; using any other value fails
 immediately.
 
-`ELEVENLABS_VOICE_MAP` is a JSON object whose keys are screenplay Entity IDs and
-whose values are ElevenLabs Voice IDs, for example
-`{"grandfather":"voice-id-1","fox":"voice-id-2"}`. The optional
-`ELEVENLABS_OUTPUT_FORMAT` currently must be an `mp3_*` format and defaults to
-`mp3_44100_128`. `ELEVENLABS_MODEL_ID` must be exactly
-`eleven_multilingual_v2`. The Arabic branch does not treat `language_code=ar`
+Role Voice IDs, generation provenance, TTS settings, and word timing are read
+only from character `voice` records in repository-root
+`workspace/assets/assets.json`; there is no task map, environment mapping, or
+per-character JSON sidecar. The repository fixes the TTS model
+to `eleven_multilingual_v2`, so `ELEVENLABS_MODEL_ID` is no longer required. If a
+host still provides it for compatibility, it must match the fixed model. The
+optional `ELEVENLABS_OUTPUT_FORMAT` currently must be an `mp3_*` format and
+defaults to `mp3_44100_128`. The Arabic branch does not treat `language_code=ar`
 as an accent lock: accent comes from the role asset's neutral urban Riyadh
 Saudi voice Prompt, while conservative Arabic diacritics are added only to the
 provider-only TTS rendering without changing authored dialogue.
@@ -598,9 +607,10 @@ provider-only TTS rendering without changing authored dialogue.
 Safely inspect configuration status without printing secrets:
 
 ```bash
-python3 -m narrated_fable_drama.providers.seedream --pretty config
-python3 -m narrated_fable_drama.providers.seedance --pretty config
-python3 -m narrated_fable_drama.providers.seedaudio --pretty config
+./scripts/repo.py module narrated_fable_drama.providers.seedream --pretty config
+./scripts/repo.py module narrated_fable_drama.providers.seedance --pretty config
+./scripts/repo.py module narrated_fable_drama.providers.seedaudio --pretty config
+./scripts/repo.py module narrated_fable_drama.providers.elevenlabs --pretty config
 ```
 
 Remote access is only allowed through `src/narrated_fable_drama/providers/`.
@@ -620,9 +630,9 @@ A custom root must contain `pyproject.toml` and `SKILL.md`.
 
 | Symptom | Cause and handling |
 | --- | --- |
-| Stops before writing the screenplay | The required target country is missing; provide it in the conversation |
+| Stops before writing the screenplay | `story.md` is missing or violates its fixed Production Requirements contract; repair and revalidate it |
 | `Cannot find the narrated-fable repository` | Run from inside the repository, or set a valid `NARRATED_FABLE_DRAMA_ROOT` |
-| Cannot import `narrated_fable_drama` | Run `python3 -m pip install -e .` at the repository root |
+| Cannot import `narrated_fable_drama` | Run `./scripts/repo.py bootstrap --force`; it repairs a missing editable install or one that points to an old checkout |
 | `speech_rate_gate` fails | Shorten the exact line or add more speaking time to the owning Shot/Segment |
 | Character/asset scope fails | Check the screenplay `Kind`, character definitions, and the limit of at most 8 visual types |
 | An unregistered asset file is found | Restore its directory semantics and provider URI into `workspace/assets/assets.json`; do not overwrite generation |
@@ -641,15 +651,15 @@ Run the test closest to your change first, then the full unit tests and structur
 check:
 
 ```bash
-python3 -m pytest tests/unit/test_relevant_file.py -q
-python3 -m pytest tests/unit -q
-python3 scripts/validate_repository.py
+./scripts/repo.py test tests/unit/test_relevant_file.py -q
+./scripts/repo.py test tests/unit -q
+./scripts/repo.py validate
 ```
 
 The code style configuration lives in `pyproject.toml`:
 
 ```bash
-python3 -m ruff check src skills scripts tests
+./scripts/repo.py lint src skills scripts tests
 ```
 
 For repository locating and searching, follow `AGENTS.md`: first narrow the scope

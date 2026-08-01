@@ -28,3 +28,13 @@ department scripts -> providers -> remote services
 ```
 
 Provider modules never import a department and never author production artifacts.
+
+ElevenLabs requires only `ELEVENLABS_API_KEY` from the host environment. Its TTS
+model is repository-fixed, approved voice settings are passed explicitly, and the
+complete role voice authority is read from each character's record in
+`workspace/assets/assets.json`. Inspect the
+effective non-secret configuration with:
+
+```bash
+./scripts/repo.py module narrated_fable_drama.providers.elevenlabs --pretty config
+```

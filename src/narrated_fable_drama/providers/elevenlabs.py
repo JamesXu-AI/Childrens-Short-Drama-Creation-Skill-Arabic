@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import argparse
 import base64
 import json
+import os
 import secrets
 import urllib.error
 import urllib.parse
@@ -22,13 +24,8 @@ from narrated_fable_drama.providers import runtime as core
 
 ELEVENLABS_ENV = (
     "ELEVENLABS_API_KEY",
-    "ELEVENLABS_MODEL_ID",
-    "ELEVENLABS_VOICE_MAP",
 )
-ELEVENLABS_TTS_ENV = (
-    "ELEVENLABS_API_KEY",
-    "ELEVENLABS_MODEL_ID",
-)
+ELEVENLABS_TTS_ENV = ELEVENLABS_ENV
 DEFAULT_BASE_URL = "https://api.elevenlabs.io"
 DEFAULT_OUTPUT_FORMAT = "mp3_44100_128"
 DEFAULT_VOICE_DESIGN_MODEL_ID = "eleven_multilingual_ttv_v2"
@@ -41,7 +38,9 @@ DEFAULT_TTS_VOICE_SETTINGS = {
 
 
 def _base_url() -> str:
-    value = (core.env("ELEVENLABS_BASE_URL") or DEFAULT_BASE_URL).rstrip("/")
+    value = (
+        core.env("ELEVENLABS_BASE_URL") or DEFAULT_BASE_URL
+    ).strip().rstrip("/")
     parsed = urllib.parse.urlparse(value)
     if parsed.scheme != "https" or not parsed.netloc:
         raise core.SeedMediaError("ELEVENLABS_BASE_URL must be an https URL")
@@ -51,18 +50,34 @@ def _base_url() -> str:
 def _api_key() -> str:
     value = core.env("ELEVENLABS_API_KEY", required=True)
     assert value is not None
+    value = value.strip()
+    if not value:
+        raise core.MissingEnvironmentError(["ELEVENLABS_API_KEY"])
     return value
 
 
 def _model_id() -> str:
-    value = core.env("ELEVENLABS_MODEL_ID", required=True)
-    assert value is not None
+    value = core.env("ELEVENLABS_MODEL_ID")
+    if value is None:
+        return TTS_MODEL_ID
+    value = value.strip()
     if value != TTS_MODEL_ID:
         raise core.SeedMediaError(
             "Arabic dubbing is locked to eleven_multilingual_v2; "
             f"received ELEVENLABS_MODEL_ID={value!r}"
         )
     return TTS_MODEL_ID
+
+
+def _output_format() -> str:
+    value = (
+        core.env("ELEVENLABS_OUTPUT_FORMAT") or DEFAULT_OUTPUT_FORMAT
+    ).strip()
+    if not value.startswith("mp3_"):
+        raise core.SeedMediaError(
+            "Arabic dubbing currently requires an ElevenLabs mp3_* output format"
+        )
+    return value
 
 
 def _voice_settings(
@@ -370,31 +385,6 @@ def _validated_character_alignment(
     }
 
 
-def voice_map() -> dict[str, str]:
-    """Return the required screenplay-entity to ElevenLabs voice-ID mapping."""
-
-    raw = core.env("ELEVENLABS_VOICE_MAP", required=True)
-    assert raw is not None
-    value = core.parse_json_value(raw)
-    if not isinstance(value, dict) or not value:
-        raise core.SeedMediaError(
-            "ELEVENLABS_VOICE_MAP must be a non-empty JSON object"
-        )
-    result: dict[str, str] = {}
-    for entity_id, voice_id in value.items():
-        if (
-            not isinstance(entity_id, str)
-            or not entity_id.strip()
-            or not isinstance(voice_id, str)
-            or not voice_id.strip()
-        ):
-            raise core.SeedMediaError(
-                "ELEVENLABS_VOICE_MAP keys and values must be non-empty strings"
-            )
-        result[entity_id.strip()] = voice_id.strip()
-    return result
-
-
 def synthesize_arabic_speech(
     *,
     exact_text: str,
@@ -414,13 +404,7 @@ def synthesize_arabic_speech(
         raise core.SeedMediaError(
             "ElevenLabs voice speed must be between 0.7 and 1.2"
         )
-    output_format = (
-        core.env("ELEVENLABS_OUTPUT_FORMAT") or DEFAULT_OUTPUT_FORMAT
-    ).strip()
-    if not output_format.startswith("mp3_"):
-        raise core.SeedMediaError(
-            "Arabic dubbing currently requires an ElevenLabs mp3_* output format"
-        )
+    output_format = _output_format()
     pronunciation = compile_arabic_tts_text(
         exact_text,
         grammatical_gender=grammatical_gender,
@@ -528,3 +512,65 @@ def synthesize_arabic_speech(
         "seed_source": seed_source,
         "output_format": output_format,
     }
+
+
+def command_config(_: argparse.Namespace) -> dict[str, Any]:
+    """Return non-secret ElevenLabs configuration status."""
+
+    missing = sorted(
+        name
+        for name in ELEVENLABS_ENV
+        if not (core.env(name) or "").strip()
+    )
+    model_override = core.env("ELEVENLABS_MODEL_ID")
+    return {
+        "environment_source": "host_process_environment",
+        "configured": not missing,
+        "missing_environment_variables": missing,
+        "capabilities": {
+            "voice_design": {
+                "configured": not missing,
+                "missing_environment_variables": missing,
+            },
+            "arabic_tts": {
+                "configured": not missing,
+                "missing_environment_variables": missing,
+            },
+        },
+        "elevenlabs": {
+            "base_url": _base_url(),
+            "credentials": bool(
+                (core.env("ELEVENLABS_API_KEY") or "").strip()
+            ),
+            "tts_model_id": _model_id(),
+            "tts_model_source": (
+                "host_override" if model_override else "repository_contract"
+            ),
+            "voice_design_model_id": DEFAULT_VOICE_DESIGN_MODEL_ID,
+            "output_format": _output_format(),
+            "voice_authority_source": "workspace/assets/assets.json",
+            "voice_settings_override": bool(
+                os.getenv("ELEVENLABS_VOICE_SETTINGS")
+            ),
+        },
+    }
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--pretty", action="store_true")
+    root = parser.add_subparsers(dest="command", required=True)
+    config = root.add_parser(
+        "config",
+        help="Show non-secret ElevenLabs configuration status",
+    )
+    config.set_defaults(handler=command_config)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    return core.run_cli(build_parser(), argv)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

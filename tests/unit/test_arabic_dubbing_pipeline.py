@@ -13,6 +13,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+from narrated_fable_drama.contracts.asset_catalog import (  # noqa: E402
+    elevenlabs_voice_map,
+)
 from narrated_fable_drama.core.project_domain import (  # noqa: E402
     SOUND_EFFECTS_AUDIO_SOURCE,
     SPEECH_AUDIO_SOURCE,
@@ -34,12 +37,10 @@ from narrated_fable_drama.dubbing.arabic_segment import (  # noqa: E402
 from narrated_fable_drama.dubbing.seedance_speech_gate import (  # noqa: E402
     audit_seedance_character_speech,
 )
-from narrated_fable_drama.media.probe import probe_json  # noqa: E402
 from narrated_fable_drama.providers.elevenlabs import (  # noqa: E402
     create_voice_from_preview,
     design_voice_previews,
     synthesize_arabic_speech,
-    voice_map,
 )
 
 
@@ -77,33 +78,34 @@ class ArabicProjectContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ProjectDomainError, "Latin"):
             validate_arabic_dialogue("مرحبًا Bob", context="L-001")
 
-    def test_voice_map_uses_screenplay_entity_ids(self) -> None:
-        with mock.patch.dict(
-            os.environ,
-            {"ELEVENLABS_VOICE_MAP": '{"grandfather":"voice-123"}'},
-            clear=False,
-        ):
-            self.assertEqual(voice_map(), {"grandfather": "voice-123"})
-
-    def test_voice_map_can_load_asset_department_mapping_file(self) -> None:
-        with tempfile.TemporaryDirectory() as temp:
-            mapping = Path(temp) / "voices.json"
-            mapping.write_text(
-                '{"uthman":"voice-boy","grandfather":"voice-elder"}',
-                encoding="utf-8",
-            )
-            with mock.patch.dict(
-                os.environ,
-                {"ELEVENLABS_VOICE_MAP": f"@{mapping}"},
-                clear=False,
-            ):
-                self.assertEqual(
-                    voice_map(),
-                    {
-                        "uthman": "voice-boy",
-                        "grandfather": "voice-elder",
+    def test_voice_map_comes_only_from_asset_catalog(self) -> None:
+        catalog = {
+            "assets": {
+                "uthman": {
+                    "type": "character",
+                    "voice": {
+                        "generation": {
+                            "elevenlabs": {"voice_id": "voice-boy"}
+                        }
                     },
-                )
+                },
+                "grandfather": {
+                    "type": "character",
+                    "voice": {
+                        "generation": {
+                            "elevenlabs": {"voice_id": "voice-elder"}
+                        }
+                    },
+                },
+            }
+        }
+        self.assertEqual(
+            elevenlabs_voice_map(catalog),
+            {
+                "uthman": "voice-boy",
+                "grandfather": "voice-elder",
+            },
+        )
 
     def test_voice_design_and_creation_preserve_selected_preview(self) -> None:
         class _Response:
@@ -296,47 +298,45 @@ class ArabicDubbingMuxTests(unittest.TestCase):
         self.assertEqual(replay["seed_source"], "explicit")
         randbits.assert_called_once_with(32)
 
-    def test_voice_profile_comes_from_approved_asset_brief(self) -> None:
+    def test_voice_profile_comes_from_asset_catalog(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             repository_root = Path(temporary_directory)
             task_dir = repository_root / "workspace" / "tasks" / "story"
-            brief_path = (
-                repository_root
-                / "workspace"
-                / "assets"
-                / "characters"
-                / "lion"
-                / "voice.brief.json"
-            )
             task_dir.mkdir(parents=True)
-            brief_path.parent.mkdir(parents=True)
-            brief_path.write_text(
-                json.dumps(
-                    {
-                        "elevenlabs": {
-                            "voice_id": "lion-voice",
-                            "voice_settings": {
-                                "stability": 0.72,
-                                "similarity_boost": 0.86,
-                                "style": 0.0,
-                                "use_speaker_boost": True,
-                                "speed": 1.0,
-                            },
-                        }
+            catalog = {
+                "assets": {
+                    "lion": {
+                        "type": "character",
+                        "voice": {
+                            "generation": {
+                                "elevenlabs": {
+                                    "voice_id": "lion-voice",
+                                    "voice_settings": {
+                                        "stability": 0.72,
+                                        "similarity_boost": 0.86,
+                                        "style": 0.0,
+                                        "use_speaker_boost": True,
+                                        "speed": 1.0,
+                                    },
+                                }
+                            }
+                        },
                     }
-                ),
-                encoding="utf-8",
-            )
-
-            profiles = _approved_voice_profiles(
-                task_dir=task_dir,
-                voices={"lion": "lion-voice"},
-            )
+                }
+            }
+            with mock.patch(
+                "narrated_fable_drama.dubbing.arabic_segment.load_asset_catalog",
+                return_value=catalog,
+            ):
+                profiles = _approved_voice_profiles(
+                    task_dir=task_dir,
+                    voices={"lion": "lion-voice"},
+                )
 
         self.assertEqual(profiles["lion"]["approved_speed"], 1.0)
         self.assertEqual(
             profiles["lion"]["source"],
-            "workspace/assets/characters/lion/voice.brief.json",
+            "workspace/assets/assets.json",
         )
         self.assertEqual(
             profiles["lion"]["voice_settings"]["stability"],

@@ -8,7 +8,11 @@ from typing import Any
 
 import numpy as np
 
-from narrated_fable_drama.contracts.asset_catalog import load_asset_catalog
+from narrated_fable_drama.contracts.asset_catalog import (
+    ASSET_CATALOG_RELATIVE_PATH,
+    elevenlabs_voice_map,
+    load_asset_catalog,
+)
 from narrated_fable_drama.contracts.segment.handoff import load_segment_handoff
 from narrated_fable_drama.core.arabic_pronunciation import (
     ACCENT_PROFILE_ID,
@@ -27,6 +31,7 @@ from narrated_fable_drama.core.project_domain import (
     ProjectDomainError,
     validate_arabic_dialogue,
 )
+from narrated_fable_drama.core.validation import StoryVideoError
 from narrated_fable_drama.media.ffmpeg import MediaCommandError, require_binary, run
 from narrated_fable_drama.media.probe import probe_json
 
@@ -535,16 +540,16 @@ def _arabic_embedding_authority(
         raise VoiceIdentityGateError(
             f"{segment_id} Arabic dialogue-replacement record is invalid."
         )
-    voice_map_path = (
-        task_dir
-        / "direct-production-design"
-        / "elevenlabs-voice-map.json"
-    )
-    voice_map = load_json_object(
-        voice_map_path,
-        label="ElevenLabs role voice map",
-        error_type=VoiceIdentityGateError,
-    )
+    voice_catalog_path = REPOSITORY_ROOT / ASSET_CATALOG_RELATIVE_PATH
+    try:
+        voice_map = elevenlabs_voice_map(
+            load_asset_catalog(
+                task_dir,
+                repository_root=REPOSITORY_ROOT,
+            )
+        )
+    except StoryVideoError as exc:
+        raise VoiceIdentityGateError(str(exc)) from exc
     embedded_cues = embedding["cues"]
     if len(embedded_cues) != len(authoritative):
         raise VoiceIdentityGateError(
@@ -778,8 +783,8 @@ def _arabic_embedding_authority(
         "seedance_speech_in_delivery": False,
         "embedding_record_path": str(embedding_path),
         "embedding_record_sha256": _sha256(embedding_path),
-        "voice_map_path": str(voice_map_path),
-        "voice_map_sha256": _sha256(voice_map_path),
+        "voice_catalog_path": str(voice_catalog_path),
+        "voice_catalog_sha256": _sha256(voice_catalog_path),
         "cue_bindings": bindings,
     }
 

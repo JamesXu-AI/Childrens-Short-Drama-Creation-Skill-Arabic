@@ -2,8 +2,8 @@
 
 ## Task
 
-Adapt the complete user-supplied `TASK_DIR/story.md` into one 16:9 dramatic
-production screenplay for the known target country. Preserve source participants,
+Adapt the complete fixed-format `TASK_DIR/story.md` into one 16:9 dramatic
+production screenplay for its declared target country. Preserve source participants,
 relationships, events, causal logic, climax, consequence, and ending.
 
 The screenplay may use an external narrator, a framing conversation, a character
@@ -16,13 +16,12 @@ character already tells the story.
 Read only:
 
 - `TASK_DIR/story.md`;
-- the target country already supplied in the conversation;
-- the latest conversational visual style, or `3D Healing Animation` by default;
-- the latest conversational resolution, or `1080p` by default;
+- the title, complete Story, target country, visual style, and resolution declared
+  in that file's fixed contract;
 - `screenplay-writer/references/screenplay-segment-contract.md`.
 
-Do not read or create task metadata, a narrator JSON, a voice plan, a Storyboard,
-or a Seedance Prompt.
+Do not take production requirements from conversation, and do not read or create
+task metadata, a narrator JSON, a voice plan, a Storyboard, or a Seedance Prompt.
 
 ## Authoring decisions
 
@@ -166,8 +165,9 @@ or a second screenplay representation.
 Release only when:
 
 1. every source event and ending remains true;
-2. target country, fixed target language `Arabic`, `16:9`, selected/default resolution,
-   selected/default Visual Style, and `elevenlabs_dubbed` speech are explicit;
+2. target country, Resolution, and Visual Style exactly match `story.md`, while
+   fixed target language `Arabic`, `16:9`, and `elevenlabs_dubbed` speech are
+   explicit;
 3. every line has one speaker, valid delivery mode, natural transition, exact text,
    listener response, and changed state;
 4. the same character storyteller retains one identity and voice across on/off

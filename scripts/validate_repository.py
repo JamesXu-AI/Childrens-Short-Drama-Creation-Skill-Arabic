@@ -4,9 +4,15 @@
 from __future__ import annotations
 
 import compileall
+import sys
 from pathlib import Path
 
-from narrated_fable_drama.core.paths import ProjectPaths
+REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+SOURCE_ROOT = REPOSITORY_ROOT / "src"
+if str(SOURCE_ROOT) not in sys.path:
+    sys.path.insert(0, str(SOURCE_ROOT))
+
+from narrated_fable_drama.core.paths import ProjectPaths  # noqa: E402
 
 DEPARTMENTS = (
     "screenplay-writer",

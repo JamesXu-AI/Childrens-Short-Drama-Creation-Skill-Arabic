@@ -19,11 +19,11 @@ Read:
 TASK_DIR/story.md
 ```
 
-The user supplies the Story. The target country is mandatory and must already be
-known from the conversation; if it is missing, return to the top-level orchestrator
-to ask once and do not author the screenplay.
-The Story and known country are the complete intake; create no separate intake
-form.
+Before authoring, read
+[Story Input Contract](references/story-input-contract.md) completely and validate
+`story.md` with `scripts/task_input.py`. Read the story title, complete Story,
+`Target Country`, `Resolution`, and `Visual Style` only from that file. Do not use
+conversation defaults or create a separate intake form.
 
 Write exactly:
 
@@ -105,9 +105,9 @@ needing the same positive character image both present and absent.
    causal turns, climax, consequence, ending, and implied fable meaning.
 2. Preserve the source. Improve only performance, pacing, legibility, and
    filmability unless the user authorizes a rewrite.
-3. Record target country, fixed target language `Arabic`, `16:9`, conversational Visual Style
-   (default `3D Healing Animation`), conversational resolution (default `1080p`),
-   and `elevenlabs_dubbed` speech in Production Information.
+3. Copy target country, Visual Style, and Resolution exactly from `story.md`, and
+   record fixed target language `Arabic`, `16:9`, and `elevenlabs_dubbed` speech in
+   Production Information.
 4. Define every character once. Use `storyteller` or `both` only for a character
    who truly owns narration.
 5. Separate framing and embedded story locations and population.
@@ -122,9 +122,10 @@ needing the same positive character image both present and absent.
 11. Run:
 
 ```text
-python3 skills/screenplay-writer/scripts/build_screenplay.py build --task-dir TASK_DIR
-python3 skills/screenplay-writer/scripts/build_screenplay.py check --task-dir TASK_DIR
-python3 skills/screenplay-writer/scripts/character_performance_map.py role-asset-scope \
+./scripts/repo.py run skills/screenplay-writer/scripts/task_input.py --task-dir TASK_DIR
+./scripts/repo.py run skills/screenplay-writer/scripts/build_screenplay.py build --task-dir TASK_DIR
+./scripts/repo.py run skills/screenplay-writer/scripts/build_screenplay.py check --task-dir TASK_DIR
+./scripts/repo.py run skills/screenplay-writer/scripts/character_performance_map.py role-asset-scope \
   --task-dir TASK_DIR
 ```
 

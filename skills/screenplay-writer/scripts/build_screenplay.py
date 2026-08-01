@@ -15,8 +15,11 @@ from narrated_fable_drama.contracts.screenplay import (
     load_screenplay_file,
     screenplay_speech_rate_gate,
 )
+from narrated_fable_drama.contracts.story import (
+    load_story_file,
+    validate_screenplay_story_requirements,
+)
 from narrated_fable_drama.core.validation import StoryVideoError
-
 
 ROOT_AUTHORITY_FILES = frozenset({"story.md"})
 IGNORED_ROOT_METADATA_FILES = frozenset({".DS_Store", "Thumbs.db", "desktop.ini"})
@@ -46,17 +49,6 @@ def validate_root_files(task_dir: str | Path) -> None:
         )
 
 
-def _require_nonempty_text(path: Path, label: str) -> None:
-    try:
-        value = path.read_text(encoding="utf-8")
-    except FileNotFoundError as exc:
-        raise StoryVideoError(f"Missing {label}: {path}") from exc
-    except UnicodeDecodeError as exc:
-        raise StoryVideoError(f"{label} must be valid UTF-8: {path}") from exc
-    if not value.strip():
-        raise StoryVideoError(f"{label} must not be empty: {path}")
-
-
 def _require_single_release_file(output_dir: Path) -> None:
     actual = sorted(path.name for path in output_dir.iterdir() if path.is_file())
     if actual != ["screenplay.md"]:
@@ -69,9 +61,10 @@ def _require_single_release_file(output_dir: Path) -> None:
 def _authorities(task_dir: Path) -> tuple[Path, dict[str, Any]]:
     root = task_root(task_dir)
     validate_root_files(root)
-    _require_nonempty_text(root / "story.md", "story.md")
+    story = load_story_file(root / "story.md")
     screenplay_path = root / "screenplay-writer/screenplay.md"
     screenplay = load_screenplay_file(screenplay_path)
+    validate_screenplay_story_requirements(story, screenplay)
     return screenplay_path, screenplay
 
 
@@ -119,7 +112,13 @@ def main() -> int:
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
     except Exception as exc:
-        print(json.dumps({"status": "FAIL", "error": str(exc)}, ensure_ascii=False, indent=2))
+        print(
+            json.dumps(
+                {"status": "FAIL", "error": str(exc)},
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
         return 1
 
 

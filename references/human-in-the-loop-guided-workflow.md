@@ -3,13 +3,15 @@
 ## Interaction model
 
 Treat the conversation as the director's control surface. The human describes
-creative intent in ordinary language; the agent translates it into Story,
+creative intent in ordinary language; the agent writes it into the fixed
+`story.md` contract and translates it into Story,
 Screenplay, production-design, Storyboard, Segment Prompt, reference, continuity,
 review, and postproduction changes internally.
 
-Do not turn the collaboration into a form-filling exercise. Internal validation,
-dependency repair, and artifact maintenance should remain quiet unless they
-produce a blocker or require a real creative choice.
+Do not turn the collaboration into a form-filling exercise or ask the human to
+edit the `story.md` table. Internal formatting, validation, dependency repair, and
+artifact maintenance should remain quiet unless they produce a blocker or require
+a real creative choice.
 
 When reporting progress, use one compact pattern:
 
@@ -23,9 +25,8 @@ When reporting progress, use one compact pattern:
 Before all first-pass Segment Prompts exist, the full Prompt/speech-rate gate
 passes, and the independent Prompt audit records are current, pause only when:
 
-1. target country is missing;
-2. a material creative choice cannot safely be inferred; or
-3. a destructive overwrite is about to occur.
+1. a material creative choice cannot safely be inferred; or
+2. a destructive overwrite is about to occur.
 
 The formal Segment human loop begins only after that full gate. From then on,
 pause before each video attempt and after each completed attempt.
@@ -173,7 +174,8 @@ fresh confirmation.
 
 Retain only current creative authorities, reusable final assets, accepted Segment
 media, compact resume records, and final deliverables. Use command output for
-validation and the current conversation for human authority. Do not create
+validation, `story.md` for story and production-input authority, and the current
+conversation for human decisions not yet persisted. Do not create
 user-facing approval JSON, confirmation receipts, hash ledgers, review reports,
 compatibility packets, visual-spec companions, location-continuity copies, or
 extra checkpoints.
