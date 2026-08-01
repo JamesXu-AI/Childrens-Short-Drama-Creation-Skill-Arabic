@@ -123,8 +123,8 @@ narrator's line is reserved for later ElevenLabs delivery, and every visible
 character remains closed-mouth. In `non_narration`, use speech-replacement mode
 with `generate_audio=true`; the visible story-character speaker performs dialogue
 with authored mouth motion, while narrator, voiceover, and storytelling cues are
-forbidden. Immediately afterward,
-virtual production removes every generated voice, preserves the original Seedance
+forbidden. After all pictures pass complete picture review, dubbing removes every
+generated voice, preserves the original Seedance
 audio unchanged outside the cut, hard-mutes the complete mixed Seedance track
 inside the cut, and inserts exact ElevenLabs Arabic. ElevenLabs generates speech
 only; it never generates

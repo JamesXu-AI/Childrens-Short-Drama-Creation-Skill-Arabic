@@ -1,4 +1,4 @@
-"""Run and persist the mandatory post-generation voice-identity gate."""
+"""Validate persisted post-picture dubbing and voice-identity evidence."""
 
 from __future__ import annotations
 
@@ -8,12 +8,12 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from arabic_short_drama.contracts.segment.audio import (
+    dubbing_audio_policy_is_current,
+)
 from arabic_short_drama.contracts.segment.common import (
     SCRIPT_DIR_RELATIVE,
     sha256_file,
-)
-from arabic_short_drama.contracts.segment.audio import (
-    dubbing_audio_policy_is_current,
 )
 from arabic_short_drama.core.arabic_pronunciation import (
     ACCENT_PROFILE_ID,
@@ -25,25 +25,41 @@ from arabic_short_drama.core.contract_ids import (
     GENERATED_SEGMENT_PRODUCTION_RECORD_CONTRACT,
     VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONTRACT,
 )
+from arabic_short_drama.core.json_io import load_json_object, write_json_atomic
 from arabic_short_drama.core.paths import ProjectPaths
 from arabic_short_drama.core.project_context import load_project_context
-from arabic_short_drama.core.project_domain import SPEECH_AUDIO_SOURCE
-from arabic_short_drama.core.project_domain import NARRATION_MODES, ProjectDomainError
-
-from .common import (
-    DEPARTMENT_DIRNAME,
-    GENERATION_DIRNAME,
-    PENDING_DIRNAME,
-    SegmentGenerationError,
-    read_json,
-    write_json,
+from arabic_short_drama.core.project_domain import (
+    NARRATION_MODES,
+    SPEECH_AUDIO_SOURCE,
+    ProjectDomainError,
 )
+
+PENDING_DIRNAME = ".pending"
+DEPARTMENT_DIRNAME = "virtual-production"
+GENERATION_DIRNAME = "generation-segments"
+
+
+class DubbingPrecheckError(RuntimeError):
+    """Raised when a dubbed Segment cannot enter audio review."""
+
+
+def read_json(path: Path) -> dict[str, Any]:
+    return load_json_object(
+        path,
+        label="dubbing production record",
+        error_type=DubbingPrecheckError,
+    )
+
+
+def write_json(path: Path, value: dict[str, Any]) -> None:
+    write_json_atomic(path, value, sort_keys=True)
+
 
 REPOSITORY_ROOT = ProjectPaths.resolve(Path(__file__)).repository_root
 VOICE_GATE_HELPER = (
     REPOSITORY_ROOT
     / "skills"
-    / "video-review"
+    / "dubbing"
     / "scripts"
     / "prepare_voice_identity_gate.py"
 )
@@ -86,7 +102,7 @@ def prepare_voice_identity_precheck(
     video_path = directory / "video.mp4"
     record_path = directory / "production-record.json"
     if not video_path.is_file() or not record_path.is_file():
-        raise SegmentGenerationError(
+        raise DubbingPrecheckError(
             f"{segment_id} lacks media required for voice-identity review."
         )
     record = read_json(record_path)
@@ -104,12 +120,12 @@ def prepare_voice_identity_precheck(
         != sha256_file(current_prompt_path)
         or not _valid_current_audio_build(dubbing, narration_mode)
     ):
-        raise SegmentGenerationError(
+        raise DubbingPrecheckError(
             f"{segment_id} has a stale Prompt hash or no valid mode-specific "
             "ElevenLabs audio build."
         )
     if not VOICE_GATE_HELPER.is_file():
-        raise SegmentGenerationError(
+        raise DubbingPrecheckError(
             f"Voice-identity helper is missing: {VOICE_GATE_HELPER}"
         )
     command = [
@@ -142,7 +158,7 @@ def prepare_voice_identity_precheck(
             if "completed" in locals() and completed.stderr
             else str(exc)
         )
-        raise SegmentGenerationError(
+        raise DubbingPrecheckError(
             f"{segment_id} voice-identity gate could not run: {detail}"
         ) from exc
     if (
@@ -154,7 +170,7 @@ def prepare_voice_identity_precheck(
         or gate.get("status") not in {"PASS", "FAIL", "NOT_APPLICABLE"}
         or not isinstance(gate.get("blocks_acceptance"), bool)
     ):
-        raise SegmentGenerationError(
+        raise DubbingPrecheckError(
             f"{segment_id} voice-identity helper returned an invalid result."
         )
     record["voice_identity_gate"] = gate

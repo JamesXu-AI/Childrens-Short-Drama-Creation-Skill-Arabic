@@ -17,7 +17,7 @@ finishing pipeline are all handled automatically.
 - [User Guide](#user-guide): write the story, understand the finished-film flow,
   and decide at the four human checkpoints;
 - [Development and Operation](#development-and-operation): install the
-  environment, run the six-stage commands, configure providers, and validate the
+  environment, run the eight-stage commands, configure providers, and validate the
   repository.
 
 Regular users can stop after the first part. Technical details, department
@@ -37,10 +37,9 @@ developer document.
    overwrites, each video attempt, and final release decisions.
 
 > Everything else — rewriting the screenplay, designing characters and locations,
-> planning shots, generating Seedance picture, mode-appropriate performance,
-> native ambience/action sound, and disposable audible speech, then immediately
-> replacing generated voices with mode-matched, phrase-aligned ElevenLabs Arabic,
-> per-clip QC, seam
+> planning shots and generating the complete Seedance picture set; after complete
+> picture review, a separate dubbing department fits exact ElevenLabs Arabic to
+> the Storyboard and actual execution, followed by full audio/AV QC, seam
 > repair, precise subtitles, and exporting the master — is done automatically by
 > the project according to its built-in filmmaking standards.
 
@@ -68,7 +67,7 @@ developer document.
 | Narration mode | Defaults to `narration` (silent characters, one voiceover); explicit opt-in `non_narration` enables speaking characters |
 | Max duration  | `240` seconds                                               |
 | Country/language | `story.md` fixes `Saudi Arabia`; language is Arabic only |
-| Audio         | Seedance generates disposable speaker voices plus native ambience/action audio; each clip removes generated voices, repairs the cuts, and inserts either the one narrator or mapped character Voice IDs required by the mode; ElevenLabs generates no non-speech sound |
+| Audio         | After the full picture set passes review, a separate dubbing department uses the Storyboard and actual action/mouth/landing evidence to add the one narrator or mapped character Voice IDs; ElevenLabs generates no non-speech sound |
 | Subtitles     | External and burned-in subtitles generated automatically; no text forced into the frame |
 
 ---
@@ -81,12 +80,12 @@ story.md (story + country + resolution + visual style + narration mode)
         ▼
 Auto: rewrite screenplay → design characters & locations → plan shots
         → independently audit every Seedance instruction
-        → generate one Seedance clip with picture, mode-appropriate acting, disposable speech, and native ambience/action audio
-        ├─ picture track: review immediately; after a fresh confirmation, a reviewed successor may start
-        └─ audio track: immediately remove generated voices, retain Seedance ambience/action sound, and insert the mode-authorized ElevenLabs Arabic voices
+        → generate every Seedance picture, last frame, and execution record
+        → video-review the complete picture set and all visual seams
+        → separate dubbing uses Storyboard + actual execution for exact Arabic speech
         │
         ▼
-Complete A/V review after current dubbing passes → Accept / Redo / Pause   ← you step in here
+video-review complete audio/AV result → Accept / Redo / Pause   ← you step in here
         │
         ▼
 Auto: stitch → repair seams → add subtitles → export the master
@@ -114,12 +113,13 @@ Once video generation begins, the loop is:
 
 1. The project shows a summary for one clip;
 2. You confirm "generate this one clip, once";
-3. The project generates and immediately reviews the picture; once it passes,
-   the next picture may start after your separate fresh confirmation without
-   waiting for the current dubbing;
-4. The current clip completes Arabic narration replacement and full audiovisual
-   review; you then choose accept, redo with changes, retry as-is, or pause;
-5. After all clips are accepted, you confirm the final assembly plan.
+3. The project generates each separately confirmed picture until the complete
+   current Storyboard set exists;
+4. `video-review` inspects the complete picture set; the independent dubbing
+   department then fits exact Arabic to the Storyboard and actual execution;
+5. `video-review` completes sound/AV review, and you choose accept, redo with
+   changes, retry as-is, or pause;
+6. After all clips are accepted, you confirm the final assembly plan.
 
 > **Important:** The project never batch-generates or auto-retries behind your
 > back — every single video generation requires your explicit, on-the-spot
@@ -318,11 +318,11 @@ resume, and recovery always begin in the deterministic Workflow Engine:
 ./scripts/repo.py workflow continue --task my-fable
 ```
 
-`next` reads only the direct artifacts and validators declared by the six-stage
+`next` reads only the direct artifacts and validators declared by the eight-stage
 registry, then returns one current stage, Playbook, input set, output set, blocker,
 and work order. `continue` executes safe local actions only. Use `complete` for a
 Codex review result, `approve` / `reject` for human gates, and explicit
-`execute --allow-provider` only for the exact current remote action. The six-stage
+`execute --allow-provider` only for the exact current remote action. The eight-stage
 runbook below explains department contracts; it is no longer the runtime router.
 
 ### Creating a Task
@@ -351,19 +351,25 @@ TASK_DIR/story.md
 -> direct-production-design/production-design-plan.json + workspace/assets/assets.json
 -> previsualize-cinematography/storyboard.md
 -> audited virtual-production Segment Prompt
--> accepted Segment media
+-> complete generated Segment picture set
+-> video-review complete picture approval
+-> dubbing/voice-casting.json + workspace/voices/voices.json
+-> dubbing Segment media
+-> video-review complete audio/AV approval and acceptance
 -> finish-postproduction final masters and subtitles
 ```
 
-The six departments modify only the artifacts they own:
+Seven departments modify only their owned artifacts; `video-review` supplies two
+separate checkpoints around dubbing:
 
 | Department | Input | Owned output and responsibility |
 | --- | --- | --- |
 | `screenplay-writer` | Fixed-format `story.md` | The single `screenplay.md`; adaptation, exact lines, narration mode, performance, and state changes |
-| `direct-production-design` | Story, validated screenplay, shared assets | `production-design-plan.json`; characters, voices, wardrobe, props, locations, and the shared catalog |
+| `direct-production-design` | Story, validated screenplay, shared visual assets | `production-design-plan.json`; character appearance, wardrobe, props, locations, and the visual-only shared catalog |
 | `previsualize-cinematography` | Screenplay, production design, catalog | The single `storyboard.md`; performance, camera, lighting, editing, Segment division, references, and continuity |
-| `virtual-production` | Validated Storyboard | Author and audit Prompts; generate Seedance picture/native audio; replace voices and run internal audio gates |
-| `video-review` | Authority documents or actual audiovisual clips | Independent review; return `NO_ISSUES` or a minimal fix routed to the owning department |
+| `virtual-production` | Validated Storyboard | Author and audit Prompts; generate all immutable Seedance pictures, last frames, and execution records; never create final speech |
+| `video-review` | Complete picture set or complete dubbed set | Full picture review before dubbing and full audio/AV review afterward; return `NO_ISSUES` or the smallest routed fix |
+| `dubbing` | Screenplay, Storyboard, all reviewed pictures, and real execution records | Author `voice-casting.json`, select timbre and a unique Voice ID, maintain the shared voice catalog/reference WAVs, and fit exact Arabic narration/dialogue to actual action, reaction, mouth performance, and landings |
 | `finish-postproduction` | Accepted Segments and real media evidence | Repair decisions, assembly, subtitles, clean/captioned masters, and delivery manifest |
 
 Department rules load only for the current stage:
@@ -374,10 +380,11 @@ skills/direct-production-design/PLAYBOOK.md
 skills/previsualize-cinematography/PLAYBOOK.md
 skills/virtual-production/PLAYBOOK.md
 skills/video-review/PLAYBOOK.md
+skills/dubbing/PLAYBOOK.md
 skills/finish-postproduction/PLAYBOOK.md
 ```
 
-### Six-Stage Runbook
+### Eight-Stage Runbook
 
 #### Stage 1: Intake and Screenplay
 
@@ -425,17 +432,16 @@ the screenplay Codex already authored; they do not create it:
 Release condition: intake, full-screenplay speech-rate, and role/asset-scope gates
 all pass.
 
-#### Stage 2: Assets and Voices
+#### Stage 2: Visual Assets
 
 Production design writes
-`TASK_DIR/direct-production-design/production-design-plan.json`. Shared assets are
+`TASK_DIR/direct-production-design/production-design-plan.json`. Shared visual assets are
 registered once in `workspace/assets/assets.json` and organized under
 `characters/`, `role-groups/`, `locations/`, `props/`, and `costumes/`.
-Every `Kind=individual` character has an individual identity image except the
-voice-only external narrator in `narration`, which is cataloged as a visual-free
-`type=voice_identity`. Only `Kind=anonymous_ensemble` uses a group image. Silent
-roles retain visual identity but receive no voice; `non_narration` creates voices
-only for speaking story characters.
+Every visible `Kind=individual` character has an individual identity image. Only
+`Kind=anonymous_ensemble` uses a group image. An external narrator is absent from
+the visual catalog. This department must not author timbre, Voice IDs, reference
+audio, or speech-generation settings.
 
 Before any Seedream call, inspect semantic reuse and unregistered existing media:
 
@@ -463,18 +469,6 @@ allowed only when `SUBJECT` exactly matches that asset's structured
 body-part counts or group headcounts, or use quantified completeness, occlusion,
 or hidden anatomy to infer a count or topology. A source-authored Prompt-visible
 feature being obscured remains a valid `prompt_mismatch`.
-
-Initial construction creates visual assets and character catalog rows only; it
-never creates a provisional voice. The Workflow inspects each speaker, generates
-three ElevenLabs previews, and lets Codex listen and select before saving a unique
-Voice ID, authoritative reference WAV, and word-level timing. The script exposes
-the mutually exclusive `--inspect`, `--preview-only`, and `--select-preview`
-actions; it never selects a preview implicitly:
-
-```bash
-./scripts/repo.py run skills/direct-production-design/scripts/generate_elevenlabs_role_voices.py \
-  --task-dir TASK_DIR --inspect
-```
 
 ```bash
 ./scripts/repo.py run skills/direct-production-design/scripts/validate_production_design.py \
@@ -516,10 +510,11 @@ TASK_DIR/.pending/virtual-production/seedance-segment-scripts/segment-NNN.md
 The Prompt is self-contained with shot order, action, performance, exact Arabic,
 mouth state, references, exclusions, entry/end state, and one audio policy:
 Seedance creates native ambience/action sound plus disposable audible speaker
-voices; the current Segment then immediately removes every generated voice,
-repairs each cut with speech-free native sound, and inserts exact ElevenLabs
-Arabic using the Voice IDs authorized by the narration mode. Creative meaning
-must not move into JSON.
+voices. After the complete picture set passes picture review, the separate
+dubbing department uses the full Storyboard and actual execution to remove every
+generated voice, repair each cut with speech-free native sound, and insert exact
+ElevenLabs Arabic using the Voice IDs authorized by the narration mode. Creative
+meaning must not move into JSON.
 
 Finish every first-version Prompt, then run full validation **without
 `--segments`**:
@@ -562,43 +557,70 @@ Prompt digest, submit exactly one attempt for that Segment:
   --human-confirmed-segment segment-NNN
 ```
 
-For a dependent Segment, pass
-`--observed-predecessor SEGMENT_ID=PROVIDER_ATTEMPT_ID` only after direct review
-of the exact predecessor provider picture returns `NO_ISSUES` and continuity
-fixes are reflected downstream. Its dubbing may continue in parallel, but every
-successor Seedance submission still requires fresh, immediate confirmation.
+For a dependent Segment, virtual production first observes the exact predecessor
+provider picture and reflects required continuity fixes downstream before passing
+`--observed-predecessor SEGMENT_ID=PROVIDER_ATTEMPT_ID`. This generation-time
+observation does not replace formal complete-set `video-review`; every successor
+Seedance submission still requires fresh, immediate confirmation.
 
-Success first publishes immutable `seedance-source.mp4`, the last frame, and a
-`PICTURE_GENERATED` record, then starts independent picture and audio tracks. The
-audio track is immediate and never batched: hard-mute the complete Seedance mix
-inside character-speech windows, preserve native ambience/action sound unchanged
-outside them, and insert exact Arabic against actual mouth timing without
-retiming picture frames. ElevenLabs must not generate ambience, action sound,
-Foley, animal sounds, music, or room tone.
+Success publishes only immutable `seedance-source.mp4`, the last frame, a
+`PICTURE_GENERATED` record, and technical execution facts. Virtual production
+finishes the complete current picture set and must not create `video.mp4`, final
+narration/dialogue, a voice-identity gate, or the final mix.
 
 ```text
 TASK_DIR/.pending/virtual-production/generation-segments/segment-NNN/
-├── video.mp4
+├── seedance-source.mp4
 ├── last-frame.png
 └── production-record.json
 ```
 
 Release condition: full Prompt gate, independent audit, current preflight,
-single-attempt human confirmation, and picture/audio internal gates all pass.
+single-attempt human confirmation, and a technically valid complete picture set.
 
-#### Stage 5: Independent Review
+#### Stage 5: Complete Picture Review
 
-The picture track reviews the exact attempt for story action, identity,
-composition, continuity, last-frame usability, and visual seam; only
-`NO_ISSUES` releases it as successor evidence. After audio completes,
-`video-review` watches the full clip at normal speed with sound and checks mode,
-speaker, Voice ID, mouth performance, native sound, continuity, and forbidden
-elements against the User Guide checklist. Even `NO_ISSUES` still waits for the
-user to accept, revise and redo, retry as-is, or pause. Never retry automatically.
-An audio failure blocks current-Segment acceptance and finishing, but does not
-invalidate reviewed picture or stop an independently authorized successor.
+`video-review` watches every immutable source picture, last frame, and visual seam
+for story action, identity, composition, continuity, eyeline axis, close-up
+dominance, and required position changes. Any failed picture returns to virtual
+production. Dubbing remains closed until the complete set receives `NO_ISSUES`.
 
-#### Stage 6: Final Assembly and Delivery
+#### Stage 6: Independent Dubbing
+
+`dubbing` first authors the single task-level
+`TASK_DIR/dubbing/voice-casting.json` from the Story, screenplay, and approved
+pictures, defining timbre direction and Arabic preview text for every actual
+speaker. The Workflow generates three ElevenLabs previews per speaker and lets
+Codex listen and select before publishing the unique Voice ID, authoritative WAV,
+and word timing to dubbing-owned `workspace/voices/voices.json` and
+`workspace/voices/<entity-id>/voice.wav`:
+
+```bash
+./scripts/repo.py run skills/dubbing/scripts/generate_elevenlabs_role_voices.py \
+  --task-dir TASK_DIR --inspect
+```
+
+`dubbing` then reads the complete Storyboard, every real picture, and all execution
+records before choosing phrase placement, pauses, pace, and evidence-backed timing
+overrides from actual action, reactions, breaths, cuts, mouth performance, and
+landings. Each Segment gets three independent speech takes; the multimodal model
+compares all three at normal speed, and only the selected take is atomically
+published into the voice-identity gate. When all three fail, only bounded cue
+parameters may change for a new round, with at most three rounds. Exact text,
+speaker, Voice ID, order, mode, and picture remain immutable. `narration` adds
+one narrator over digital silence; `non_narration` removes generated character
+voices and preserves native non-dialogue sound outside bounded cuts. Audio-only
+failure never regenerates an approved picture.
+
+#### Stage 7: Complete Audio and AV Review
+
+`video-review` first listens without picture, then watches every dubbed clip
+twice at normal speed and compares full-film voice continuity. It checks
+exact Arabic, Voice ID and timbre, pace, synchronization, speaker ownership, and
+mode-specific sound policy. Even `NO_ISSUES` waits for the user to accept, revise
+and redo, retry as-is, or pause. Never retry automatically.
+
+#### Stage 8: Final Assembly and Delivery
 
 After every current Segment has an accepted `video.mp4` and matching
 `production-record.json`, and the user confirms the assembly plan, generate real
@@ -656,7 +678,7 @@ downstream work and cannot be ignored as a warning.
 
 JSON may record only asset planning/lookup, current provider attempts, generated
 media, technical QC/repair parameters, and the final delivery manifest. Do not
-create a second screenplay, Storyboard JSON, narration/voice plan, translation
+create a second screenplay, Storyboard JSON, duplicate narration/voice plan, translation
 tracker, Prompt manifest, or private creative ledger. The sole exception is
 `.pending/workflow/events.jsonl`: it stores only technical control facts such as
 `action_id`, direct-input digest, execution result, and human decision. It never
@@ -674,18 +696,20 @@ arabic-short-drama/
 ├── references/                       # Project-wide standards
 ├── scripts/validate_repository.py    # Repository structure validation
 ├── src/arabic_short_drama/          # Control kernel, cross-department contracts, shared infrastructure
-├── skills/                           # Six departments with workflow.py, Playbooks, and implementations
+├── skills/                           # Seven departments and eight registered stage checkpoints
 ├── tests/unit/                       # Unit tests
 └── workspace/
-    ├── assets/                       # Cross-task shared asset library
+    ├── assets/                       # Cross-task shared visual asset library
+    ├── voices/                       # Dubbing-owned shared voice catalog and reference WAVs
     └── tasks/                        # Production tasks
 ```
 
 `src/arabic_short_drama/` contains no department business implementation. The
-central Workflow loads exactly six `skills/<department>/workflow.py` drivers from
-its fixed registry. Single-department capabilities such as dubbing, Seedance, and
-Seedream stay with their owner; shared ElevenLabs, provider transport, media
-utilities, and artifact contracts remain under `src/`.
+central Workflow loads eight fixed stage drivers; `video-review` supplies the
+pre-dubbing and post-dubbing checkpoints. ElevenLabs and dubbing business stay in
+`skills/dubbing/`; Seedance and Seedream stay with their respective owners. Only
+provider transport, media utilities, and cross-department artifact contracts remain
+under `src/`.
 
 ```text
 TASK_DIR/
@@ -693,6 +717,7 @@ TASK_DIR/
 ├── screenplay-writer/screenplay.md
 ├── direct-production-design/production-design-plan.json
 ├── previsualize-cinematography/storyboard.md
+├── dubbing/voice-casting.json
 ├── .pending/
 │   ├── virtual-production/
 │   │   ├── seedance-segment-scripts/
@@ -724,13 +749,12 @@ Providers read only the host process environment and never auto-load a repositor
 | TOS persistence | `STORAGE_TOS_REGION`, `STORAGE_TOS_ENDPOINT`, `STORAGE_TOS_BUCKET`, `STORAGE_TOS_ACCESS_KEY_ID`, `STORAGE_TOS_SECRET_ACCESS_KEY`, `STORAGE_TOS_KEY_PREFIX` |
 
 `ARK_BASE_URL` must be HTTPS; Seedream accepts only the fixed model ID declared
-in code. Voice ID, provenance, TTS settings, and word timing
-come only from speaker-asset `voice` records in root
-`workspace/assets/assets.json`: a visible speaker uses `type=character`, while the
-external narrator uses visual-free `type=voice_identity`. They never come from a
-task map, environment mapping, or character sidecar. The TTS model is fixed to
+in code. Dubbing judgment comes only from
+`TASK_DIR/dubbing/voice-casting.json`; Voice ID, provenance, TTS settings, and word
+timing come only from dubbing-owned `workspace/voices/voices.json`. The visual asset
+catalog contains no `voice`, sound asset, or reference audio. The TTS model is fixed to
 `eleven_multilingual_v2`. Optional `ELEVENLABS_OUTPUT_FORMAT` must be `mp3_*`
-and defaults to `mp3_44100_128`. A role asset's neutral urban Riyadh Saudi voice
+and defaults to `mp3_44100_128`. The casting plan's neutral urban Riyadh Saudi voice
 Prompt constrains Arabic accent; conservative diacritics may be added only to the
 provider TTS rendering without changing authoritative dialogue.
 
@@ -739,7 +763,7 @@ Inspect configuration without printing secrets:
 ```bash
 ./scripts/repo.py run skills/direct-production-design/scripts/production_design/providers/seedream.py --pretty config
 ./scripts/repo.py run skills/virtual-production/scripts/generation/seedance.py --pretty config
-./scripts/repo.py module arabic_short_drama.providers.elevenlabs --pretty config
+./scripts/repo.py run skills/dubbing/scripts/providers/elevenlabs.py --pretty config
 ```
 
 Remote access is allowed only through shared provider modules or department-owned

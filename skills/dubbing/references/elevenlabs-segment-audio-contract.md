@@ -1,6 +1,12 @@
-# ElevenLabs Segment Audio Contract
+# Post-Picture ElevenLabs Dubbing Contract
 
-## Audio ownership
+## Entry and ownership
+
+The dubbing department starts only after every Storyboard Generation Segment has
+an immutable `seedance-source.mp4`, technical `production-record.json`, and
+`video-review` picture `NO_ISSUES`. It must inspect the complete Storyboard,
+the actual generated pictures, and their execution records before selecting cue
+placement, pace, phrasing, or reviewed timing overrides.
 
 ```text
 Seedance narration -> picture only, no audio
@@ -10,8 +16,8 @@ Storyboard -> exact dialogue timing plus semantic ambience/action intent
 ```
 
 ElevenLabs may not generate ambience, Foley, footsteps, impacts, animal sounds,
-music, room tone, wind, or any other non-dialogue audio. The Arabic branch calls
-only ElevenLabs voice-design/voice-creation APIs during asset work and the
+music, room tone, wind, or any other non-dialogue audio. The dubbing department
+calls ElevenLabs voice-design/voice-creation APIs during voice casting and the
 text-to-speech-with-timestamps API during Segment dubbing.
 
 `narration` runs Seedance with `generate_audio=false`; any returned audio stream
@@ -21,6 +27,14 @@ uses dialogue-replacement mode with `generate_audio=true`; Seedance owns native
 ambience and action sound, and every generated character voice is disposable.
 The Storyboard supplies hard speech bounds; detected Seedance speech is timing
 evidence only for `non_narration`.
+
+For each Segment, the Workflow generates three fresh takes after one bounded
+full-picture performance-direction decision. A multimodal Codex work order must
+watch and listen to all three at normal speed and either select one or reject the
+complete set. An unselected take may not update `production-record.json`. If all
+three fail, retry only bounded speech parameters from the same immutable picture;
+after three failed rounds, stop instead of weakening exact-text, voice, or timing
+authority.
 
 ## Alignment method
 
@@ -105,10 +119,9 @@ review can detect visible-mouth drift or any mixed-track leakage.
   accent. Persist `language_code=ar` only as project metadata; the Saudi voice
   asset and its accent Prompt are the accent authority.
 - Resolve Voice IDs, Voice Design provenance, approved TTS settings, reference
-  media, and word timing only through screenplay entity IDs and their canonical
-  character `voice` records in repository-root `workspace/assets/assets.json`.
-  No task map, environment mapping, or per-character JSON sidecar may replace
-  this shared authority.
+  media, and word timing only through screenplay entity IDs, task-owned
+  `dubbing/voice-casting.json`, and repository-root
+  `workspace/voices/voices.json`. Production design supplies no voice authority.
 - Create a fresh 32-bit ElevenLabs seed for each cue in every new audio build,
   persist it with the cue, and reuse that same seed only for cue-local speed-fit
   retries within the build. Use
@@ -144,7 +157,7 @@ dubbing.pronunciation_contract = arabic-exact-text-plus-derived-tashkeel
 dubbing.language_code_sent = false
 dubbing.speech_audio_source = elevenlabs_dubbed
 dubbing.elevenlabs_usage_scope = arabic_dialogue_only
-dubbing.elevenlabs_voice_settings_authority = workspace_asset_catalog
+dubbing.elevenlabs_voice_settings_authority = dubbing_voice_catalog
 dubbing.elevenlabs_seed_policy = fresh_per_audio_build_persisted_per_cue_with_reviewed_override
 dubbing.dialogue_phrase_loudness_normalization.status = APPLIED | NOT_REQUIRED
 dubbing.elevenlabs_non_dialogue_request_count = 0
@@ -152,6 +165,9 @@ dubbing.dialogue_gap_fill_source = digital_silence | not_required
 dubbing.seedance_speech_forbidden = true
 dubbing.seedance_speech_in_delivery = false
 dubbing.picture_frames_retimed = false
+dubbing.candidate_selection.candidate_index = 0 | 1 | 2
+dubbing.candidate_selection.candidate_count = 3
+dubbing.candidate_selection.selection_method = codex_normal_speed_audiovisual_comparison
 ```
 
 For `narration`: contract is `seedance-silent-picture-elevenlabs-narration`,
@@ -181,22 +197,23 @@ Fail the current Segment when:
 - exact Arabic character identity differs;
 - the model, Saudi accent profile, masculine pronunciation policy, derived
   `tts_text` hash, or tashkeel rules are stale;
-- an ElevenLabs speaker binding is missing from `workspace/assets/assets.json`;
+- an ElevenLabs speaker binding is missing from `workspace/voices/voices.json`;
 - any non-dialogue ElevenLabs request is attempted or recorded;
 - cue tempo falls outside the natural range;
 - the final output lacks video or mixed audio; or
 - picture duration changes beyond tolerance.
 
-Audio building starts immediately after one Seedance source becomes
-`PICTURE_GENERATED`. A directly reviewed `NO_ISSUES` picture may release the next
-Segment's Seedance submission while this audio build runs, but the current
-Segment remains unaccepted and cannot enter postproduction until every Arabic
-audio and voice-identity gate passes. If dubbing fails, retain and reuse the
-immutable `seedance-source.mp4`; do not resubmit Seedance for an audio-only
-failure.
+Audio building starts only after every current Seedance source is
+`PICTURE_GENERATED` and the complete picture-review checkpoint returns
+`NO_ISSUES` for the full set. The dubbing department must inspect the complete
+Storyboard, all actual videos, last frames, and execution records before making
+any phrase-timing decision. No Segment may enter postproduction until every
+Arabic audio and voice-identity gate and the separate audio/AV review pass. If
+dubbing fails, retain and reuse the immutable `seedance-source.mp4`; do not
+resubmit Seedance for an audio-only failure.
 
-Do not postpone audio building, accumulate more than one reviewed picture/audio
-pipeline overlap, batch uncleansed Segments into postproduction, replace missing
+Do not overlap final dubbing with unfinished picture generation or picture
+review, batch uncleansed Segments into postproduction, replace missing
 `non_narration` background with silence, or allow Seedance character voice into
 delivery. Full-duration digital silence is the authored background for
 `narration`, not a recovery fallback.

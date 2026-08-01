@@ -19,7 +19,6 @@ from preflight_segment import (
 from arabic_short_drama.contracts.segment import storyboard_segment_rows
 
 from .attempts import generate_one
-from .boundary_precheck import prepare_adjacent_boundary_prechecks
 from .common import (
     DEPARTMENT_DIRNAME,
     EXECUTION_LOCK_FILENAME,
@@ -32,10 +31,6 @@ from .common import (
 from .requests import (
     _task_contract,
     discover_segments,
-)
-from .voice_precheck import (
-    prepare_voice_identity_precheck,
-    recorded_voice_gate_allows_downstream,
 )
 
 
@@ -55,9 +50,9 @@ def _published_segment_ready(task_dir: Path, segment_id: str) -> bool:
     except SegmentGenerationError:
         return False
     return (
-        record.get("status") == "GENERATED"
+        record.get("status") in {"PICTURE_GENERATED", "GENERATED"}
         and record.get("segment_id") == segment_id
-        and (directory / "video.mp4").is_file()
+        and (directory / "seedance-source.mp4").is_file()
         and (directory / "last-frame.png").is_file()
     )
 
@@ -241,17 +236,11 @@ def run(args: argparse.Namespace) -> int:
     announce(
         f"START segments={len(segments)} resolution={task['resolution']} "
         f"ratio={task['ratio']} "
-        "audio_mode=original_audio_dialogue_replacement "
+        "delivery=picture_sources_only "
         "scheduler=storyboard_shooting_plan_waves"
     )
     results: list[dict[str, Any]] = []
     failures: list[dict[str, str]] = []
-    boundary_precheck_failures: list[dict[str, str]] = []
-    boundary_prechecks: dict[str, dict[str, Any]] = {}
-    boundary_review_holds: dict[str, dict[str, Any]] = {}
-    voice_precheck_failures: list[dict[str, str]] = []
-    voice_identity_gates: dict[str, dict[str, Any]] = {}
-    voice_identity_holds: dict[str, dict[str, Any]] = {}
     predecessor_observation_holds: dict[str, dict[str, Any]] = {}
     segment_by_id = {
         segment["generation_task_id"]: segment for segment in segments
@@ -259,8 +248,7 @@ def run(args: argparse.Namespace) -> int:
     for wave_number, wave_ids in enumerate(waves, start=1):
         for segment_id in wave_ids:
             if _published_picture_ready(task_dir, segment_id):
-                # The provider picture already passed the submission gate. Audio
-                # resume must not demand the predecessor review a second time.
+                # The provider picture already passed the submission gate.
                 continue
             requirement = predecessor_observation_requirement(
                 task_dir=task_dir,
@@ -275,10 +263,9 @@ def run(args: argparse.Namespace) -> int:
                 predecessor_observation_holds[segment_id] = requirement
         if predecessor_observation_holds:
             announce(
-                "STOP before Seedance submission: virtual production must review "
+                "STOP before Seedance submission: virtual production must observe "
                 "the actual predecessor, current Segment, and resolved character/"
-                "location bindings, adapt and rematerialize if needed, then receive "
-                "video-review NO_ISSUES"
+                "location bindings, then adapt and rematerialize if needed"
             )
             for segment_id in sorted(predecessor_observation_holds):
                 requirement = predecessor_observation_holds[segment_id]
@@ -315,97 +302,14 @@ def run(args: argparse.Namespace) -> int:
                     announce(f"FAIL {segment_id} error={exc}")
                     continue
                 results.append(result)
-                try:
-                    voice_gate = prepare_voice_identity_precheck(
-                        task_dir,
-                        segment_id,
-                    )
-                    voice_identity_gates[segment_id] = voice_gate
-                    announce(
-                        "VOICE_IDENTITY_GATE "
-                        f"segment={segment_id} status={voice_gate['status']} "
-                        f"human_listening_review_required="
-                        f"{voice_gate['human_listening_review_required']}"
-                    )
-                    if voice_gate["blocks_acceptance"] is True:
-                        voice_identity_holds[segment_id] = {
-                            "segment_id": segment_id,
-                            "status": str(voice_gate["status"]),
-                            "failed_cue_ids": list(
-                                voice_gate.get("failed_cue_ids") or []
-                            ),
-                            "reason": (
-                                "Generated voice differs materially from the "
-                                "approved character reference."
-                            ),
-                            "recommended_owner": "virtual-production",
-                        }
-                except Exception as exc:
-                    voice_precheck_failures.append(
-                        {"segment_id": segment_id, "error": str(exc)}
-                    )
-                    announce(f"VOICE_IDENTITY_GATE_FAIL {segment_id} error={exc}")
-                try:
-                    checks = prepare_adjacent_boundary_prechecks(
-                        task_dir,
-                        segment_id,
-                        all_segment_ids,
-                    )
-                    for check in checks:
-                        boundary_id = str(check["boundary_id"])
-                        boundary_prechecks[boundary_id] = check
-                        announce(
-                            "BOUNDARY_REVIEW_READY "
-                            f"boundary={boundary_id} "
-                            f"technical_status={check['technical_status']}"
-                        )
-                        if check.get("blocks_downstream") is True:
-                            boundary_review_holds[boundary_id] = {
-                                "boundary_id": boundary_id,
-                                "segment_id": str(check["to"]),
-                                "technical_status": str(check["technical_status"]),
-                                "reason": str(check.get("technical_reason") or ""),
-                                "recommended_owner": str(
-                                    check.get("recommended_owner")
-                                    or "virtual-production"
-                                ),
-                            }
-                except Exception as exc:
-                    boundary_precheck_failures.append(
-                        {"segment_id": segment_id, "error": str(exc)}
-                    )
-                    announce(f"BOUNDARY_PRECHECK_FAIL {segment_id} error={exc}")
-        if (
-            failures
-            or voice_precheck_failures
-            or voice_identity_holds
-            or boundary_precheck_failures
-            or boundary_review_holds
-        ):
-            if failures or voice_precheck_failures or boundary_precheck_failures:
-                announce("STOP downstream waves because an upstream wave failed")
-            elif voice_identity_holds:
-                announce(
-                    "STOP downstream waves because a generated character voice "
-                    "failed its approved-reference identity gate"
-                )
-            else:
-                announce(
-                    "STOP downstream waves because an incremental boundary needs "
-                    "direct picture-and-sound review"
-                )
+        if failures:
+            announce("STOP downstream waves because an upstream wave failed")
             break
     results.sort(key=lambda item: item["segment_id"])
     failures.sort(key=lambda item: item["segment_id"])
-    voice_precheck_failures.sort(key=lambda item: item["segment_id"])
-    boundary_precheck_failures.sort(key=lambda item: item["segment_id"])
     summary_status = (
         "failed"
-        if failures or voice_precheck_failures or boundary_precheck_failures
-        else "voice_identity_failed"
-        if voice_identity_holds
-        else "boundary_review_required"
-        if boundary_review_holds
+        if failures
         else "predecessor_observation_required"
         if predecessor_observation_holds
         else "succeeded"
@@ -422,44 +326,6 @@ def run(args: argparse.Namespace) -> int:
         "dialogue_source": task.get("dialogue_source", "elevenlabs_final"),
         "results": results,
         "failures": failures,
-        "voice_identity_gate_count": len(voice_identity_gates),
-        "voice_identity_gates": [
-            {
-                "segment_id": segment_id,
-                "status": gate["status"],
-                "blocks_acceptance": gate["blocks_acceptance"],
-                "human_listening_review_required": gate[
-                    "human_listening_review_required"
-                ],
-                "failed_cue_ids": gate.get("failed_cue_ids", []),
-            }
-            for segment_id, gate in sorted(voice_identity_gates.items())
-        ],
-        "voice_precheck_failed_count": len(voice_precheck_failures),
-        "voice_precheck_failures": voice_precheck_failures,
-        "voice_identity_hold_count": len(voice_identity_holds),
-        "voice_identity_holds": [
-            voice_identity_holds[key] for key in sorted(voice_identity_holds)
-        ],
-        "boundary_precheck_failed_count": len(boundary_precheck_failures),
-        "boundary_precheck_failures": boundary_precheck_failures,
-        "incremental_boundary_precheck_count": len(boundary_prechecks),
-        "incremental_boundary_prechecks": [
-            {
-                "boundary_id": boundary_id,
-                "from": check.get("from"),
-                "to": check.get("to"),
-                "technical_status": check.get("technical_status"),
-                "blocks_downstream": check.get("blocks_downstream"),
-                "recommended_owner": check.get("recommended_owner"),
-                "evidence_storage": check.get("evidence_storage"),
-            }
-            for boundary_id, check in sorted(boundary_prechecks.items())
-        ],
-        "boundary_review_hold_count": len(boundary_review_holds),
-        "boundary_review_holds": [
-            boundary_review_holds[key] for key in sorted(boundary_review_holds)
-        ],
         "predecessor_observation_hold_count": len(predecessor_observation_holds),
         "predecessor_observation_holds": [
             predecessor_observation_holds[key]
@@ -468,27 +334,19 @@ def run(args: argparse.Namespace) -> int:
     }
     if (
         not failures
-        and not voice_precheck_failures
-        and not voice_identity_holds
-        and not boundary_precheck_failures
-        and not boundary_review_holds
         and not predecessor_observation_holds
     ):
         full_generation = all(
             _published_segment_ready(task_dir, segment_id)
-            and recorded_voice_gate_allows_downstream(task_dir, segment_id)
             for segment_id in all_segment_ids
         )
-        summary["state"] = "GENERATED" if full_generation else "CANARY_GENERATED"
+        summary["state"] = (
+            "PICTURE_GENERATED" if full_generation else "CANARY_PICTURE_GENERATED"
+        )
     announce(json.dumps(summary, ensure_ascii=False, sort_keys=True))
     return (
         0
-        if not failures
-        and not voice_precheck_failures
-        and not voice_identity_holds
-        and not boundary_precheck_failures
-        and not boundary_review_holds
-        and not predecessor_observation_holds
+        if not failures and not predecessor_observation_holds
         else 1
     )
 
@@ -506,8 +364,8 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="SEGMENT_ID=PROVIDER_ATTEMPT_ID",
         help=(
             "Transient exact-attempt acknowledgement; pass only after virtual "
-            "production reviews the predecessor video, current Segment and resolved "
-            "character/location inputs, video-review returns NO_ISSUES, and "
+            "production observes the predecessor video, current Segment and resolved "
+            "character/location inputs, and "
             "the successor has been adjusted/rematerialized when needed."
         ),
     )

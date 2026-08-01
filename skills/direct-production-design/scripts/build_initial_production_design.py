@@ -53,11 +53,11 @@ CANDIDATE_RETRY_POLICY = {
     "exhaustion_action": "prompt_authority_review",
 }
 CANDIDATE_ACTIVE_STATUSES = frozenset({"pending_review", "accepted"})
-CANDIDATE_RETRY_STATUSES = frozenset({"rejected", "generation_failed"})
+CANDIDATE_RETRY_STATUS = "retry_required"
 CANDIDATE_ALL_STATUSES = frozenset(
     {
         *CANDIDATE_ACTIVE_STATUSES,
-        *CANDIDATE_RETRY_STATUSES,
+        CANDIDATE_RETRY_STATUS,
         "generation_in_progress",
         "authority_review_required",
     }
@@ -299,7 +299,7 @@ def _semantic_reuse_review(
                     "source_asset": {
                         key: value
                         for key, value in source_record.items()
-                        if key not in {"visual", "voice"}
+                        if key != "visual"
                     },
                 }
             )
@@ -617,7 +617,7 @@ def _validate_candidate_state_entry(asset_id: str, entry: Any) -> None:
         raise InitialProductionDesignError(
             f"Generated-visual candidate state for {asset_id} is invalid"
         )
-    if entry["attempt_count"] == 0 and entry["status"] != "rejected":
+    if entry["attempt_count"] == 0 and entry["status"] != CANDIDATE_RETRY_STATUS:
         raise InitialProductionDesignError(
             f"Generated-visual candidate state for {asset_id} has no attempt "
             "but is not awaiting generation"
@@ -873,7 +873,7 @@ def _recover_interrupted_attempts(
             entry["status"] = "authority_review_required"
             entry["authority_review_reason"] = "generation retry budget exhausted"
         else:
-            entry["status"] = "generation_failed"
+            entry["status"] = CANDIDATE_RETRY_STATUS
         changed = True
     return changed
 
@@ -926,7 +926,7 @@ def _apply_generated_visual_decisions(
                 "visual rejected after the bounded generation retry"
             )
         else:
-            entry["status"] = "rejected"
+            entry["status"] = CANDIDATE_RETRY_STATUS
 
     for asset_id in sorted(accepted):
         job = jobs_by_id[asset_id]
@@ -988,7 +988,7 @@ def _apply_generated_visual_decisions(
                 )
             rejected_candidates = entry["rejected_candidates"]
             replacement = _candidate_entry_for_job(
-                job, attempt_count=1, status="rejected"
+                job, attempt_count=1, status=CANDIDATE_RETRY_STATUS
             )
             replacement["attempt_count"] = 0
             replacement["rejected_candidates"] = rejected_candidates
@@ -1066,13 +1066,17 @@ def _record_generation_started(
     asset_id = job["asset_id"]
     entry = state["assets"].get(asset_id)
     if entry is None:
-        entry = _candidate_entry_for_job(job, attempt_count=0, status="rejected")
+        entry = _candidate_entry_for_job(
+            job,
+            attempt_count=0,
+            status=CANDIDATE_RETRY_STATUS,
+        )
         state["assets"][asset_id] = entry
     if not _entry_matches_job(entry, job):
         raise InitialProductionDesignError(
             f"Prompt/authority review is required before generation for {asset_id}"
         )
-    if entry["status"] not in CANDIDATE_RETRY_STATUSES:
+    if entry["status"] != CANDIDATE_RETRY_STATUS:
         raise InitialProductionDesignError(
             f"Generated visual {asset_id} is not in a regeneratable lifecycle state"
         )
@@ -1197,7 +1201,7 @@ def _record_generation_failed(
         entry["status"] = "authority_review_required"
         entry["authority_review_reason"] = "generation retry budget exhausted"
     else:
-        entry["status"] = "generation_failed"
+        entry["status"] = CANDIDATE_RETRY_STATUS
     _write_candidate_state(root, repository_root, state)
 
 
@@ -1318,29 +1322,6 @@ def _final_catalog(
     """Copy model semantic fields and attach only observed provider media facts."""
 
     assets: dict[str, Any] = dict(existing_assets or {})
-    visual_identity_ids = {character["entity_id"] for character in plan["characters"]}
-    voice_identity_ids = {
-        voice_identity["entity_id"] for voice_identity in plan["voice_identities"]
-    }
-    voice_only_ids = voice_identity_ids - visual_identity_ids
-    for asset_id in sorted(voice_only_ids):
-        existing = assets.get(asset_id)
-        if isinstance(existing, dict) and existing.get("type") == "character":
-            # The external narrator is voice-only. Remove only the stale catalog
-            # binding; its media remains on disk for explicit recovery/cleanup.
-            assets.pop(asset_id)
-        elif existing is not None and (
-            not isinstance(existing, dict) or existing.get("type") != "voice_identity"
-        ):
-            existing_type = (
-                existing.get("type")
-                if isinstance(existing, dict)
-                else type(existing).__name__
-            )
-            raise InitialProductionDesignError(
-                f"Voice-only identity {asset_id} collides with catalog asset type "
-                f"{existing_type}"
-            )
     for target_asset_id, source_asset_id in (reused_from or {}).items():
         if target_asset_id != source_asset_id:
             assets.pop(source_asset_id, None)
@@ -1357,13 +1338,6 @@ def _final_catalog(
         }
         if "verified_exact_counts" in character:
             record["verified_exact_counts"] = character["verified_exact_counts"]
-        existing = assets.get(asset_id)
-        existing_voice = existing.get("voice") if isinstance(existing, dict) else None
-        if asset_id in voice_identity_ids and isinstance(existing_voice, dict):
-            # Initial asset construction never creates a provisional voice.
-            # Preserve an existing ElevenLabs authority until its dedicated
-            # gate decides whether it is current or must be replaced.
-            record["voice"] = existing_voice
         assets[asset_id] = record
     for ensemble in plan["ensemble_rosters"]:
         asset_id = ensemble["asset_id"]
@@ -1811,6 +1785,326 @@ def _publish_asset_transaction(
         ) from exc
 
 
+def _inspect_reuse(
+    root: Path,
+    jobs: list[dict[str, Any]],
+    candidate_state: dict[str, Any],
+    *,
+    codex_reuse: dict[str, str],
+    codex_regenerate: set[str],
+    decision_ids: set[str],
+    inspect_only: bool,
+) -> dict[str, Any]:
+    job_ids = {job["asset_id"] for job in jobs}
+    state_asset_ids = set(candidate_state["assets"])
+    if set(codex_reuse) & state_asset_ids:
+        raise InitialProductionDesignError(
+            "An asset with generated-visual lifecycle state cannot switch "
+            "to library reuse"
+        )
+    review = _semantic_reuse_review(
+        root,
+        jobs,
+        force_regenerate=state_asset_ids,
+        repository_root=REPOSITORY_ROOT,
+    )
+    uncatalogued = _uncatalogued_exact_path_matches(
+        root,
+        jobs,
+        repository_root=REPOSITORY_ROOT,
+    )
+    if inspect_only:
+        if decision_ids:
+            raise InitialProductionDesignError(
+                "--inspect-semantic-reuse cannot be combined with asset decisions"
+            )
+        return {
+            "result": {
+                "status": "REVIEW_REQUIRED" if review or uncatalogued else "PASS",
+                "review_authority": (
+                    "codex_asset_library_recovery"
+                    if uncatalogued
+                    else "codex_direct_semantic_judgment"
+                ),
+                "review_prompt": (
+                    "direct-production-design/references/"
+                    "asset-semantic-reuse-review.md"
+                ),
+                "asset_library_root": ASSET_MEDIA_RELATIVE_PATH.as_posix(),
+                "asset_catalog_path": ASSET_CATALOG_RELATIVE_PATH.as_posix(),
+                "uncatalogued_exact_path_matches": uncatalogued,
+                "candidates": review,
+                "generated_visual_state_path": (
+                    _candidate_state_path(root, REPOSITORY_ROOT)
+                    .relative_to(REPOSITORY_ROOT)
+                    .as_posix()
+                    if candidate_state["assets"]
+                    else None
+                ),
+            }
+        }
+    if uncatalogued:
+        details = ", ".join(
+            f"{item['target_asset_id']}={item['existing_media_path']}"
+            for item in uncatalogued
+        )
+        raise InitialProductionDesignError(
+            "Asset-library recovery required before generation. Planned visual "
+            "media already exists under workspace/assets but is absent from "
+            f"workspace/assets/assets.json: {details}. Recover and validate its "
+            "catalog semantics and provider URI; do not regenerate or overwrite it."
+        )
+    return {
+        "result": None,
+        "review": review,
+        "state_asset_ids": state_asset_ids,
+        "semantic_regenerate": codex_regenerate - state_asset_ids,
+        "stale_state_ids": state_asset_ids - job_ids,
+    }
+
+
+def _advance_candidates(
+    root: Path,
+    jobs: list[dict[str, Any]],
+    candidate_state: dict[str, Any],
+    inspection: dict[str, Any],
+    *,
+    session_relative_root: Path,
+    codex_reuse: dict[str, str],
+    codex_regenerate: set[str],
+    codex_accept_generated: set[str],
+    codex_reject_generated: dict[str, dict[str, str]],
+    timeout: int,
+    max_workers: int,
+) -> tuple[dict[str, Any] | None, dict[str, dict[str, str]]]:
+    try:
+        _apply_generated_visual_decisions(
+            state=candidate_state,
+            jobs=jobs,
+            accepted=codex_accept_generated,
+            rejected=codex_reject_generated,
+            regenerate=codex_regenerate,
+            repository_root=REPOSITORY_ROOT,
+            session_relative_root=session_relative_root,
+        )
+    finally:
+        if candidate_state["assets"]:
+            _write_candidate_state(root, REPOSITORY_ROOT, candidate_state)
+    _require_codex_semantic_decisions(
+        inspection["review"],
+        codex_reuse=codex_reuse,
+        codex_regenerate_visual=inspection["semantic_regenerate"],
+    )
+    reusable = _reusable_visuals(
+        root,
+        jobs,
+        force_regenerate=(
+            inspection["state_asset_ids"] | inspection["semantic_regenerate"]
+        ),
+        codex_reuse=codex_reuse,
+        repository_root=REPOSITORY_ROOT,
+    )
+    staged_candidates = _candidate_visuals(
+        state=candidate_state,
+        jobs=jobs,
+        repository_root=REPOSITORY_ROOT,
+        session_relative_root=session_relative_root,
+    )
+    stale_state_ids = inspection["stale_state_ids"]
+    if stale_state_ids:
+        return (
+            _candidate_lifecycle_result(
+                status="AUTHORITY_REVIEW_REQUIRED",
+                root=root,
+                repository_root=REPOSITORY_ROOT,
+                state=candidate_state,
+                jobs=jobs,
+                error=(
+                    "Generated-visual state contains assets absent from the "
+                    "current plan: " + ", ".join(sorted(stale_state_ids))
+                ),
+            ),
+            reusable,
+        )
+    authority_blockers = {
+        asset_id
+        for asset_id, entry in candidate_state["assets"].items()
+        if entry["status"] == "authority_review_required"
+    }
+    if authority_blockers:
+        _write_candidate_state(root, REPOSITORY_ROOT, candidate_state)
+        return (
+            _candidate_lifecycle_result(
+                status="AUTHORITY_REVIEW_REQUIRED",
+                root=root,
+                repository_root=REPOSITORY_ROOT,
+                state=candidate_state,
+                jobs=jobs,
+                error=(
+                    "Prompt/authority review required for: "
+                    + ", ".join(sorted(authority_blockers))
+                ),
+            ),
+            reusable,
+        )
+    retry_blockers = {
+        asset_id
+        for asset_id, entry in candidate_state["assets"].items()
+        if entry["status"] == CANDIDATE_RETRY_STATUS
+        and asset_id not in codex_regenerate
+    }
+    if retry_blockers:
+        return (
+            _candidate_lifecycle_result(
+                status="REGENERATION_REQUIRED",
+                root=root,
+                repository_root=REPOSITORY_ROOT,
+                state=candidate_state,
+                jobs=jobs,
+                error=(
+                    "Explicit regeneration decision required for: "
+                    + ", ".join(sorted(retry_blockers))
+                ),
+            ),
+            reusable,
+        )
+
+    completed_visuals = {**reusable, **staged_candidates}
+    try:
+        _run_dependency_graph(
+            root,
+            jobs,
+            reusable=completed_visuals,
+            timeout=timeout,
+            max_workers=max_workers,
+            should_generate=lambda asset_id: (
+                asset_id not in candidate_state["assets"]
+                or asset_id in codex_regenerate
+            ),
+            on_generation_start=lambda job: _record_generation_started(
+                root=root,
+                repository_root=REPOSITORY_ROOT,
+                session_relative_root=session_relative_root,
+                state=candidate_state,
+                job=job,
+            ),
+            on_generation_succeeded=lambda asset_id, visual: (
+                _record_generation_succeeded(
+                    root=root,
+                    repository_root=REPOSITORY_ROOT,
+                    session_relative_root=session_relative_root,
+                    state=candidate_state,
+                    asset_id=asset_id,
+                    visual=visual,
+                )
+            ),
+            on_generation_failed=lambda asset_id, exc: _record_generation_failed(
+                root=root,
+                repository_root=REPOSITORY_ROOT,
+                session_relative_root=session_relative_root,
+                state=candidate_state,
+                asset_id=asset_id,
+                error=exc,
+            ),
+            repository_root=REPOSITORY_ROOT,
+        )
+    except InitialProductionDesignError as exc:
+        failed_statuses = {
+            entry["status"] for entry in candidate_state["assets"].values()
+        } & {CANDIDATE_RETRY_STATUS, "authority_review_required"}
+        if not failed_statuses:
+            raise
+        status = (
+            "AUTHORITY_REVIEW_REQUIRED"
+            if "authority_review_required" in failed_statuses
+            else "REGENERATION_REQUIRED"
+        )
+        return (
+            _candidate_lifecycle_result(
+                status=status,
+                root=root,
+                repository_root=REPOSITORY_ROOT,
+                state=candidate_state,
+                jobs=jobs,
+                error=str(exc),
+            ),
+            reusable,
+        )
+    if any(
+        entry["status"] == "pending_review"
+        for entry in candidate_state["assets"].values()
+    ):
+        return (
+            _candidate_lifecycle_result(
+                status="REVIEW_REQUIRED",
+                root=root,
+                repository_root=REPOSITORY_ROOT,
+                state=candidate_state,
+                jobs=jobs,
+            ),
+            reusable,
+        )
+    return None, reusable
+
+
+def _publish_assets(
+    root: Path,
+    plan: dict[str, Any],
+    jobs: list[dict[str, Any]],
+    candidate_state: dict[str, Any],
+    reusable: dict[str, dict[str, str]],
+    *,
+    session_relative_root: Path,
+    codex_reuse: dict[str, str],
+    codex_regenerate: set[str],
+    role_scope: dict[str, Any],
+    aesthetic_reference: dict[str, Any] | None,
+    max_workers: int,
+) -> dict[str, Any]:
+    accepted_visuals, staged_publication = _accepted_candidate_visuals(
+        state=candidate_state,
+        jobs=jobs,
+    )
+    final_visuals = {**reusable, **accepted_visuals}
+    job_ids = {job["asset_id"] for job in jobs}
+    if set(final_visuals) != job_ids:
+        raise InitialProductionDesignError(
+            "Every current asset must be resolved before publication: "
+            + ", ".join(sorted(job_ids - set(final_visuals)))
+        )
+    catalog = _final_catalog(
+        plan,
+        visuals=final_visuals,
+        existing_assets=_existing_assets(root, repository_root=REPOSITORY_ROOT),
+        reused_from=codex_reuse,
+    )
+    accepted_asset_ids = sorted(accepted_visuals)
+    _publish_asset_transaction(
+        repository_root=REPOSITORY_ROOT,
+        session_relative_root=session_relative_root,
+        catalog=catalog,
+        staged_visuals=staged_publication,
+    )
+    return {
+        "status": "PASS",
+        "role_asset_scope_gate": role_scope["status"],
+        "detailed_screenplay_review": role_scope["detailed_screenplay_review"],
+        "asset_count": len(catalog["assets"]),
+        "seedream_asset_job_count": len(jobs),
+        "aesthetic_reference_frame_count": (
+            aesthetic_reference["reference_count"]
+            if aesthetic_reference is not None
+            else 0
+        ),
+        "max_workers": max_workers,
+        "codex_semantic_reuse_sources": {
+            target: codex_reuse[target] for target in sorted(codex_reuse)
+        },
+        "codex_semantic_visual_regeneration_asset_ids": sorted(codex_regenerate),
+        "codex_accepted_generated_visual_asset_ids": accepted_asset_ids,
+    }
+
+
 def build_task(
     task_dir: Path,
     *,
@@ -1873,267 +2167,45 @@ def build_task(
         session_relative_root=session_relative_root,
     ):
         _write_candidate_state(root, REPOSITORY_ROOT, candidate_state)
-    state_asset_ids = set(candidate_state["assets"])
-    semantic_regenerate = codex_regenerate - state_asset_ids
-    stale_state_ids = state_asset_ids - job_ids
-    if set(codex_reuse) & state_asset_ids:
-        raise InitialProductionDesignError(
-            "An asset with generated-visual lifecycle state cannot switch "
-            "to library reuse"
-        )
-
-    review = _semantic_reuse_review(
+    inspection = _inspect_reuse(
         root,
         jobs,
-        force_regenerate=state_asset_ids,
-        repository_root=REPOSITORY_ROOT,
-    )
-    uncatalogued_exact_path_matches = _uncatalogued_exact_path_matches(
-        root,
-        jobs,
-        repository_root=REPOSITORY_ROOT,
-    )
-    if inspect_semantic_reuse:
-        if decision_ids:
-            raise InitialProductionDesignError(
-                "--inspect-semantic-reuse cannot be combined with asset decisions"
-            )
-        return {
-            "status": (
-                "REVIEW_REQUIRED"
-                if review or uncatalogued_exact_path_matches
-                else "PASS"
-            ),
-            "review_authority": (
-                "codex_asset_library_recovery"
-                if uncatalogued_exact_path_matches
-                else "codex_direct_semantic_judgment"
-            ),
-            "review_prompt": (
-                "direct-production-design/references/asset-semantic-reuse-review.md"
-            ),
-            "asset_library_root": ASSET_MEDIA_RELATIVE_PATH.as_posix(),
-            "asset_catalog_path": ASSET_CATALOG_RELATIVE_PATH.as_posix(),
-            "uncatalogued_exact_path_matches": (uncatalogued_exact_path_matches),
-            "candidates": review,
-            "generated_visual_state_path": (
-                _candidate_state_path(root, REPOSITORY_ROOT)
-                .relative_to(REPOSITORY_ROOT)
-                .as_posix()
-                if candidate_state["assets"]
-                else None
-            ),
-        }
-    if uncatalogued_exact_path_matches:
-        details = ", ".join(
-            f"{item['target_asset_id']}={item['existing_media_path']}"
-            for item in uncatalogued_exact_path_matches
-        )
-        raise InitialProductionDesignError(
-            "Asset-library recovery required before generation. Planned visual "
-            "media already exists under workspace/assets but is absent from "
-            f"workspace/assets/assets.json: {details}. Recover and validate its "
-            "catalog semantics and provider URI; do not regenerate or overwrite it."
-        )
-
-    try:
-        _apply_generated_visual_decisions(
-            state=candidate_state,
-            jobs=jobs,
-            accepted=codex_accept_generated,
-            rejected=codex_reject_generated,
-            regenerate=codex_regenerate,
-            repository_root=REPOSITORY_ROOT,
-            session_relative_root=session_relative_root,
-        )
-    finally:
-        if candidate_state["assets"]:
-            _write_candidate_state(root, REPOSITORY_ROOT, candidate_state)
-    _require_codex_semantic_decisions(
-        review,
+        candidate_state,
         codex_reuse=codex_reuse,
-        codex_regenerate_visual=semantic_regenerate,
+        codex_regenerate=codex_regenerate,
+        decision_ids=decision_ids,
+        inspect_only=inspect_semantic_reuse,
     )
-    reusable = _reusable_visuals(
+    if inspection["result"] is not None:
+        return inspection["result"]
+    lifecycle_result, reusable = _advance_candidates(
         root,
         jobs,
-        force_regenerate=state_asset_ids | semantic_regenerate,
-        codex_reuse=codex_reuse,
-        repository_root=REPOSITORY_ROOT,
-    )
-    staged_candidates = _candidate_visuals(
-        state=candidate_state,
-        jobs=jobs,
-        repository_root=REPOSITORY_ROOT,
+        candidate_state,
+        inspection,
         session_relative_root=session_relative_root,
+        codex_reuse=codex_reuse,
+        codex_regenerate=codex_regenerate,
+        codex_accept_generated=codex_accept_generated,
+        codex_reject_generated=codex_reject_generated,
+        timeout=timeout,
+        max_workers=max_workers,
     )
-
-    if stale_state_ids:
-        return _candidate_lifecycle_result(
-            status="AUTHORITY_REVIEW_REQUIRED",
-            root=root,
-            repository_root=REPOSITORY_ROOT,
-            state=candidate_state,
-            jobs=jobs,
-            error=(
-                "Generated-visual state contains assets absent from the current plan: "
-                + ", ".join(sorted(stale_state_ids))
-            ),
-        )
-    authority_blockers = {
-        asset_id
-        for asset_id, entry in candidate_state["assets"].items()
-        if entry["status"] == "authority_review_required"
-    }
-    if authority_blockers:
-        _write_candidate_state(root, REPOSITORY_ROOT, candidate_state)
-        return _candidate_lifecycle_result(
-            status="AUTHORITY_REVIEW_REQUIRED",
-            root=root,
-            repository_root=REPOSITORY_ROOT,
-            state=candidate_state,
-            jobs=jobs,
-            error=(
-                "Prompt/authority review required for: "
-                + ", ".join(sorted(authority_blockers))
-            ),
-        )
-    retry_blockers = {
-        asset_id
-        for asset_id, entry in candidate_state["assets"].items()
-        if entry["status"] in CANDIDATE_RETRY_STATUSES
-        and asset_id not in codex_regenerate
-    }
-    if retry_blockers:
-        return _candidate_lifecycle_result(
-            status="REGENERATION_REQUIRED",
-            root=root,
-            repository_root=REPOSITORY_ROOT,
-            state=candidate_state,
-            jobs=jobs,
-            error=(
-                "Explicit regeneration decision required for: "
-                + ", ".join(sorted(retry_blockers))
-            ),
-        )
-
-    completed_visuals = dict(reusable)
-    completed_visuals.update(staged_candidates)
-    try:
-        _run_dependency_graph(
-            root,
-            jobs,
-            reusable=completed_visuals,
-            timeout=timeout,
-            max_workers=max_workers,
-            should_generate=lambda asset_id: (
-                asset_id not in candidate_state["assets"]
-                or asset_id in codex_regenerate
-            ),
-            on_generation_start=lambda job: _record_generation_started(
-                root=root,
-                repository_root=REPOSITORY_ROOT,
-                session_relative_root=session_relative_root,
-                state=candidate_state,
-                job=job,
-            ),
-            on_generation_succeeded=lambda asset_id, visual: (
-                _record_generation_succeeded(
-                    root=root,
-                    repository_root=REPOSITORY_ROOT,
-                    session_relative_root=session_relative_root,
-                    state=candidate_state,
-                    asset_id=asset_id,
-                    visual=visual,
-                )
-            ),
-            on_generation_failed=lambda asset_id, exc: _record_generation_failed(
-                root=root,
-                repository_root=REPOSITORY_ROOT,
-                session_relative_root=session_relative_root,
-                state=candidate_state,
-                asset_id=asset_id,
-                error=exc,
-            ),
-            repository_root=REPOSITORY_ROOT,
-        )
-    except InitialProductionDesignError as exc:
-        failed_statuses = {
-            entry["status"] for entry in candidate_state["assets"].values()
-        } & {"generation_failed", "authority_review_required"}
-        if not failed_statuses:
-            raise
-        status = (
-            "AUTHORITY_REVIEW_REQUIRED"
-            if "authority_review_required" in failed_statuses
-            else "REGENERATION_REQUIRED"
-        )
-        return _candidate_lifecycle_result(
-            status=status,
-            root=root,
-            repository_root=REPOSITORY_ROOT,
-            state=candidate_state,
-            jobs=jobs,
-            error=str(exc),
-        )
-
-    pending_review = {
-        asset_id
-        for asset_id, entry in candidate_state["assets"].items()
-        if entry["status"] == "pending_review"
-    }
-    if pending_review:
-        return _candidate_lifecycle_result(
-            status="REVIEW_REQUIRED",
-            root=root,
-            repository_root=REPOSITORY_ROOT,
-            state=candidate_state,
-            jobs=jobs,
-        )
-
-    accepted_visuals, staged_publication = _accepted_candidate_visuals(
-        state=candidate_state,
-        jobs=jobs,
-    )
-    final_visuals = dict(reusable)
-    final_visuals.update(accepted_visuals)
-    if set(final_visuals) != job_ids:
-        unresolved = job_ids - set(final_visuals)
-        raise InitialProductionDesignError(
-            "Every current asset must be resolved before publication: "
-            + ", ".join(sorted(unresolved))
-        )
-    catalog = _final_catalog(
+    if lifecycle_result is not None:
+        return lifecycle_result
+    return _publish_assets(
+        root,
         plan,
-        visuals=final_visuals,
-        existing_assets=_existing_assets(root, repository_root=REPOSITORY_ROOT),
-        reused_from=codex_reuse,
-    )
-    accepted_asset_ids = sorted(accepted_visuals)
-    _publish_asset_transaction(
-        repository_root=REPOSITORY_ROOT,
+        jobs,
+        candidate_state,
+        reusable,
         session_relative_root=session_relative_root,
-        catalog=catalog,
-        staged_visuals=staged_publication,
+        codex_reuse=codex_reuse,
+        codex_regenerate=codex_regenerate,
+        role_scope=role_scope,
+        aesthetic_reference=aesthetic_reference,
+        max_workers=max_workers,
     )
-    return {
-        "status": "PASS",
-        "role_asset_scope_gate": role_scope["status"],
-        "detailed_screenplay_review": role_scope["detailed_screenplay_review"],
-        "asset_count": len(catalog["assets"]),
-        "seedream_asset_job_count": len(jobs),
-        "aesthetic_reference_frame_count": (
-            aesthetic_reference["reference_count"]
-            if aesthetic_reference is not None
-            else 0
-        ),
-        "max_workers": max_workers,
-        "codex_semantic_reuse_sources": {
-            target: codex_reuse[target] for target in sorted(codex_reuse)
-        },
-        "codex_semantic_visual_regeneration_asset_ids": sorted(codex_regenerate),
-        "codex_accepted_generated_visual_asset_ids": accepted_asset_ids,
-    }
 
 
 def _parse_codex_reuse_decisions(values: list[str]) -> dict[str, str]:

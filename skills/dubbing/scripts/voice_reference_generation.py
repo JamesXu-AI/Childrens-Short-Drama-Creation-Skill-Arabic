@@ -8,10 +8,7 @@ import wave
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from arabic_short_drama.contracts.asset_catalog import (
-    ASSET_CATALOG_RELATIVE_PATH,
-    load_asset_catalog,
-)
+from voice_casting import VOICE_CATALOG_RELATIVE_PATH, load_voice_catalog
 from arabic_short_drama.core.contract_ids import (
     VOICE_GENERATION_AUTHORITY_CONTRACT,
 )
@@ -65,7 +62,7 @@ def _brief(character: dict[str, Any]) -> dict[str, Any]:
         "contract": VOICE_GENERATION_AUTHORITY_CONTRACT,
         "entity_id": character["entity_id"],
         "voice_description_en": character["voice_description_en"],
-        "sample_text_en": character["voice_sample_text_en"],
+        "sample_text_ar": character["voice_sample_text_ar"],
         "generation_prompt": character["voice_generation_prompt"],
         "output": {
             "sample_rate_hz": VOICE_SAMPLE_RATE_HZ,
@@ -144,7 +141,7 @@ def _normalize_to_contract(source: Path, target: Path) -> float:
 
 def _catalog_reference_file(repository_root: Path, raw_path: Any, label: str) -> Path:
     if not isinstance(raw_path, str) or not raw_path:
-        raise VoiceAuthorityError(f"{label} is missing from the asset catalog.")
+        raise VoiceAuthorityError(f"{label} is missing from the voice catalog.")
     portable = PurePosixPath(raw_path)
     try:
         resolved = repository_root.joinpath(*portable.parts).resolve(strict=True)
@@ -306,16 +303,12 @@ def validate_voice_authority(
 ) -> dict[str, Any]:
     task_root = task_root.expanduser().resolve()
     repository_root = repository_root.expanduser().resolve()
-    try:
-        catalog = load_asset_catalog(task_root, repository_root=repository_root)
-    except StoryVideoError as exc:
-        raise VoiceAuthorityError(str(exc)) from exc
+    del task_root
+    catalog = load_voice_catalog(repository_root=repository_root)
 
     validated: list[dict[str, Any]] = []
-    for asset_id, asset in sorted(catalog["assets"].items()):
-        if asset.get("type") not in {"character", "voice_identity"} or "voice" not in asset:
-            continue
-        reference = asset["voice"]["reference"]
+    for asset_id, voice in sorted(catalog["voices"].items()):
+        reference = voice["reference"]
         audio_path = _catalog_reference_file(
             repository_root,
             reference.get("path"),
@@ -332,13 +325,13 @@ def validate_voice_authority(
                 f"character {asset_id} voice must be pcm_s16le, "
                 f"{VOICE_SAMPLE_RATE_HZ} Hz, {VOICE_CHANNELS} channels"
             )
-        brief = asset["voice"].get("generation")
+        brief = voice.get("generation")
         if (
             not isinstance(brief, dict)
             or brief.get("contract") != VOICE_GENERATION_AUTHORITY_CONTRACT
             or brief.get("entity_id") != asset_id
-            or not isinstance(brief.get("sample_text_en"), str)
-            or not brief["sample_text_en"].strip()
+            or not isinstance(brief.get("sample_text_ar"), str)
+            or not brief["sample_text_ar"].strip()
             or brief.get("output", {}).get("duration_policy") != VOICE_DURATION_POLICY
             or "duration_seconds" in brief.get("output", {})
             or not isinstance(brief.get("evidence"), dict)
@@ -349,7 +342,7 @@ def validate_voice_authority(
             )
         _validate_dynamic_timing(
             asset_id=asset_id,
-            sample_text=brief["sample_text_en"],
+            sample_text=brief["sample_text_ar"],
             evidence=brief["evidence"],
             audio_duration=evidence["duration_seconds"],
         )
@@ -358,14 +351,14 @@ def validate_voice_authority(
                 "asset_id": asset_id,
                 "name": asset_id,
                 "reference_path": reference["path"],
-                "sample_text_en": brief["sample_text_en"],
+                "sample_text_ar": brief["sample_text_ar"],
                 "evidence": evidence,
             }
         )
 
     return {
         "result": "PASS",
-        "catalog_path": str((repository_root / ASSET_CATALOG_RELATIVE_PATH).resolve()),
+        "catalog_path": str((repository_root / VOICE_CATALOG_RELATIVE_PATH).resolve()),
         "speaker_count": len(validated),
         "remote_service_calls": 0,
         "speakers": validated,

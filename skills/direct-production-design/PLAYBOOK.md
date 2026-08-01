@@ -1,6 +1,6 @@
 # Direct Production Design
 
-This stage turns the released Story and screenplay into reusable asset authority.
+This stage turns the released Story and screenplay into reusable visual authority.
 It owns:
 
 ```text
@@ -10,7 +10,9 @@ REPOSITORY_ROOT/workspace/assets/{characters,role-groups,locations,props,costume
 ```
 
 It does not own story facts, dialogue, blocking, eyelines, camera, editing, or
-Shot-specific performance. Those remain in the screenplay and Storyboard.
+Shot-specific performance. It also owns no voice direction, casting, Voice ID,
+reference audio, dialogue synthesis, or sound asset; all of those belong to
+`dubbing`.
 
 ## Prompt router
 
@@ -19,10 +21,9 @@ Prompt and only its declared inputs.
 
 | Work order | Prompt | Codex decides |
 | --- | --- | --- |
-| Author or revise the plan | `references/production-design-authoring.md` | asset scope, stable design, image Prompts, and voice direction |
+| Author or revise the plan | `references/production-design-authoring.md` | visual scope, stable design, and image Prompts |
 | Review reusable assets | `references/asset-semantic-reuse-review.md` | one reuse-or-regenerate decision per target |
 | Review generated images | `references/generated-visual-review.md` | accept or reject each visible candidate and whether to regenerate |
-| Review role voices | `references/voice-preview-review.md` | select one of three audible Voice Design candidates |
 | Repair a failed gate | `references/production-design-repair.md` | which owning authority is wrong and the smallest valid repair |
 
 The Prompt performs the semantic or visual judgment. Python must not replace it
@@ -53,7 +54,7 @@ asset lookup plus observed provider facts. A runtime record never changes story
 or design authority.
 
 Codex may design unspecified reusable visual details—shape language, materials,
-palette, wardrobe detail, set dressing, and voice character—when they do not
+palette, wardrobe detail, and set dressing—when they do not
 change a story fact. It must not invent roles, actions, dialogue, narrative
 relationships, camera choices, or Shot-specific expression, gaze, pose, or
 blocking.
@@ -64,8 +65,7 @@ environments without independent performers or baked blocking.
 
 `Kind=individual` receives one standalone character identity even when silent.
 Only `Kind=anonymous_ensemble` receives an ensemble roster. In `narration`, the
-external narrator is voice-only and never appears in visual assets. Voice assets
-exist only for speaking roles; every role has its own ElevenLabs Voice ID.
+external narrator remains absent from every visual plan and catalog record.
 
 An exact visible body-feature count or ensemble total exists only when Story or
 screenplay explicitly states it. Codex makes that semantic judgment. When it
@@ -76,7 +76,7 @@ image.
 
 ## Execution boundary
 
-A Codex work order never calls Seedream or ElevenLabs. It writes the declared
+A Codex work order never calls Seedream. It writes the declared
 authority file or returns the small JSON decision required by its Prompt. The
 Workflow converts that decision into one explicit Provider action.
 
@@ -88,15 +88,6 @@ Deterministic commands are:
 
 ./scripts/repo.py run skills/direct-production-design/scripts/build_initial_production_design.py \
   --task-dir TASK_DIR --max-workers 4 [review decisions]
-
-./scripts/repo.py run skills/direct-production-design/scripts/generate_elevenlabs_role_voices.py \
-  --task-dir TASK_DIR --inspect
-
-./scripts/repo.py run skills/direct-production-design/scripts/generate_elevenlabs_role_voices.py \
-  --task-dir TASK_DIR --preview-only --entity-id ROLE --preview-dir REVIEW_DIR
-
-./scripts/repo.py run skills/direct-production-design/scripts/generate_elevenlabs_role_voices.py \
-  --task-dir TASK_DIR --select-preview REVIEW_DIR/selection.json --preview-index INDEX
 
 ./scripts/repo.py run skills/direct-production-design/scripts/validate_production_design.py \
   --task-dir TASK_DIR

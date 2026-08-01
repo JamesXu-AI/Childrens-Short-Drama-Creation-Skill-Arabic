@@ -4,10 +4,16 @@ import argparse
 import base64
 import json
 import os
+import sys
 import unittest
+from pathlib import Path
 from unittest import mock
 
-from arabic_short_drama.providers import elevenlabs
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+DUBBING_SCRIPTS = REPOSITORY_ROOT / "skills" / "dubbing" / "scripts"
+sys.path.insert(0, str(DUBBING_SCRIPTS))
+
+from providers import elevenlabs  # noqa: E402
 from arabic_short_drama.providers.runtime import SeedMediaError
 
 VOICE_SETTINGS = {
@@ -37,7 +43,7 @@ class ElevenLabsEnvironmentTests(unittest.TestCase):
         )
         self.assertEqual(
             result["elevenlabs"]["voice_authority_source"],
-            "workspace/assets/assets.json",
+            "workspace/voices/voices.json",
         )
         self.assertEqual(
             set(result["elevenlabs"]),
@@ -93,7 +99,7 @@ class ElevenLabsEnvironmentTests(unittest.TestCase):
                 clear=True,
             ),
             mock.patch(
-                "arabic_short_drama.providers.elevenlabs.urllib.request.urlopen",
+                "providers.elevenlabs.urllib.request.urlopen",
                 return_value=_Response(),
             ),
         ):

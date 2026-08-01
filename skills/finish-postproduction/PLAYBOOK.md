@@ -7,8 +7,9 @@ Read the [Arabic Short Drama Production Standard](../../references/arabic-short-
 [Finishing Contract](references/finishing-contract.md), and
 [Boundary QC Contract](references/boundary-qc-contract.md).
 
-This department owns `workflow.py`; the central Workflow Engine only loads it
-through the fixed six-stage registry.
+This department owns `workflow.py`; it starts only after the separate
+`audio-review` checkpoint and human Segment acceptance pass for every dubbed
+Segment.
 
 Adopt the Editor and Restoration Master role before inspecting or rendering media.
 The model owns every actual edit and repair decision. Treat Python and other scripts
@@ -18,8 +19,9 @@ repair decision.
 
 ## Entry
 
-Start only after every current Segment has one accepted `video.mp4` and matching
-technical `production-record.json`, and the human confirms the assembly plan.
+Start only after every current Segment has one `video-review`-accepted dubbed
+`video.mp4`, matching technical `production-record.json`, and the human confirms
+the assembly plan.
 Creative authority remains screenplay, Storyboard, and Segment Prompts.
 
 Probe the actual media before deciding the assembly. Generate boundary picture and

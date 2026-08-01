@@ -55,7 +55,7 @@ OBSERVATION_ARGUMENT_RE = re.compile(
 def _require_current_asset_department_gate(
     task_dir: Path,
 ) -> dict[str, Any]:
-    """Block Seedance when Saudi voice assets or their provenance are stale."""
+    """Block Seedance when visual production-design authority is stale."""
 
     try:
         completed = subprocess.run(
@@ -77,12 +77,12 @@ def _require_current_asset_department_gate(
         json.JSONDecodeError,
     ) as exc:
         raise SegmentRuntimeError(
-            "Could not execute the asset-department Saudi voice gate"
+            "Could not execute the production-design asset gate"
         ) from exc
     if completed.returncode != 0 or payload.get("status") != "PASS":
         detail = payload.get("error") or completed.stderr.strip()
         raise SegmentRuntimeError(
-            "Asset-department Saudi voice gate failed: "
+            "Production-design asset gate failed: "
             f"{detail or 'unknown validation failure'}"
         )
     return payload
@@ -462,7 +462,7 @@ def predecessor_observation_requirement(
             "required ensemble field"
         ),
         "resolved_reference_bindings": binding_summary,
-        "required_result": "video-review:NO_ISSUES",
+        "required_result": "virtual-production:PREDECESSOR_OBSERVED",
         "resume_argument": f"{segment_id}={attempt_id}",
     }
 
@@ -487,10 +487,10 @@ def validate_predecessor_observation_gate(
     expected = requirement["source_provider_attempt_id"]
     if actual != expected:
         raise SegmentRuntimeError(
-            f"{segment_id} is blocked until virtual production reviews "
+            f"{segment_id} is blocked until virtual production observes "
             f"{requirement['predecessor_video_path']} with the current Segment and "
-            "resolved character/location bindings, receives video-review "
-            f"NO_ISSUES, adjusts and rematerializes when needed, then passes "
+            "resolved character/location bindings, adjusts and rematerializes "
+            "when needed, then passes "
             f"--observed-predecessor {requirement['resume_argument']} in this process"
         )
     return requirement
@@ -713,12 +713,7 @@ def preflight_segment(
         ),
         "asset_department_gate": {
             "status": asset_department_gate["status"],
-            "speaker_voice_count": asset_department_gate[
-                "speaker_voice_count"
-            ],
-            "distinct_elevenlabs_voice_count": asset_department_gate[
-                "distinct_elevenlabs_voice_count"
-            ],
+            "asset_count": asset_department_gate["asset_count"],
         },
         "quality_reset": expected_reset["strategy"],
         "narration_mode": narration_mode,

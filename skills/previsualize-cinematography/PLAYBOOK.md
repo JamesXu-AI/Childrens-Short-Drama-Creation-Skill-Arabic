@@ -7,8 +7,8 @@ and
 Read [Video Cinematography Reference](video-cinematography/REFERENCE.md) only when
 choosing shot size or camera movement.
 
-This department owns `workflow.py`; the central Workflow Engine only loads it
-through the fixed six-stage registry.
+This department owns `workflow.py`; the central Workflow Engine loads it through
+the fixed stage registry.
 
 ## Inputs and output
 
@@ -65,7 +65,12 @@ once and state:
 When `Narration Mode=narration`, copy that mode into Project Direction, keep
 the sole external narrator visually absent in every Segment, omit any positive
 narrator image binding, and direct every visible story character to remain
-closed-mouth while acting and reacting. When `Narration Mode=non_narration`,
+closed-mouth while acting and reacting. Build coverage around the silent visual
+beat that complements each narrator phrase—action, discovery, reaction, decision,
+consequence, or transition—not around imaginary character speaker turns. Use
+narrator breath and semantic boundaries to time reaction Shots, inserts, J/L cuts,
+world changes, and Segment boundaries, while preserving one voice trajectory
+across the complete film. When `Narration Mode=non_narration`,
 omit any narrator and direct only on-camera story-character dialogue and mouth
 performance. Storytelling and voiceover delivery modes are forbidden in that mode.
 
@@ -108,6 +113,9 @@ screenplay Line exactly once using the actual Segment-local speech window.
 - Off-camera storytelling never drives an embedded character's mouth.
 - Every speaker/mode switch has a playable trigger, phrase boundary, reaction, and
   sound/edit handoff.
+- In `narration`, every speech cue's speaker ID is the sole external narrator and
+  every story character remains `Speaks=no`; labeling a character line
+  `external_voiceover` does not make it legal.
 - The narration-mode external narrator receives no positive image binding.
 - Frames use the fewest story-active visible characters; physical presence alone
   never forces full-cast coverage.

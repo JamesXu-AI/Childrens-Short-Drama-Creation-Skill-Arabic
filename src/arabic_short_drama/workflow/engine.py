@@ -159,7 +159,7 @@ class WorkflowEngine:
             state=WorkflowState.COMPLETE,
             current_stage=None,
             reason_code="WORKFLOW_COMPLETE",
-            message="All six stages and final human acceptance are complete.",
+            message="All eight stages and final human acceptance are complete.",
             completed_stages=tuple(completed),
             assessment=None,
             next_action=None,

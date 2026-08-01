@@ -2,9 +2,13 @@
 
 Read the [Arabic Short Drama Production Standard](../../references/arabic-short-drama-production-standard.md)
 and [Human-in-the-Loop Guided Workflow](../../references/human-in-the-loop-guided-workflow.md).
+At the second checkpoint, also read the department's
+[Complete Audio and Audiovisual Review](references/audio-av-review.md).
 
-This department owns `workflow.py`; the central Workflow Engine only loads it
-through the fixed six-stage registry.
+This department owns `workflow.py` and appears at two explicit checkpoints:
+`picture-review` after every current picture is generated, and `audio-review`
+after the separate dubbing department produces final speech. Never collapse the
+two results into one review.
 
 Review the actual artifact or complete audiovisual clip, identify concrete
 problems, name the owning department, and recheck only the affected result after
@@ -33,18 +37,22 @@ For scripts and Storyboards, check:
 - ECU/CU/MCU dominate, and every MWS/WS/EWS is a labeled, shortest-readable
   position-change exception followed by a tight Shot.
 
-For a `PICTURE_GENERATED` attempt, review the complete immutable
-`seedance-source.mp4` and its exact last frame before it may release a serial
-successor. Check story action, identity, composition, continuity, eyeline axis,
+At `picture-review`, review every complete immutable `seedance-source.mp4` and
+its exact last frame after virtual production has generated the full current set.
+Check story action, identity, composition, continuity, eyeline axis,
 close-up dominance, every required position change, picture defects, internal
-cuts, last-frame usability, and the incoming/outgoing visual seam. Seedance native
+cuts, last-frame usability, and every incoming/outgoing visual seam. Seedance native
 audio and disposable guide speech, when `non_narration` enables them, are not
 audio-acceptance evidence at this
-stage. Picture `NO_ISSUES` releases only the exact provider attempt as predecessor
-evidence; it does not accept the Segment or replace the successor's fresh human
-confirmation.
+stage. Picture `NO_ISSUES` releases that exact provider attempt only to dubbing.
+Dubbing may not start until every current Segment has picture `NO_ISSUES`.
 
-For a completed `GENERATED` video, watch the full clip at normal speed with sound.
+At `audio-review`, after dubbing, watch every completed `GENERATED` clip at normal
+speed with sound.
+First listen once without looking, then watch the complete result twice at normal
+speed, and compare its voice and energy with the full dubbed set. Candidate
+selection and acoustic gates are prerequisite evidence, not substitutes for this
+independent review.
 Check:
 
 - the ElevenLabs track gives every exact Arabic line once to the correct visible
@@ -98,7 +106,7 @@ Seedance job. A
 technical `PASS` does not replace normal-speed human/model listening review.
 The same gate must also bind every reviewed cue to `language=Arabic`,
 `language_code=ar`, its exact Arabic text hash, and the speaker's assigned
-ElevenLabs voice ID from the asset department. Missing, English, transliterated,
+ElevenLabs voice ID from the dubbing-owned voice catalog. Missing, English, transliterated,
 mixed-Latin, stale, or differently voiced dialogue blocks acceptance before the
 acoustic comparison.
 
@@ -127,7 +135,7 @@ NO_ISSUES
 ```
 
 or a short list containing owner, Segment/time/location, observed problem,
-expected result, and smallest correction. Picture-track `NO_ISSUES` releases the
-exact attempt as predecessor evidence, but the successor still needs a fresh human
-confirmation. Audiovisual `NO_ISSUES` is not final acceptance; the user still
-chooses accept, revise, retry, or stop for the current Segment.
+expected result, and smallest correction. Picture `NO_ISSUES` releases the exact
+attempt to dubbing only after the full picture set passes. Audio/AV `NO_ISSUES` is
+not final acceptance; the user still chooses accept, revise, retry, or stop for
+the current Segment. Only accepted dubbed Segments enter final assembly.

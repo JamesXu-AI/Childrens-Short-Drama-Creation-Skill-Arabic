@@ -25,9 +25,12 @@ story.md
    + workspace/assets/assets.json
 -> previsualize-cinematography/storyboard.md
 -> .pending/virtual-production/seedance-segment-scripts/segment-NNN.md
+-> video-review approved picture set
+-> dubbing/voice-casting.json
+   + workspace/voices/voices.json
 ```
 
-Do not create a task JSON, narration JSON, voice plan, screenplay companion,
+Do not create a task JSON, narration JSON, a second voice plan, screenplay companion,
 Storyboard companion, translation trace, prompt manifest, or private creative plan.
 The production-design plan owns authored reusable asset design; the asset catalog
 publishes that design with reusable lookup and observed provider facts. Other
@@ -48,7 +51,7 @@ performance, speech, camera, or continuity authority.
   opt-in `non_narration` mode.
 - Target language is fixed to `Arabic`; every spoken authority line uses Arabic
   script without Latin-letter dialogue.
-- `story.md` contains `Target Country = Saudi Arabia`; role voice assets use one neutral
+- `story.md` contains `Target Country = Saudi Arabia`; dubbing voice records use one neutral
   urban Riyadh Saudi accent while dialogue wording remains authored MSA.
 - In `narration`, every Segment Prompt uses `disabled_for_narration` and
   `generate_audio=false`; Seedance supplies picture only, any returned Seedance
@@ -57,8 +60,9 @@ performance, speech, camera, or continuity authority.
   `original_audio_dialogue_replacement` and `generate_audio=true` so Seedance
   supplies picture, mouth performance, disposable guide speech, ambience, and
   action sound.
-- Immediately after a `non_narration` Segment succeeds, virtual production
-  removes every Seedance generated-speech interval, preserves original
+- Only after every current Segment picture exists and every complete picture has
+  passed `video-review`, the separate `dubbing` department begins. For
+  `non_narration`, it removes every Seedance generated-speech interval, preserves original
   Seedance audio unchanged outside those intervals, hard-mutes the complete
   mixed Seedance track inside each interval, and inserts the exact ElevenLabs
   Arabic dialogue. Storyboard `exact_text` remains immutable; the provider
@@ -66,13 +70,14 @@ performance, speech, camera, or continuity authority.
   tashkeel strips back exactly to that text. TTS is fixed to Multilingual v2 and
   the neutral urban Riyadh Saudi voice profile.
   ElevenLabs never generates ambience, action sound, Foley, animal sounds, or
-  music. For `narration`, virtual production skips Seedance speech detection and
-  replacement and mixes only exact ElevenLabs narration over silence.
+  music. For `narration`, dubbing skips Seedance speech detection and replacement
+  and mixes only exact ElevenLabs narration over silence. Cue phrasing and timing
+  use the complete Storyboard plus actual generated picture execution.
 - The published Segment retains the untouched provider original as
   `seedance-source.mp4` beside the dubbed `video.mp4`; later audio, review, and
   finishing stages never overwrite or delete that original.
-- Seedance reference audio and music remain disabled. No undubbed Segment may
-  wait for a later batch or final-edit pass.
+- Seedance reference audio and music remain disabled. Dubbing is a dedicated
+  post-picture stage and never waits for the final-edit pass.
 - Generated subtitles and on-screen transcription are forbidden. Captions belong
   to postproduction.
 - Postproduction captions copy exact text and speaker order from the Storyboard,
@@ -145,7 +150,7 @@ The Segment human-in-the-loop phase starts only after Gate 4 passes.
 `narration` is the default and requires exactly one dedicated external
 narrator. That narrator owns every spoken line, remains visually absent, and uses
 `external_voiceover`; every story character is silent and closed-mouth.
-Production design casts and directs that narrator from the current Story and
+Dubbing casts and directs that narrator from the current Story and
 validated screenplay: narrative perspective, tone, emotional arc, intended
 audience, cultural context, and required delivery range determine gender, age,
 register, timbre, pace, and emotional texture. No repository-wide narrator voice
@@ -195,7 +200,8 @@ on camera.
 Production design owns reusable visual identities and dressed Location masters.
 The screenplay and Storyboard own how those identities participate in the story.
 Preserve each recurring character's source-authored visible form, face, scale, wardrobe,
-accessories, voice, and temporary state. Preserve each Location's layout,
+accessories, and temporary state. Dubbing separately preserves the approved voice
+identity from its own catalog. Preserve each Location's layout,
 landmarks, fixed dressing, population, time, weather, light, and ambience.
 
 No department or gate may infer body-part counts, proportions, or required
@@ -205,7 +211,7 @@ authority and directly visible generation defects such as unintended duplicates,
 fused/detached forms, or an unreadable silhouette.
 
 References are positive conditioning. Never bind a narrator image in `narration`;
-resolve only its ElevenLabs voice from `workspace/assets/assets.json`. In
+resolve only its ElevenLabs voice from `workspace/voices/voices.json`. In
 `non_narration`, bind each visible speaking character normally and create no
 narrator binding.
 
@@ -214,8 +220,9 @@ narrator binding.
 - `screenplay-writer` copies and enforces Narration Mode, then authors the complete
   drama, exact speech, delivery modes, natural speech transitions,
   framing/embedded-world separation, and state changes.
-- `direct-production-design` supplies reusable character, voice, prop, costume, and
-  Location assets without inventing narrative functions.
+- `direct-production-design` supplies only reusable visual character, prop, costume,
+  and Location assets without inventing narrative functions. It never authors a
+  timbre, Voice ID, reference audio, or speech-generation setting.
 - `previsualize-cinematography` turns the screenplay into one executable
   `storyboard.md`, including every speech handoff, mouth state, listener reaction,
   audio bridge, reference inclusion, and reference omission.
@@ -229,26 +236,32 @@ narrator binding.
   the compiled Prompt and emits the current technical PASS record required before
   human confirmation or provider submission; the audit never writes story
   content or silently repairs a failure.
-- After each provider task, virtual production publishes an immutable
-  `PICTURE_GENERATED` source and immediately starts separate picture-review and
-  audio-build tracks. Picture `NO_ISSUES` releases that exact attempt as
-  predecessor evidence, so a separately confirmed successor process need not wait
-  for the current audio track.
-- virtual-production's internal Segment-audio stage starts immediately, derives
+- Virtual production publishes one immutable `PICTURE_GENERATED` source per
+  Storyboard Segment and completes the full current picture set without producing
+  final speech or a dubbed `video.mp4`.
+- `video-review` first watches every complete immutable picture and last frame.
+  The dubbing stage stays closed until the full current picture set receives
+  picture `NO_ISSUES`.
+- `dubbing` owns `dubbing/voice-casting.json`, `workspace/voices/voices.json`,
+  reference WAVs, ElevenLabs adaptation, preview generation, listening-based timbre
+  selection, and unique Voice IDs. It then reads the complete Storyboard, all actual
+  videos, and all execution records; derives
   pronunciation-only Arabic from immutable Storyboard text, aligns the exact
-  resulting dialogue to the detected Seedance speech window, records any
+  resulting speech to actual action, reaction, cut, breath, landing, or detected
+  Seedance speech/mouth performance, records any
   deviation from the Storyboard timing for review, removes generated
   speech, preserves Seedance-native ambience and action sound outside the
   dialogue cuts, and leaves digital silence inside each cut before mixing the
   dialogue. ElevenLabs generates Arabic dialogue only and never non-dialogue
   audio. This stage emits the only audiovisually reviewable and acceptable
-  Segment.
-- `video-review` separately reviews the provider picture and the completed
-  picture/sound result, and rejects unnatural speech
+  Segment. It owns the voice-identity evidence gate and never changes picture.
+- `video-review` returns for a second, separate checkpoint after dubbing and
+  reviews the completed picture/sound result. It rejects unnatural speech
   switches, voice drift, wrong mouth movement, unwanted storyteller appearances,
   missing reactions, crowded or full-cast staging, ambiguous/reversed eyelines,
   unearned wide coverage, or abrupt ambience changes.
-- `finish-postproduction` assembles accepted ElevenLabs-dubbed Segments, executes
+- `finish-postproduction` starts only after complete audio/AV review and human
+  Segment acceptance, assembles accepted ElevenLabs-dubbed Segments, executes
   authored J/L audio bridges and transitions, and builds exact captions.
 
 ## Release gates

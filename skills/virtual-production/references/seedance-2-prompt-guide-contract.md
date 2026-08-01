@@ -65,14 +65,14 @@ For `narration`, the audited Prompt runs with `generate_audio=false`; Seedance
 produces picture only and exact ElevenLabs narration is added later over digital
 silence. For `non_narration`, it runs with `generate_audio=true`: on-camera
 speakers perform the exact Arabic guide line while Seedance creates original
-ambience/action sound. Virtual production then cuts every generated character
-voice, verifies the cleaned native background, hard-mutes the complete mixed
+ambience/action sound. After the complete picture set passes review, dubbing cuts
+every generated character voice, verifies the cleaned native background, hard-mutes the complete mixed
 Seedance track inside the dialogue cut, preserves it unchanged outside the cut,
 and inserts the mapped ElevenLabs voice without retiming picture. ElevenLabs
-generates speech only. The provider picture is immediately
-reviewable on its independent picture track, but the Segment is not
-audiovisually reviewable or acceptable before dubbing and the audio gates
-complete. Generated captions are forbidden.
+generates speech only. The provider picture joins the later complete-set
+`picture-review` checkpoint; it is not audiovisually reviewable or acceptable
+before that set passes, dubbing finishes, and the audio gates complete. Generated
+captions are forbidden.
 
 ## Extension safeguards
 

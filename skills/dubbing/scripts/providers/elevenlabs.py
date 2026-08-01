@@ -73,7 +73,7 @@ def _voice_settings(
         missing = sorted(TTS_VOICE_SETTING_KEYS - actual_keys)
         unexpected = sorted(actual_keys - TTS_VOICE_SETTING_KEYS)
         raise core.SeedMediaError(
-            "ElevenLabs asset voice settings must use exact keys: "
+            "ElevenLabs dubbing voice settings must use exact keys: "
             f"missing={missing}, unexpected={unexpected}"
         )
     settings["speed"] = speed
@@ -513,7 +513,7 @@ def command_config(_: argparse.Namespace) -> dict[str, Any]:
             "tts_model_id": TTS_MODEL_ID,
             "voice_design_model_id": DEFAULT_VOICE_DESIGN_MODEL_ID,
             "output_format": _output_format(),
-            "voice_authority_source": "workspace/assets/assets.json",
+            "voice_authority_source": "workspace/voices/voices.json",
         },
     }
 

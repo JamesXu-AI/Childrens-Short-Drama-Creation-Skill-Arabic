@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from arabic_short_drama.contracts.segment import (
+    load_execution_plan,
     parse_segment_script,
     prompt_audit_path,
     require_prompt_audit,
@@ -40,6 +41,36 @@ class VirtualProductionStage(BaseStage):
             return path, load_json_object(path, label=f"{segment_id} record")
         except Exception as exc:
             return path, {"status": "INVALID", "error": str(exc)}
+
+    def _predecessor_observation(
+        self, context: WorkflowContext, segment_id: str
+    ) -> tuple[str | None, tuple]:
+        """Bind a transient reviewed predecessor to the exact workflow command."""
+
+        plan = load_execution_plan(context.task_dir, segment_id)
+        shooting = plan.get("shooting_plan")
+        if not isinstance(shooting, dict) or not shooting.get(
+            "predecessor_review_required"
+        ):
+            return None, ()
+        dependencies = shooting.get("depends_on_segment_ids")
+        if not isinstance(dependencies, list) or len(dependencies) != 1:
+            return None, ()
+        source_segment_id = str(dependencies[0])
+        record_path, record = self._record(context, source_segment_id)
+        attempt_id = record.get("provider_attempt_id") if isinstance(record, dict) else None
+        if not isinstance(attempt_id, str):
+            return None, ()
+        source_root = record_path.parent
+        source_video = (
+            source_root / "video.mp4"
+            if record.get("status") == "GENERATED"
+            else source_root / "seedance-source.mp4"
+        )
+        return (
+            f"{segment_id}={attempt_id}",
+            (record_path, source_video, source_root / "last-frame.png"),
+        )
 
     def assess(self, context: WorkflowContext):
         storyboard = (
@@ -168,85 +199,8 @@ class VirtualProductionStage(BaseStage):
             record_path, record = self._record(context, segment_id)
             status = record.get("status") if isinstance(record, dict) else "MISSING"
             segment_states.append({"segment_id": segment_id, "status": status})
-            if status == "GENERATED":
+            if status in {"PICTURE_GENERATED", "GENERATED"}:
                 continue
-            if status == "PICTURE_GENERATED":
-                source = record_path.parent / "seedance-source.mp4"
-                video = record_path.parent / "video.mp4"
-                picture_review = self.action(
-                    context,
-                    action_id=f"virtual-production.review-picture.{segment_id}",
-                    kind=ActionKind.CODEX_WORK_ORDER,
-                    summary=(
-                        f"Review the immutable picture and last frame for {segment_id}."
-                    ),
-                    reason_code="SEGMENT_PICTURE_REVIEW_REQUIRED",
-                    inputs=(record_path,),
-                    metadata={
-                        "segment_id": segment_id,
-                        "source_video": context.display_path(source),
-                        "allowed_results": ["NO_ISSUES", "ISSUES"],
-                    },
-                )
-                review = context.action_completed(
-                    picture_review.action_id,
-                    picture_review.input_digest,
-                )
-                if review is None:
-                    return self.stopped(
-                        state=WorkflowState.WAITING_FOR_CODEX,
-                        reason_code="SEGMENT_PICTURE_REVIEW_REQUIRED",
-                        message=f"{segment_id} picture is ready for direct review.",
-                        action=picture_review,
-                        gates=(prompt_gate,),
-                        details={"segments": segment_states},
-                    )
-                if review.get("payload", {}).get("result") != "NO_ISSUES":
-                    action = self.action(
-                        context,
-                        action_id=f"virtual-production.repair-picture.{segment_id}",
-                        kind=ActionKind.CODEX_WORK_ORDER,
-                        summary=f"Route the observed {segment_id} picture defects.",
-                        reason_code="SEGMENT_PICTURE_REVIEW_FAILED",
-                        inputs=(record_path,),
-                        outputs=(record_path,),
-                        metadata={"review": review},
-                    )
-                    return self.stopped(
-                        state=WorkflowState.FAILED,
-                        reason_code="SEGMENT_PICTURE_REVIEW_FAILED",
-                        message=f"{segment_id} picture did not receive NO_ISSUES.",
-                        action=action,
-                        gates=(prompt_gate,),
-                        details={"segments": segment_states},
-                    )
-                action = self.action(
-                    context,
-                    action_id=f"virtual-production.complete-audio.{segment_id}",
-                    kind=ActionKind.CODEX_WORK_ORDER,
-                    summary=(
-                        f"Inspect mouth windows and complete {segment_id} Arabic "
-                        "dialogue replacement without regenerating picture."
-                    ),
-                    reason_code="SEGMENT_AUDIO_REQUIRED",
-                    inputs=(record_path,),
-                    outputs=(record_path, video),
-                    metadata={
-                        "segment_id": segment_id,
-                        "entry_script": (
-                            "skills/virtual-production/scripts/"
-                            "build_segment_audio.py"
-                        ),
-                    },
-                )
-                return self.stopped(
-                    state=WorkflowState.WAITING_FOR_CODEX,
-                    reason_code="SEGMENT_AUDIO_REQUIRED",
-                    message=f"{segment_id} has picture but not completed dubbed audio.",
-                    action=action,
-                    gates=(prompt_gate,),
-                    details={"segments": segment_states},
-                )
             if status not in {"MISSING", None}:
                 action = self.action(
                     context,
@@ -269,12 +223,20 @@ class VirtualProductionStage(BaseStage):
 
             prompt = prompt_root / f"{segment_id}.md"
             audit = prompt_audit_path(context.task_dir, segment_id)
+            predecessor_observation, predecessor_inputs = (
+                self._predecessor_observation(context, segment_id)
+            )
             preflight_command = context.public_command(
                 "skills/virtual-production/scripts/preflight_segment.py",
                 "--task-dir",
                 context.task_relative,
                 "--segment-script",
                 context.display_path(prompt),
+                *(
+                    ("--observed-predecessor", predecessor_observation)
+                    if predecessor_observation is not None
+                    else ()
+                ),
             )
             preflight = self.action(
                 context,
@@ -282,7 +244,7 @@ class VirtualProductionStage(BaseStage):
                 kind=ActionKind.LOCAL_COMMAND,
                 summary=f"Run the current exact preflight for {segment_id}.",
                 reason_code="SEGMENT_PREFLIGHT_REQUIRED",
-                inputs=(prompt, audit),
+                inputs=(prompt, audit, *predecessor_inputs),
                 command=preflight_command,
                 safe_to_execute=True,
                 metadata={"segment_id": segment_id},
@@ -367,6 +329,11 @@ class VirtualProductionStage(BaseStage):
                 segment_id,
                 "--human-confirmed-segment",
                 segment_id,
+                *(
+                    ("--observed-predecessor", predecessor_observation)
+                    if predecessor_observation is not None
+                    else ()
+                ),
             )
             action = self.action(
                 context,
@@ -376,7 +343,7 @@ class VirtualProductionStage(BaseStage):
                     f"Consume the approval in one Seedance attempt for {segment_id}."
                 ),
                 reason_code="SEGMENT_PROVIDER_ATTEMPT_READY",
-                inputs=(prompt, audit),
+                inputs=(prompt, audit, *predecessor_inputs),
                 outputs=(record_path,),
                 command=generate_command,
                 metadata={

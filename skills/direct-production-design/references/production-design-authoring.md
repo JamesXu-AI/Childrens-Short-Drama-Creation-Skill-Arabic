@@ -10,14 +10,14 @@ revise only `production-design-plan.json`.
    individual characters, anonymous ensembles, props, costumes, and Locations.
 2. Design stable appearance and world details that the Story leaves open. You
    may choose coherent materials, palette, shape language, wardrobe detail, set
-   dressing, and voice character. Do not invent story events, roles,
+   dressing. Do not invent story events, roles,
    relationships, dialogue, camera, or Shot-specific expression, gaze, pose, and
    blocking.
 3. Write a complete image-generation Prompt for every visual asset using the
    screenplay's exact Visual Style and the plan contract's exact fields.
-4. Write one distinct Saudi-Arabic voice identity for every speaking role. The
-   external narrator in `narration` is voice-only; silent roles have no voice
-   identity.
+4. Exclude all voice descriptions, Voice IDs, reference audio, sound assets, and
+   ElevenLabs fields. The external narrator in `narration` has no production-design
+   record because it is not a visual subject.
 
 ## Stable asset boundaries
 
@@ -48,4 +48,4 @@ requires an exact visible body-feature count or exact ensemble total.
 
 Follow `contract.py` as the exact schema. Do not add compatibility fields or a
 second plan. Finish only after the plan loads through the current contract and
-all screenplay-authorized assets and speaking roles are covered.
+all screenplay-authorized visual assets are covered.

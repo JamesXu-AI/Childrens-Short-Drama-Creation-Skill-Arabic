@@ -13,7 +13,6 @@ sys.path.insert(
     str(REPOSITORY_ROOT / "skills/direct-production-design/scripts"),
 )
 
-import generate_elevenlabs_role_voices as role_voices  # noqa: E402
 from build_initial_production_design import (  # noqa: E402
     _final_catalog,
 )
@@ -27,10 +26,7 @@ from production_design.contract import (  # noqa: E402
 )
 
 from arabic_short_drama.contracts import role_scope  # noqa: E402
-from arabic_short_drama.contracts.asset_catalog import (  # noqa: E402
-    elevenlabs_voice_map,
-    load_asset_catalog,
-)
+from arabic_short_drama.contracts.asset_catalog import load_asset_catalog  # noqa: E402
 from arabic_short_drama.core.contract_ids import (  # noqa: E402
     PRODUCTION_DESIGN_PLAN_CONTRACT,
 )
@@ -162,7 +158,6 @@ def _plan(
 ) -> dict[str, object]:
     return {
         "characters": [character],
-        "voice_identities": [],
         "ensemble_rosters": [ensemble],
         "props": [],
         "costumes": [],
@@ -797,74 +792,6 @@ def test_shared_reuse_and_catalog_retain_verified_counts(tmp_path: Path) -> None
     assert "verified_exact_counts" not in loaded["assets"]["rescue-birds"]
 
 
-def test_voice_map_supports_visual_speakers_and_voice_only_narrator() -> None:
-    catalog = {
-        "assets": {
-            "narrator": {
-                "type": "voice_identity",
-                "voice": {
-                    "generation": {"elevenlabs": {"voice_id": "voice-narrator"}}
-                },
-            },
-            "basma": {
-                "type": "character",
-                "voice": {
-                    "generation": {"elevenlabs": {"voice_id": "voice-basma"}}
-                },
-            },
-        }
-    }
-
-    assert elevenlabs_voice_map(catalog) == {
-        "basma": "voice-basma",
-        "narrator": "voice-narrator",
-    }
-
-
-def test_visual_catalog_transaction_clears_voice_only_narrator_binding() -> None:
-    catalog = _final_catalog(
-        {
-            "characters": [],
-            "voice_identities": [{"entity_id": "narrator"}],
-            "ensemble_rosters": [],
-            "props": [],
-            "costumes": [],
-            "locations": [],
-        },
-        visuals={},
-        existing_assets={
-            "narrator": {"type": "character", "visual": {"path": "old.png"}},
-            "shared-prop": {"type": "prop"},
-        },
-    )
-
-    assert "narrator" not in catalog["assets"]
-    assert catalog["assets"]["shared-prop"] == {"type": "prop"}
-
-
-def test_voice_update_rejects_visual_character_for_voice_only_narrator(
-    tmp_path: Path,
-) -> None:
-    catalog_path = tmp_path / "workspace" / "assets" / "assets.json"
-    catalog_path.parent.mkdir(parents=True)
-    catalog_path.write_text(
-        '{"assets":{"narrator":{"type":"character"}}}', encoding="utf-8"
-    )
-
-    with patch.object(role_voices, "REPOSITORY_ROOT", tmp_path):
-        with pytest.raises(
-            role_voices.RoleVoiceGenerationError,
-            match="requires narrator to be voice_identity",
-        ):
-            role_voices._update_catalog_voice(
-                entity_id="narrator",
-                description="Narrator voice",
-                uri="https://example.com/narrator.wav",
-                generation={},
-                expected_asset_type="voice_identity",
-            )
-
-
 def test_narration_narrator_is_voice_only_and_not_a_static_image_reference(
     tmp_path: Path,
 ) -> None:
@@ -935,16 +862,10 @@ def test_narration_narrator_is_voice_only_and_not_a_static_image_reference(
         result = role_scope.role_asset_scope_gate(tmp_path)
 
     assert [row["entity_id"] for row in result["individual_entities"]] == ["basma"]
-    assert result["voice_identities"] == [
-        {
-            "entity_id": "narrator",
-            "character_name_en": "Narrator",
-            "external_narrator": True,
-        }
-    ]
+    assert "voice_identities" not in result
     segment = result["segment_scopes"][0]
     assert segment["individual_entity_ids"] == ["basma"]
     assert "speaking_individual_entity_ids" not in segment
-    assert segment["voice_identity_entity_ids"] == ["narrator"]
+    assert "voice_identity_entity_ids" not in segment
     assert segment["static_reference_image_count"] == 2
     assert result["role_visual_type_budget"]["total_role_visual_type_count"] == 1

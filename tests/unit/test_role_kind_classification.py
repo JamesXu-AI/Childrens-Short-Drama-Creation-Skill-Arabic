@@ -23,7 +23,6 @@ from arabic_short_drama.contracts.role_scope import (  # noqa: E402
 )
 from arabic_short_drama.core.contract_ids import (  # noqa: E402
     PRODUCTION_DESIGN_PLAN_CONTRACT,
-    VOICE_GENERATION_AUTHORITY_CONTRACT,
 )
 
 WHITE = (
@@ -82,23 +81,6 @@ def _character(entity_id: str) -> dict[str, object]:
         "description_en": f"One reusable standalone human identity for {entity_id}.",
         "media_path": f"workspace/assets/characters/{entity_id}/identity.png",
         "generation_prompt": _visual_prompt("character"),
-    }
-
-
-def _voice_identity(entity_id: str) -> dict[str, object]:
-    voice_description = "A clear measured adult English voice."
-    voice_text = "Truth matters."
-    return {
-        "type": "voice_identity",
-        "entity_id": entity_id,
-        "voice_description_en": voice_description,
-        "voice_sample_text_en": voice_text,
-        "voice_generation_prompt": {
-            "text_en": voice_text,
-            "voice_direction_en": voice_description,
-            "delivery_en": "Speak once with clear measured diction.",
-            "exclusions_en": ["No music, singing, or added words."],
-        },
     }
 
 
@@ -194,7 +176,6 @@ def _plan() -> dict[str, object]:
             _character("speaker"),
             _character("silent-guide"),
         ],
-        "voice_identities": [_voice_identity("speaker")],
         "ensemble_rosters": [
             {
                 "type": "ensemble_roster",
@@ -311,7 +292,7 @@ class RoleKindClassificationTests(unittest.TestCase):
         self.assertEqual(budget["anonymous_ensemble_type_count"], 1)
         self.assertEqual(budget["total_role_visual_type_count"], 3)
 
-    def test_initial_catalog_defers_speaking_voice_to_elevenlabs(self) -> None:
+    def test_initial_catalog_contains_visual_authority_only(self) -> None:
         performance = _performance()
         screenplay = _screenplay()
         with tempfile.TemporaryDirectory() as temporary:
@@ -331,10 +312,7 @@ class RoleKindClassificationTests(unittest.TestCase):
 
         characters = {item["entity_id"]: item for item in parsed["characters"]}
         self.assertEqual(set(characters), {"speaker", "silent-guide"})
-        self.assertEqual(
-            [item["entity_id"] for item in parsed["voice_identities"]],
-            ["speaker"],
-        )
+        self.assertNotIn("voice_identities", parsed)
         self.assertNotIn("voice_generation_prompt", characters["silent-guide"])
         self.assertNotIn("verified_exact_counts", characters["speaker"])
         self.assertNotIn(
@@ -368,7 +346,7 @@ class RoleKindClassificationTests(unittest.TestCase):
             "verified_exact_counts", catalog["assets"]["group-forest-crowd"]
         )
 
-    def test_initial_catalog_preserves_existing_elevenlabs_voice(self) -> None:
+    def test_initial_catalog_drops_legacy_embedded_voice(self) -> None:
         performance = _performance()
         screenplay = _screenplay()
         with tempfile.TemporaryDirectory() as temporary:
@@ -398,32 +376,13 @@ class RoleKindClassificationTests(unittest.TestCase):
                 "loc-room",
             )
         }
-        voice = {
-            "description_en": "A clear measured adult English voice.",
-            "reference": {
-                "path": "workspace/assets/characters/speaker/voice.wav",
-                "uri": "https://example.com/speaker.wav",
-            },
-            "generation": {
-                "contract": VOICE_GENERATION_AUTHORITY_CONTRACT,
-                "entity_id": "speaker",
-                "voice_description_en": "A clear measured adult English voice.",
-                "sample_text_en": "A complete voice sample.",
-                "generation_prompt": {},
-                "output": {},
-                "evidence": {
-                    "uri": "https://example.com/speaker.wav",
-                    "words": [],
-                },
-            },
-        }
         catalog = _final_catalog(
             parsed,
             visuals=visuals,
-            existing_assets={"speaker": {"voice": voice}},
+            existing_assets={"speaker": {"voice": {"legacy": True}}},
         )
 
-        self.assertEqual(catalog["assets"]["speaker"]["voice"], voice)
+        self.assertNotIn("voice", catalog["assets"]["speaker"])
         self.assertNotIn("voice", catalog["assets"]["silent-guide"])
 
     def test_omitting_silent_individual_is_rejected(self) -> None:

@@ -14,7 +14,6 @@ PLAN_RELATIVE_PATH = Path("direct-production-design/production-design-plan.json"
 ROOT_KEYS = {
     "contract",
     "characters",
-    "voice_identities",
     "ensemble_rosters",
     "props",
     "costumes",
@@ -41,13 +40,6 @@ CHARACTER_KEYS = {
     "description_en",
     "media_path",
     "generation_prompt",
-}
-VOICE_IDENTITY_KEYS = {
-    "type",
-    "entity_id",
-    "voice_description_en",
-    "voice_sample_text_en",
-    "voice_generation_prompt",
 }
 ENSEMBLE_KEYS = {
     "type",
@@ -106,12 +98,6 @@ LOCATION_KEYS = {
     "media_path",
     "generation_prompt",
 }
-VOICE_PROMPT_KEYS = {
-    "text_en",
-    "voice_direction_en",
-    "delivery_en",
-    "exclusions_en",
-}
 ASSET_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 STORY_BOUND_ACTOR_PROFILE_RE = re.compile(
     r"\b(?:screenplay|segment|current story|story objective|narrative function|"
@@ -129,7 +115,6 @@ PROMPT_PATCH_LANGUAGE_RE = re.compile(
     re.IGNORECASE,
 )
 MAX_GENERATION_PROMPT_CHARS = 3500
-MAX_VOICE_PROMPT_CHARS = 2000
 PURE_WHITE_BACKGROUND_EN = (
     "Seamless pure-white (#FFFFFF) studio backdrop; no environment, horizon, "
     "floor line, texture, gradient, tint, or background cast shadow."
@@ -478,44 +463,6 @@ def _fixed_set_elements(
     return elements
 
 
-def _voice_generation_prompt(
-    value: Any,
-    *,
-    label: str,
-    sample_text_en: str,
-    voice_description_en: str,
-) -> dict[str, Any]:
-    prompt = _exact(value, VOICE_PROMPT_KEYS, label)
-    result = {
-        "text_en": _text(prompt["text_en"], f"{label}.text_en"),
-        "voice_direction_en": _text(
-            prompt["voice_direction_en"], f"{label}.voice_direction_en"
-        ),
-        "delivery_en": _text(prompt["delivery_en"], f"{label}.delivery_en"),
-        "exclusions_en": _text_list(
-            prompt["exclusions_en"], f"{label}.exclusions_en"
-        ),
-    }
-    if result["text_en"] != sample_text_en:
-        raise ProductionDesignPlanError(
-            f"{label}.text_en must exactly equal voice_sample_text_en"
-        )
-    if result["voice_direction_en"] != voice_description_en:
-        raise ProductionDesignPlanError(
-            f"{label}.voice_direction_en must exactly equal voice_description_en"
-        )
-    serialized = json.dumps(result, ensure_ascii=False, separators=(",", ":"))
-    if len(serialized) > MAX_VOICE_PROMPT_CHARS:
-        raise ProductionDesignPlanError(
-            f"{label} exceeds the {MAX_VOICE_PROMPT_CHARS}-character limit"
-        )
-    if PROMPT_PATCH_LANGUAGE_RE.search(serialized):
-        raise ProductionDesignPlanError(
-            f"{label} contains patch/override language instead of one coherent Prompt"
-        )
-    return result
-
-
 def _provider_generation_prompt(prompt: dict[str, Any]) -> dict[str, Any]:
     provider_prompt = dict(prompt)
     if prompt["style_en"] == DEFAULT_STYLE_AUTHORITY_EN:
@@ -590,6 +537,439 @@ def _list(value: Any, label: str) -> list[Any]:
     return value
 
 
+def _parse_rows(
+    value: Any, label: str, parser: Any, **context: Any
+) -> list[dict[str, Any]]:
+    return [
+        parser(index, raw, **context)
+        for index, raw in enumerate(_list(value, label))
+    ]
+
+
+def _parse_character_row(
+    index: int,
+    raw: Any,
+    *,
+    task_root: Path,
+    character_ids: set[str],
+) -> dict[str, Any]:
+    label = f"characters[{index}]"
+    item = _exact_optional(
+        raw,
+        CHARACTER_KEYS,
+        {"verified_exact_counts"},
+        label,
+    )
+    entity_id = _text(item["entity_id"], f"{label}.entity_id")
+    if entity_id in character_ids:
+        raise ProductionDesignPlanError(f"characters repeats {entity_id}")
+    character_ids.add(entity_id)
+    if item["type"] != "character":
+        raise ProductionDesignPlanError(
+            f"character {entity_id}.type must be character"
+        )
+    verified_counts = (
+        _verified_exact_counts(
+            item["verified_exact_counts"],
+            label=f"character {entity_id}.verified_exact_counts",
+            task_root=task_root,
+        )
+        if "verified_exact_counts" in item
+        else None
+    )
+    character = {
+        "type": "character",
+        "entity_id": entity_id,
+        "actor_profile": _actor_profile(
+            item["actor_profile"], f"character {entity_id}.actor_profile"
+        ),
+        "description_en": _text(
+            item["description_en"], f"character {entity_id}.description_en"
+        ),
+        "media_path": _media_path(
+            item["media_path"], f"character {entity_id}.media_path"
+        ),
+        "generation_prompt": _generation_prompt(
+            item["generation_prompt"],
+            label=f"character {entity_id}.generation_prompt",
+            asset_type="character",
+            task_root=task_root,
+            expected_verified_exact_counts=verified_counts,
+        ),
+    }
+    if verified_counts is not None:
+        character["verified_exact_counts"] = verified_counts
+    return character
+
+
+def _parse_ensemble_row(
+    index: int,
+    raw: Any,
+    *,
+    task_root: Path,
+    ensembles_by_role: dict[str, list[dict[str, Any]]],
+    ensemble_ids: set[str],
+    ensemble_by_role: dict[str, str],
+) -> dict[str, Any]:
+    label = f"ensemble_rosters[{index}]"
+    item = _exact_optional(
+        raw,
+        ENSEMBLE_KEYS,
+        {"verified_exact_counts"},
+        label,
+    )
+    asset_id = _text(item["asset_id"], f"{label}.asset_id")
+    role_type = _text(
+        item["group_role_type_en"],
+        f"ensemble_roster {asset_id}.group_role_type_en",
+    )
+    if (
+        not ASSET_ID_RE.fullmatch(asset_id)
+        or asset_id in ensemble_ids
+        or role_type in ensemble_by_role
+    ):
+        raise ProductionDesignPlanError(
+            f"Invalid/repeated ensemble ID or role: {asset_id}/{role_type}"
+        )
+    ensemble_ids.add(asset_id)
+    ensemble_by_role[role_type] = asset_id
+    if item["type"] != "ensemble_roster":
+        raise ProductionDesignPlanError(
+            f"ensemble_roster {asset_id}.type must be ensemble_roster"
+        )
+    if role_type not in ensembles_by_role:
+        raise ProductionDesignPlanError(
+            f"ensemble_roster {asset_id} names an unknown anonymous-ensemble role"
+        )
+    allowed = _text_list(
+        item["allowed_member_types_en"],
+        f"ensemble_roster {asset_id}.allowed_member_types_en",
+    )
+    authored_allowed = [
+        member
+        for entity in ensembles_by_role[role_type]
+        for member in entity["ensemble_member_types_en"]
+    ]
+    if allowed != authored_allowed:
+        raise ProductionDesignPlanError(
+            f"ensemble_roster {asset_id} member types differ from writer authority; "
+            f"expected={authored_allowed}, actual={allowed}"
+        )
+    variation = _exact(
+        item["variation_profile"],
+        VARIATION_PROFILE_KEYS,
+        f"ensemble_roster {asset_id}.variation_profile",
+    )
+    verified_counts = (
+        _verified_exact_counts(
+            item["verified_exact_counts"],
+            label=f"ensemble_roster {asset_id}.verified_exact_counts",
+            task_root=task_root,
+        )
+        if "verified_exact_counts" in item
+        else None
+    )
+    ensemble = {
+        "type": "ensemble_roster",
+        "asset_id": asset_id,
+        "group_role_type_en": role_type,
+        "description_en": _text(
+            item["description_en"],
+            f"ensemble_roster {asset_id}.description_en",
+        ),
+        "member_type_id": _text(
+            item["member_type_id"],
+            f"ensemble_roster {asset_id}.member_type_id",
+        ),
+        "allowed_member_types_en": allowed,
+        "variation_profile": {
+            "locked_traits_en": _text(
+                variation["locked_traits_en"],
+                f"ensemble_roster {asset_id}.variation_profile.locked_traits_en",
+            ),
+            "allowed_variation_en": _text(
+                variation["allowed_variation_en"],
+                f"ensemble_roster {asset_id}.variation_profile.allowed_variation_en",
+            ),
+        },
+        "media_path": _media_path(
+            item["media_path"], f"ensemble_roster {asset_id}.media_path"
+        ),
+        "generation_prompt": _generation_prompt(
+            item["generation_prompt"],
+            label=f"ensemble_roster {asset_id}.generation_prompt",
+            asset_type="ensemble_roster",
+            task_root=task_root,
+            expected_verified_exact_counts=verified_counts,
+        ),
+    }
+    if verified_counts is not None:
+        ensemble["verified_exact_counts"] = verified_counts
+    return ensemble
+
+
+def _parse_prop_row(
+    index: int,
+    raw: Any,
+    *,
+    prop_ids: set[str],
+) -> dict[str, Any]:
+    label = f"props[{index}]"
+    item = _exact(raw, PROP_KEYS, label)
+    asset_id = _text(item["asset_id"], f"{label}.asset_id")
+    if not ASSET_ID_RE.fullmatch(asset_id) or asset_id in prop_ids:
+        raise ProductionDesignPlanError(f"Invalid/repeated prop ID {asset_id}")
+    prop_ids.add(asset_id)
+    if item["type"] != "prop":
+        raise ProductionDesignPlanError(f"prop {asset_id}.type must be prop")
+    return {
+        "type": "prop",
+        "asset_id": asset_id,
+        "description_en": _text(
+            item["description_en"], f"prop {asset_id}.description_en"
+        ),
+        "media_path": _media_path(
+            item["media_path"], f"prop {asset_id}.media_path"
+        ),
+        "generation_prompt": _generation_prompt(
+            item["generation_prompt"],
+            label=f"prop {asset_id}.generation_prompt",
+            asset_type="prop",
+        ),
+    }
+
+
+def _parse_costume_row(
+    index: int,
+    raw: Any,
+    *,
+    character_ids: set[str],
+    costume_ids: set[str],
+) -> dict[str, Any]:
+    label = f"costumes[{index}]"
+    item = _exact(raw, COSTUME_KEYS, label)
+    asset_id = _text(item["asset_id"], f"{label}.asset_id")
+    character_id = _text(
+        item["character_id"], f"costume {asset_id}.character_id"
+    )
+    if (
+        not ASSET_ID_RE.fullmatch(asset_id)
+        or asset_id in costume_ids
+        or character_id not in character_ids
+    ):
+        raise ProductionDesignPlanError(
+            f"Invalid/repeated costume or owner for {asset_id}"
+        )
+    costume_ids.add(asset_id)
+    if item["type"] != "costume":
+        raise ProductionDesignPlanError(
+            f"costume {asset_id}.type must be costume"
+        )
+    return {
+        "type": "costume",
+        "asset_id": asset_id,
+        "character_id": character_id,
+        "description_en": _text(
+            item["description_en"], f"costume {asset_id}.description_en"
+        ),
+        "appearance_state_en": _text(
+            item["appearance_state_en"],
+            f"costume {asset_id}.appearance_state_en",
+        ),
+        "media_path": _media_path(
+            item["media_path"], f"costume {asset_id}.media_path"
+        ),
+        "generation_prompt": _generation_prompt(
+            item["generation_prompt"],
+            label=f"costume {asset_id}.generation_prompt",
+            asset_type="costume",
+        ),
+    }
+
+
+def _parse_location_row(
+    index: int,
+    raw: Any,
+    *,
+    location_ids: set[str],
+    covered_scene_ids: list[str],
+    prop_ids: set[str],
+    on_screen_by_scene: dict[str, set[str]],
+    state_changing_by_scene: dict[str, set[str]],
+    role_asset_by_entity: dict[str, str],
+    entity_order: list[str],
+    speaking_ids: set[str],
+) -> dict[str, Any]:
+    label = f"locations[{index}]"
+    item = _exact(raw, LOCATION_KEYS, label)
+    location_id = _text(item["location_id"], f"{label}.location_id")
+    if not ASSET_ID_RE.fullmatch(location_id) or location_id in location_ids:
+        raise ProductionDesignPlanError(
+            f"Invalid/repeated location ID {location_id}"
+        )
+    location_ids.add(location_id)
+    if item["type"] != "location_master":
+        raise ProductionDesignPlanError(
+            f"location {location_id}.type must be location_master"
+        )
+    scene_ids = _asset_ids(
+        item["scene_ids"],
+        f"location {location_id}.scene_ids",
+        allow_empty=False,
+    )
+    covered_scene_ids.extend(scene_ids)
+    included_props = _asset_ids(
+        item["included_prop_ids"],
+        f"location {location_id}.included_prop_ids",
+    )
+    if not set(included_props).issubset(prop_ids):
+        raise ProductionDesignPlanError(
+            f"location {location_id} contains unknown included_prop_ids"
+        )
+    expected_role_lists: list[list[str]] = []
+    for scene_id in scene_ids:
+        if scene_id not in on_screen_by_scene:
+            raise ProductionDesignPlanError(
+                f"location {location_id} names Scene {scene_id} without calls"
+            )
+        current = on_screen_by_scene[scene_id]
+        expected_role_lists.append(
+            list(
+                dict.fromkeys(
+                    role_asset_by_entity[entity_id]
+                    for entity_id in entity_order
+                    if entity_id in current
+                )
+            )
+        )
+    expected_role_union = list(
+        dict.fromkeys(
+            role_asset_id
+            for roles in expected_role_lists
+            for role_asset_id in roles
+        )
+    )
+    embedded_npcs = _asset_ids(
+        item["embedded_npc_asset_ids"],
+        f"location {location_id}.embedded_npc_asset_ids",
+    )
+    independent_performers = _asset_ids(
+        item["independent_performer_asset_ids"],
+        f"location {location_id}.independent_performer_asset_ids",
+    )
+    overlap = set(embedded_npcs).intersection(independent_performers)
+    if overlap:
+        raise ProductionDesignPlanError(
+            f"location {location_id} role treatments overlap: {sorted(overlap)}"
+        )
+    expected_embedded_order = [
+        role_asset_id
+        for role_asset_id in expected_role_union
+        if role_asset_id in set(embedded_npcs)
+    ]
+    expected_independent_order = [
+        role_asset_id
+        for role_asset_id in expected_role_union
+        if role_asset_id not in set(embedded_npcs)
+    ]
+    if embedded_npcs != expected_embedded_order:
+        raise ProductionDesignPlanError(
+            f"location {location_id}.embedded_npc_asset_ids must be an ordered "
+            f"subset of writer-owned on-screen roles; expected order="
+            f"{expected_embedded_order}, actual={embedded_npcs}"
+        )
+    if independent_performers != expected_independent_order:
+        raise ProductionDesignPlanError(
+            f"location {location_id} role treatments must exactly cover writer "
+            f"on-screen authority; expected independent performers="
+            f"{expected_independent_order}, actual={independent_performers}"
+        )
+    unstable_embedded = [
+        role_asset_id
+        for role_asset_id in embedded_npcs
+        if any(role_asset_id not in roles for roles in expected_role_lists)
+    ]
+    if unstable_embedded:
+        raise ProductionDesignPlanError(
+            f"location {location_id} embeds NPCs absent from one or more bound "
+            f"Scenes: {unstable_embedded}; split the Location master or keep the "
+            "role independent"
+        )
+    speaking_embedded = [
+        role_asset_id
+        for role_asset_id in embedded_npcs
+        if role_asset_id in speaking_ids
+    ]
+    if speaking_embedded:
+        raise ProductionDesignPlanError(
+            f"location {location_id} embeds dialogue performers "
+            f"{speaking_embedded}; every speaking role must remain independent"
+        )
+    active_embedded = [
+        role_asset_id
+        for role_asset_id in embedded_npcs
+        if any(
+            role_asset_id in state_changing_by_scene[scene_id]
+            for scene_id in scene_ids
+        )
+    ]
+    if active_embedded:
+        raise ProductionDesignPlanError(
+            f"location {location_id} embeds state-changing performers "
+            f"{active_embedded}; story-active roles must remain independent"
+        )
+    topology = item["topology"]
+    landmarks = item["landmarks"]
+    if not isinstance(topology, dict) or not topology:
+        raise ProductionDesignPlanError(
+            f"location {location_id}.topology must be a non-empty object"
+        )
+    if not isinstance(landmarks, list) or not landmarks:
+        raise ProductionDesignPlanError(
+            f"location {location_id}.landmarks must be a non-empty array"
+        )
+    generation_prompt = _generation_prompt(
+        item["generation_prompt"],
+        label=f"location {location_id}.generation_prompt",
+        asset_type="location_master",
+    )
+    return {
+        "type": "location_master",
+        "location_id": location_id,
+        "scene_ids": scene_ids,
+        "description_en": _text(
+            item["description_en"], f"location {location_id}.description_en"
+        ),
+        "included_prop_ids": included_props,
+        "embedded_npc_asset_ids": embedded_npcs,
+        "independent_performer_asset_ids": independent_performers,
+        "fixed_set_elements_en": _fixed_set_elements(
+            item["fixed_set_elements_en"],
+            label=f"location {location_id}.fixed_set_elements_en",
+            topology=topology,
+            prompt=generation_prompt,
+        ),
+        "environment_state_en": _text(
+            item["environment_state_en"],
+            f"location {location_id}.environment_state_en",
+        ),
+        "lighting_state_en": _text(
+            item["lighting_state_en"],
+            f"location {location_id}.lighting_state_en",
+        ),
+        "palette_materials_en": _text(
+            item["palette_materials_en"],
+            f"location {location_id}.palette_materials_en",
+        ),
+        "topology": topology,
+        "landmarks": landmarks,
+        "media_path": _media_path(
+            item["media_path"], f"location {location_id}.media_path"
+        ),
+        "generation_prompt": generation_prompt,
+    }
+
+
 def load_production_design_plan(
     task_root: Path,
     *,
@@ -647,57 +1027,14 @@ def load_production_design_plan(
             ensembles_by_role[role_type] = []
         ensembles_by_role[role_type].append(entity)
 
-    characters: list[dict[str, Any]] = []
     character_ids: set[str] = set()
-    for index, raw in enumerate(_list(plan["characters"], "characters")):
-        item = _exact_optional(
-            raw,
-            CHARACTER_KEYS,
-            {"verified_exact_counts"},
-            f"characters[{index}]",
-        )
-        entity_id = _text(item["entity_id"], f"characters[{index}].entity_id")
-        if entity_id in character_ids:
-            raise ProductionDesignPlanError(f"characters repeats {entity_id}")
-        character_ids.add(entity_id)
-        if item["type"] != "character":
-            raise ProductionDesignPlanError(
-                f"character {entity_id}.type must be character"
-            )
-        actor_profile = _actor_profile(
-            item["actor_profile"], f"character {entity_id}.actor_profile"
-        )
-        description = _text(
-            item["description_en"], f"character {entity_id}.description_en"
-        )
-        verified_counts = (
-            _verified_exact_counts(
-                item["verified_exact_counts"],
-                label=f"character {entity_id}.verified_exact_counts",
-                task_root=task_root,
-            )
-            if "verified_exact_counts" in item
-            else None
-        )
-        character = {
-            "type": "character",
-            "entity_id": entity_id,
-            "actor_profile": actor_profile,
-            "description_en": description,
-            "media_path": _media_path(
-                item["media_path"], f"character {entity_id}.media_path"
-            ),
-            "generation_prompt": _generation_prompt(
-                item["generation_prompt"],
-                label=f"character {entity_id}.generation_prompt",
-                asset_type="character",
-                task_root=task_root,
-                expected_verified_exact_counts=verified_counts,
-            ),
-        }
-        if verified_counts is not None:
-            character["verified_exact_counts"] = verified_counts
-        characters.append(character)
+    characters = _parse_rows(
+        plan["characters"],
+        "characters",
+        _parse_character_row,
+        task_root=task_root,
+        character_ids=character_ids,
+    )
     if character_ids != visual_individual_ids:
         raise ProductionDesignPlanError(
             "characters must exactly cover visually represented Kind=individual "
@@ -705,227 +1042,39 @@ def load_production_design_plan(
             f"expected={sorted(visual_individual_ids)}, actual={sorted(character_ids)}"
         )
 
-    voice_identities: list[dict[str, Any]] = []
-    voice_identity_ids: set[str] = set()
-    for index, raw in enumerate(_list(plan["voice_identities"], "voice_identities")):
-        item = _exact(raw, VOICE_IDENTITY_KEYS, f"voice_identities[{index}]")
-        entity_id = _text(item["entity_id"], f"voice_identities[{index}].entity_id")
-        if entity_id in voice_identity_ids:
-            raise ProductionDesignPlanError(f"voice_identities repeats {entity_id}")
-        voice_identity_ids.add(entity_id)
-        if item["type"] != "voice_identity":
-            raise ProductionDesignPlanError(
-                f"voice_identity {entity_id}.type must be voice_identity"
-            )
-        voice_description = _text(
-            item["voice_description_en"],
-            f"voice_identity {entity_id}.voice_description_en",
-        )
-        voice_sample_text = _text(
-            item["voice_sample_text_en"],
-            f"voice_identity {entity_id}.voice_sample_text_en",
-        )
-        voice_identities.append(
-            {
-                "type": "voice_identity",
-                "entity_id": entity_id,
-                "voice_description_en": voice_description,
-                "voice_sample_text_en": voice_sample_text,
-                "voice_generation_prompt": _voice_generation_prompt(
-                    item["voice_generation_prompt"],
-                    label=f"voice_identity {entity_id}.voice_generation_prompt",
-                    sample_text_en=voice_sample_text,
-                    voice_description_en=voice_description,
-                ),
-            }
-        )
-    if voice_identity_ids != speaking_ids:
-        raise ProductionDesignPlanError(
-            "voice_identities must exactly cover speaking individuals, including the "
-            "external narrator but excluding every silent role; "
-            f"expected={sorted(speaking_ids)}, actual={sorted(voice_identity_ids)}"
-        )
-
-    ensembles: list[dict[str, Any]] = []
     ensemble_ids: set[str] = set()
     ensemble_by_role: dict[str, str] = {}
-    for index, raw in enumerate(
-        _list(plan["ensemble_rosters"], "ensemble_rosters")
-    ):
-        item = _exact_optional(
-            raw,
-            ENSEMBLE_KEYS,
-            {"verified_exact_counts"},
-            f"ensemble_rosters[{index}]",
-        )
-        asset_id = _text(item["asset_id"], f"ensemble_rosters[{index}].asset_id")
-        role_type = _text(
-            item["group_role_type_en"],
-            f"ensemble_roster {asset_id}.group_role_type_en",
-        )
-        if (
-            not ASSET_ID_RE.fullmatch(asset_id)
-            or asset_id in ensemble_ids
-            or role_type in ensemble_by_role
-        ):
-            raise ProductionDesignPlanError(
-                f"Invalid/repeated ensemble ID or role: {asset_id}/{role_type}"
-            )
-        ensemble_ids.add(asset_id)
-        if item["type"] != "ensemble_roster":
-            raise ProductionDesignPlanError(
-                f"ensemble_roster {asset_id}.type must be ensemble_roster"
-            )
-        ensemble_by_role[role_type] = asset_id
-        allowed = _text_list(
-            item["allowed_member_types_en"],
-            f"ensemble_roster {asset_id}.allowed_member_types_en",
-        )
-        if role_type not in ensembles_by_role:
-            raise ProductionDesignPlanError(
-                f"ensemble_roster {asset_id} names an unknown anonymous-ensemble role"
-            )
-        authored_allowed = [
-            member
-            for entity in ensembles_by_role[role_type]
-            for member in entity["ensemble_member_types_en"]
-        ]
-        if allowed != authored_allowed:
-            raise ProductionDesignPlanError(
-                f"ensemble_roster {asset_id} member types differ from writer authority; "
-                f"expected={authored_allowed}, actual={allowed}"
-            )
-        variation = _exact(
-            item["variation_profile"],
-            VARIATION_PROFILE_KEYS,
-            f"ensemble_roster {asset_id}.variation_profile",
-        )
-        description = _text(
-            item["description_en"],
-            f"ensemble_roster {asset_id}.description_en",
-        )
-        locked_traits = _text(
-            variation["locked_traits_en"],
-            f"ensemble_roster {asset_id}.variation_profile.locked_traits_en",
-        )
-        allowed_variation = _text(
-            variation["allowed_variation_en"],
-            f"ensemble_roster {asset_id}.variation_profile.allowed_variation_en",
-        )
-        verified_counts = (
-            _verified_exact_counts(
-                item["verified_exact_counts"],
-                label=f"ensemble_roster {asset_id}.verified_exact_counts",
-                task_root=task_root,
-            )
-            if "verified_exact_counts" in item
-            else None
-        )
-        ensemble = {
-            "type": "ensemble_roster",
-            "asset_id": asset_id,
-            "group_role_type_en": role_type,
-            "description_en": description,
-            "member_type_id": _text(
-                item["member_type_id"],
-                f"ensemble_roster {asset_id}.member_type_id",
-            ),
-            "allowed_member_types_en": allowed,
-            "variation_profile": {
-                "locked_traits_en": locked_traits,
-                "allowed_variation_en": allowed_variation,
-            },
-            "media_path": _media_path(
-                item["media_path"], f"ensemble_roster {asset_id}.media_path"
-            ),
-            "generation_prompt": _generation_prompt(
-                item["generation_prompt"],
-                label=f"ensemble_roster {asset_id}.generation_prompt",
-                asset_type="ensemble_roster",
-                task_root=task_root,
-                expected_verified_exact_counts=verified_counts,
-            ),
-        }
-        if verified_counts is not None:
-            ensemble["verified_exact_counts"] = verified_counts
-        ensembles.append(ensemble)
+    ensembles = _parse_rows(
+        plan["ensemble_rosters"],
+        "ensemble_rosters",
+        _parse_ensemble_row,
+        task_root=task_root,
+        ensembles_by_role=ensembles_by_role,
+        ensemble_ids=ensemble_ids,
+        ensemble_by_role=ensemble_by_role,
+    )
     if set(ensemble_by_role) != set(ensembles_by_role):
         raise ProductionDesignPlanError(
             "ensemble_rosters must exactly cover Kind=anonymous_ensemble roles; "
             f"expected={sorted(ensembles_by_role)}, actual={sorted(ensemble_by_role)}"
         )
 
-    props: list[dict[str, Any]] = []
     prop_ids: set[str] = set()
-    for index, raw in enumerate(_list(plan["props"], "props")):
-        item = _exact(raw, PROP_KEYS, f"props[{index}]")
-        asset_id = _text(item["asset_id"], f"props[{index}].asset_id")
-        if not ASSET_ID_RE.fullmatch(asset_id) or asset_id in prop_ids:
-            raise ProductionDesignPlanError(f"Invalid/repeated prop ID {asset_id}")
-        prop_ids.add(asset_id)
-        if item["type"] != "prop":
-            raise ProductionDesignPlanError(f"prop {asset_id}.type must be prop")
-        props.append(
-            {
-                "type": "prop",
-                "asset_id": asset_id,
-                "description_en": _text(
-                    item["description_en"], f"prop {asset_id}.description_en"
-                ),
-                "media_path": _media_path(
-                    item["media_path"], f"prop {asset_id}.media_path"
-                ),
-                "generation_prompt": _generation_prompt(
-                    item["generation_prompt"],
-                    label=f"prop {asset_id}.generation_prompt",
-                    asset_type="prop",
-                ),
-            }
-        )
+    props = _parse_rows(
+        plan["props"],
+        "props",
+        _parse_prop_row,
+        prop_ids=prop_ids,
+    )
 
-    costumes: list[dict[str, Any]] = []
     costume_ids: set[str] = set()
-    for index, raw in enumerate(_list(plan["costumes"], "costumes")):
-        item = _exact(raw, COSTUME_KEYS, f"costumes[{index}]")
-        asset_id = _text(item["asset_id"], f"costumes[{index}].asset_id")
-        character_id = _text(
-            item["character_id"], f"costume {asset_id}.character_id"
-        )
-        if (
-            not ASSET_ID_RE.fullmatch(asset_id)
-            or asset_id in costume_ids
-            or character_id not in character_ids
-        ):
-            raise ProductionDesignPlanError(
-                f"Invalid/repeated costume or owner for {asset_id}"
-            )
-        costume_ids.add(asset_id)
-        if item["type"] != "costume":
-            raise ProductionDesignPlanError(
-                f"costume {asset_id}.type must be costume"
-            )
-        costumes.append(
-            {
-                "type": "costume",
-                "asset_id": asset_id,
-                "character_id": character_id,
-                "description_en": _text(
-                    item["description_en"], f"costume {asset_id}.description_en"
-                ),
-                "appearance_state_en": _text(
-                    item["appearance_state_en"],
-                    f"costume {asset_id}.appearance_state_en",
-                ),
-                "media_path": _media_path(
-                    item["media_path"], f"costume {asset_id}.media_path"
-                ),
-                "generation_prompt": _generation_prompt(
-                    item["generation_prompt"],
-                    label=f"costume {asset_id}.generation_prompt",
-                    asset_type="costume",
-                ),
-            }
-        )
+    costumes = _parse_rows(
+        plan["costumes"],
+        "costumes",
+        _parse_costume_row,
+        character_ids=character_ids,
+        costume_ids=costume_ids,
+    )
 
     role_asset_by_entity = {
         entity["entity_id"]: (
@@ -955,177 +1104,21 @@ def load_production_design_plan(
         )
     entity_order = [entity["entity_id"] for entity in entities]
 
-    locations: list[dict[str, Any]] = []
     location_ids: set[str] = set()
     covered_scene_ids: list[str] = []
-    for index, raw in enumerate(_list(plan["locations"], "locations")):
-        item = _exact(raw, LOCATION_KEYS, f"locations[{index}]")
-        location_id = _text(item["location_id"], f"locations[{index}].location_id")
-        if not ASSET_ID_RE.fullmatch(location_id) or location_id in location_ids:
-            raise ProductionDesignPlanError(
-                f"Invalid/repeated location ID {location_id}"
-            )
-        location_ids.add(location_id)
-        if item["type"] != "location_master":
-            raise ProductionDesignPlanError(
-                f"location {location_id}.type must be location_master"
-            )
-        scene_ids = _asset_ids(
-            item["scene_ids"], f"location {location_id}.scene_ids", allow_empty=False
-        )
-        covered_scene_ids.extend(scene_ids)
-        included_props = _asset_ids(
-            item["included_prop_ids"], f"location {location_id}.included_prop_ids"
-        )
-        if not set(included_props).issubset(prop_ids):
-            raise ProductionDesignPlanError(
-                f"location {location_id} contains unknown included_prop_ids"
-            )
-        expected_role_lists: list[list[str]] = []
-        for scene_id in scene_ids:
-            if scene_id not in on_screen_by_scene:
-                raise ProductionDesignPlanError(
-                    f"location {location_id} names Scene {scene_id} without calls"
-                )
-            current = on_screen_by_scene[scene_id]
-            expected_role_lists.append(
-                list(
-                    dict.fromkeys(
-                        role_asset_by_entity[entity_id]
-                        for entity_id in entity_order
-                        if entity_id in current
-                    )
-                )
-            )
-        expected_role_union = list(
-            dict.fromkeys(
-                role_asset_id
-                for roles in expected_role_lists
-                for role_asset_id in roles
-            )
-        )
-        embedded_npcs = _asset_ids(
-            item["embedded_npc_asset_ids"],
-            f"location {location_id}.embedded_npc_asset_ids",
-        )
-        independent_performers = _asset_ids(
-            item["independent_performer_asset_ids"],
-            f"location {location_id}.independent_performer_asset_ids",
-        )
-        overlap = set(embedded_npcs).intersection(independent_performers)
-        if overlap:
-            raise ProductionDesignPlanError(
-                f"location {location_id} role treatments overlap: {sorted(overlap)}"
-            )
-        expected_embedded_order = [
-            role_asset_id
-            for role_asset_id in expected_role_union
-            if role_asset_id in set(embedded_npcs)
-        ]
-        expected_independent_order = [
-            role_asset_id
-            for role_asset_id in expected_role_union
-            if role_asset_id not in set(embedded_npcs)
-        ]
-        if embedded_npcs != expected_embedded_order:
-            raise ProductionDesignPlanError(
-                f"location {location_id}.embedded_npc_asset_ids must be an ordered "
-                f"subset of writer-owned on-screen roles; expected order="
-                f"{expected_embedded_order}, actual={embedded_npcs}"
-            )
-        if independent_performers != expected_independent_order:
-            raise ProductionDesignPlanError(
-                f"location {location_id} role treatments must exactly cover writer "
-                f"on-screen authority; expected independent performers="
-                f"{expected_independent_order}, actual={independent_performers}"
-            )
-        unstable_embedded = [
-            role_asset_id
-            for role_asset_id in embedded_npcs
-            if any(role_asset_id not in roles for roles in expected_role_lists)
-        ]
-        if unstable_embedded:
-            raise ProductionDesignPlanError(
-                f"location {location_id} embeds NPCs absent from one or more bound "
-                f"Scenes: {unstable_embedded}; split the Location master or keep the "
-                "role independent"
-            )
-        speaking_embedded = [
-            role_asset_id
-            for role_asset_id in embedded_npcs
-            if role_asset_id in speaking_ids
-        ]
-        if speaking_embedded:
-            raise ProductionDesignPlanError(
-                f"location {location_id} embeds dialogue performers "
-                f"{speaking_embedded}; every speaking role must remain independent"
-            )
-        active_embedded = [
-            role_asset_id
-            for role_asset_id in embedded_npcs
-            if any(
-                role_asset_id in state_changing_by_scene[scene_id]
-                for scene_id in scene_ids
-            )
-        ]
-        if active_embedded:
-            raise ProductionDesignPlanError(
-                f"location {location_id} embeds state-changing performers "
-                f"{active_embedded}; story-active roles must remain independent"
-            )
-        topology = item["topology"]
-        landmarks = item["landmarks"]
-        if not isinstance(topology, dict) or not topology:
-            raise ProductionDesignPlanError(
-                f"location {location_id}.topology must be a non-empty object"
-            )
-        if not isinstance(landmarks, list) or not landmarks:
-            raise ProductionDesignPlanError(
-                f"location {location_id}.landmarks must be a non-empty array"
-            )
-        generation_prompt = _generation_prompt(
-            item["generation_prompt"],
-            label=f"location {location_id}.generation_prompt",
-            asset_type="location_master",
-        )
-        fixed_set_elements = _fixed_set_elements(
-            item["fixed_set_elements_en"],
-            label=f"location {location_id}.fixed_set_elements_en",
-            topology=topology,
-            prompt=generation_prompt,
-        )
-        locations.append(
-            {
-                "type": "location_master",
-                "location_id": location_id,
-                "scene_ids": scene_ids,
-                "description_en": _text(
-                    item["description_en"], f"location {location_id}.description_en"
-                ),
-                "included_prop_ids": included_props,
-                "embedded_npc_asset_ids": embedded_npcs,
-                "independent_performer_asset_ids": independent_performers,
-                "fixed_set_elements_en": fixed_set_elements,
-                "environment_state_en": _text(
-                    item["environment_state_en"],
-                    f"location {location_id}.environment_state_en",
-                ),
-                "lighting_state_en": _text(
-                    item["lighting_state_en"],
-                    f"location {location_id}.lighting_state_en",
-                ),
-                "palette_materials_en": _text(
-                    item["palette_materials_en"],
-                    f"location {location_id}.palette_materials_en",
-                ),
-                "topology": topology,
-                "landmarks": landmarks,
-                "media_path": _media_path(
-                    item["media_path"], f"location {location_id}.media_path"
-                ),
-                "generation_prompt": generation_prompt,
-            }
-        )
+    locations = _parse_rows(
+        plan["locations"],
+        "locations",
+        _parse_location_row,
+        location_ids=location_ids,
+        covered_scene_ids=covered_scene_ids,
+        prop_ids=prop_ids,
+        on_screen_by_scene=on_screen_by_scene,
+        state_changing_by_scene=state_changing_by_scene,
+        role_asset_by_entity=role_asset_by_entity,
+        entity_order=entity_order,
+        speaking_ids=speaking_ids,
+    )
     expected_scene_ids = [scene["scene_id"] for scene in screenplay["scenes"]]
     if (
         len(covered_scene_ids) != len(set(covered_scene_ids))
@@ -1197,7 +1190,6 @@ def load_production_design_plan(
     return {
         "contract": PRODUCTION_DESIGN_PLAN_CONTRACT,
         "characters": characters,
-        "voice_identities": voice_identities,
         "ensemble_rosters": ensembles,
         "props": props,
         "costumes": costumes,

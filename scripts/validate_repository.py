@@ -27,6 +27,7 @@ DEPARTMENTS = (
     "previsualize-cinematography",
     "virtual-production",
     "video-review",
+    "dubbing",
     "finish-postproduction",
 )
 DEPARTMENT_PLAYBOOK = "PLAYBOOK.md"
@@ -40,7 +41,7 @@ ROOT_SKILL_REQUIRED_SECTIONS = (
 )
 ROOT_SKILL_REQUIRED_MARKERS = (
     "TASK_DIR/story.md",
-    "accepted Segment media",
+    "dubbing Segment media",
     "final masters and subtitles",
     "./scripts/repo.py",
     "material creative commitment",
@@ -89,7 +90,7 @@ README_REQUIRED_SECTIONS = {
         "## 开发与运行",
         "### 基本命令与环境",
         "### 权威链与部门所有权",
-        "### 六阶段运行手册",
+        "### 八阶段运行手册",
         "### Provider 配置",
         "### 开发与验证",
     ),
@@ -98,7 +99,7 @@ README_REQUIRED_SECTIONS = {
         "## Development and Operation",
         "### Basic Commands and Environment",
         "### Authority Chain and Department Ownership",
-        "### Six-Stage Runbook",
+        "### Eight-Stage Runbook",
         "### Provider Configuration",
         "### Development and Validation",
     ),
@@ -111,6 +112,7 @@ README_REQUIRED_MARKERS = (
     "skills/previsualize-cinematography/PLAYBOOK.md",
     "skills/virtual-production/PLAYBOOK.md",
     "skills/video-review/PLAYBOOK.md",
+    "skills/dubbing/PLAYBOOK.md",
     "skills/finish-postproduction/PLAYBOOK.md",
 )
 WORKFLOW_REQUIRED_FILES = (
@@ -125,14 +127,27 @@ WORKFLOW_REQUIRED_FILES = (
     "skills/previsualize-cinematography/workflow.py",
     "skills/virtual-production/workflow.py",
     "skills/video-review/workflow.py",
+    "skills/dubbing/workflow.py",
     "skills/finish-postproduction/workflow.py",
 )
 DEPARTMENT_OWNED_REQUIRED_FILES = (
     "skills/screenplay-writer/scripts/story_contract.py",
     "skills/direct-production-design/scripts/production_design/providers/seedream.py",
     "skills/virtual-production/scripts/generation/seedance.py",
-    "skills/virtual-production/scripts/generation/dubbing/arabic_segment.py",
-    "skills/virtual-production/scripts/generation/dubbing/seedance_speech_gate.py",
+    "skills/dubbing/scripts/dubbing/arabic_segment.py",
+    "skills/dubbing/scripts/dubbing/seedance_speech_gate.py",
+    "skills/dubbing/scripts/build_segment_audio.py",
+    "skills/dubbing/scripts/publish_dubbing_candidate.py",
+    "skills/dubbing/scripts/prepare_voice_identity_gate.py",
+    "skills/dubbing/scripts/voice_casting.py",
+    "skills/dubbing/scripts/generate_elevenlabs_role_voices.py",
+    "skills/dubbing/scripts/voice_reference_generation.py",
+    "skills/dubbing/scripts/providers/elevenlabs.py",
+    "skills/dubbing/references/voice-casting-authoring.md",
+    "skills/dubbing/references/voice-preview-review.md",
+    "skills/dubbing/references/post-picture-performance-direction.md",
+    "skills/dubbing/references/dubbing-candidate-review.md",
+    "skills/video-review/references/audio-av-review.md",
 )
 FORBIDDEN_SHARED_DEPARTMENT_PATHS = (
     "src/arabic_short_drama/contracts/story.py",

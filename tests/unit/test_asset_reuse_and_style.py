@@ -479,6 +479,10 @@ class AssetReuseAndStyleTests(unittest.TestCase):
             _write_candidate_state(task_root, repository_root, state)
             recovered = _load_candidate_state(task_root, repository_root)
 
+            self.assertEqual(
+                recovered["assets"]["bee-hero"]["status"],
+                "retry_required",
+            )
             rejection = recovered["assets"]["bee-hero"]["rejected_candidates"][0]
             self.assertEqual(rejection["classification"], "verified_exact_count")
             self.assertEqual(rejection["detail"], "wings")
@@ -639,7 +643,7 @@ class AssetReuseAndStyleTests(unittest.TestCase):
             }
             state = _empty_candidate_state(task_root, repository_root)
             state["assets"]["new-crown"] = _candidate_entry_for_job(
-                job, attempt_count=1, status="generation_failed"
+                job, attempt_count=1, status="retry_required"
             )
 
             _record_generation_started(

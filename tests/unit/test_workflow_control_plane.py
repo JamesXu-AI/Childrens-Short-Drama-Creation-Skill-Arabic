@@ -84,6 +84,82 @@ def test_engine_returns_one_codex_work_order_for_missing_story(
     )
 
 
+def test_screenplay_authoring_action_reads_narration_form_prompt(
+    tmp_path: Path,
+) -> None:
+    paths, task_dir = _project(tmp_path)
+    (task_dir / "story.md").write_text("validated story", encoding="utf-8")
+    engine = WorkflowEngine(
+        project_paths=paths,
+        task_dir=task_dir,
+        gate_executor=_pass_gate,
+        stage_drivers=DEPARTMENT_STAGE_DRIVERS,
+    )
+
+    snapshot = engine.inspect()
+
+    assert snapshot.next_action is not None
+    assert snapshot.next_action.action_id == "screenplay.author-screenplay"
+    assert snapshot.next_action.inputs[0].endswith("story.md")
+    assert snapshot.next_action.inputs[1].endswith(
+        "screenplay-writer/references/prompts/story_to_screenplay_gen.md"
+    )
+    assert snapshot.next_action.inputs[2].endswith(
+        "screenplay-writer/references/screenplay-segment-contract.md"
+    )
+    assert "characters perform the drama silently" in snapshot.next_action.summary
+
+
+def test_storyboard_authoring_action_reads_narration_direction_contract(
+    tmp_path: Path,
+) -> None:
+    paths, task_dir = _project(tmp_path)
+    screenplay = task_dir / "screenplay-writer" / "screenplay.md"
+    screenplay.parent.mkdir()
+    screenplay.write_text("released screenplay", encoding="utf-8")
+    plan = task_dir / "direct-production-design" / "production-design-plan.json"
+    plan.parent.mkdir()
+    plan.write_text("{}", encoding="utf-8")
+    catalog = paths.shared_assets_root / "assets.json"
+    catalog.parent.mkdir(parents=True)
+    catalog.write_text("{}", encoding="utf-8")
+    storyboard_stage = next(
+        driver
+        for driver in DEPARTMENT_STAGE_DRIVERS
+        if driver.stage_id == "storyboard"
+    )
+
+    assessment = storyboard_stage.assess(WorkflowContext(paths, task_dir))
+
+    assert assessment.next_action is not None
+    assert assessment.next_action.action_id == "storyboard.author"
+    assert assessment.next_action.inputs[0].endswith(
+        "previsualize-cinematography/references/storyboard-contract.md"
+    )
+    assert "silent visual drama" in assessment.next_action.summary
+
+
+def test_narration_generation_prompts_require_visual_dramatic_adaptation() -> None:
+    screenplay_prompt = (
+        REPOSITORY_ROOT
+        / "skills/screenplay-writer/references/prompts/story_to_screenplay_gen.md"
+    ).read_text(encoding="utf-8")
+    storyboard_contract = (
+        REPOSITORY_ROOT
+        / "skills/previsualize-cinematography/references/storyboard-contract.md"
+    ).read_text(encoding="utf-8")
+    normalized_storyboard_contract = " ".join(storyboard_contract.split())
+
+    assert "do not write a conventional dialogue screenplay" in screenplay_prompt
+    assert "silent visual storytelling" in screenplay_prompt
+    assert "direct a narration-led film rather than dialogue coverage" in (
+        normalized_storyboard_contract
+    )
+    assert "must not make characters mime the narrator's words" in (
+        normalized_storyboard_contract
+    )
+
+
 def test_init_creates_only_the_task_boundary(tmp_path: Path) -> None:
     paths, existing = _project(tmp_path)
     existing.rmdir()
@@ -276,32 +352,29 @@ def test_role_voice_is_selected_by_codex_after_three_previews(
     screenplay = task_dir / "screenplay-writer" / "screenplay.md"
     screenplay.parent.mkdir()
     screenplay.write_text("screenplay", encoding="utf-8")
-    plan = task_dir / "direct-production-design" / "production-design-plan.json"
-    plan.parent.mkdir()
-    plan.write_text("{}", encoding="utf-8")
-    paths.shared_assets_root.mkdir(parents=True)
-    (paths.shared_assets_root / "assets.json").write_text("{}", encoding="utf-8")
-
-    def gates(name: str, command: tuple[str, ...]) -> GateResult:
-        if name == "production-design":
-            return GateResult(
-                name=name,
-                status="FAIL",
-                command=command,
-                exit_code=1,
-                details={"status": "FAIL", "error": "missing ElevenLabs voice"},
-            )
-        return _pass_gate(name, command)
+    storyboard = task_dir / "previsualize-cinematography" / "storyboard.md"
+    storyboard.parent.mkdir()
+    storyboard.write_text("storyboard", encoding="utf-8")
+    casting = task_dir / "dubbing" / "voice-casting.json"
+    casting.parent.mkdir()
+    casting.write_text("{}", encoding="utf-8")
+    dubbing_driver = next(
+        driver for driver in DEPARTMENT_STAGE_DRIVERS if driver.stage_id == "dubbing"
+    )
+    monkeypatch.setitem(
+        dubbing_driver.assess.__globals__,
+        "storyboard_segment_rows",
+        lambda _task_dir: [],
+    )
 
     engine = WorkflowEngine(
         project_paths=paths,
         task_dir=task_dir,
-        gate_executor=gates,
-        stage_drivers=DEPARTMENT_STAGE_DRIVERS,
+        gate_executor=_pass_gate,
+        stage_drivers=(dubbing_driver,),
     )
     results = iter(
         (
-            '{"status":"PASS"}',
             (
                 '{"status":"PREVIEW_REQUIRED","entity_id":"narrator",'
                 '"reason":"missing role voice"}'
@@ -323,7 +396,7 @@ def test_role_voice_is_selected_by_codex_after_three_previews(
     )
 
     result = engine.continue_local()
-    assert len(result["executed"]) == 2
+    assert len(result["executed"]) == 1
     preview = engine.inspect().next_action
     assert preview is not None
     assert preview.kind == ActionKind.PROVIDER_ACTION
@@ -335,7 +408,7 @@ def test_role_voice_is_selected_by_codex_after_three_previews(
     assert review is not None
     assert review.kind == ActionKind.CODEX_WORK_ORDER
     assert review.inputs[0].endswith(
-        "direct-production-design/references/voice-preview-review.md"
+        "dubbing/references/voice-preview-review.md"
     )
     assert sum(path.endswith(".mp3") for path in review.inputs) == 3
     engine.complete_codex_action(
@@ -416,6 +489,16 @@ def test_gate_summary_excludes_creative_source_text() -> None:
 
 
 def test_registry_loads_the_fixed_department_owned_stage_order() -> None:
+    assert STAGE_IDS == (
+        "screenplay",
+        "production-design",
+        "storyboard",
+        "virtual-production",
+        "picture-review",
+        "dubbing",
+        "audio-review",
+        "finish-postproduction",
+    )
     assert tuple(driver.stage_id for driver in DEPARTMENT_STAGE_DRIVERS) == STAGE_IDS
     assert tuple(item.driver_path for item in STAGE_REGISTRATIONS) == (
         "skills/screenplay-writer/workflow.py",
@@ -423,8 +506,93 @@ def test_registry_loads_the_fixed_department_owned_stage_order() -> None:
         "skills/previsualize-cinematography/workflow.py",
         "skills/virtual-production/workflow.py",
         "skills/video-review/workflow.py",
+        "skills/dubbing/workflow.py",
+        "skills/video-review/workflow.py",
         "skills/finish-postproduction/workflow.py",
     )
+
+
+def test_dubbing_candidate_decision_accepts_only_bounded_result() -> None:
+    dubbing_stage = next(
+        driver
+        for driver in DEPARTMENT_STAGE_DRIVERS
+        if driver.stage_id == "dubbing"
+    )
+    candidate_decision = dubbing_stage._candidate_dubbing.__globals__[
+        "_candidate_decision"
+    ]
+
+    assert candidate_decision(
+        {
+            "payload": {
+                "result": '{"result":"SELECTED","candidate_index":2}'
+            }
+        }
+    ) == 2
+    assert candidate_decision(
+        {
+            "payload": {
+                "result": (
+                    '{"result":"NO_ACCEPTABLE_CANDIDATE",'
+                    '"candidate_index":null}'
+                )
+            }
+        }
+    ) is None
+    with pytest.raises(ValueError, match="integer 0, 1, or 2"):
+        candidate_decision(
+            {
+                "payload": {
+                    "result": '{"result":"SELECTED","candidate_index":3}'
+                }
+            }
+        )
+
+
+def test_initial_dubbing_direction_requires_fresh_unique_cues() -> None:
+    dubbing_stage = next(
+        driver
+        for driver in DEPARTMENT_STAGE_DRIVERS
+        if driver.stage_id == "dubbing"
+    )
+    workflow_globals = dubbing_stage._candidate_dubbing.__globals__
+    review_arguments = workflow_globals["_review_arguments"]
+    initial_flags = workflow_globals["INITIAL_REVIEWED_FLAGS"]
+
+    assert review_arguments(
+        {
+            "payload": {
+                "result": (
+                    '{"arguments":[["--reviewed-cue-speed","L-001=0.96"]]}'
+                )
+            }
+        },
+        allowed_flags=initial_flags,
+    ) == ("--reviewed-cue-speed", "L-001=0.96")
+    with pytest.raises(ValueError, match="unique allowed flag and line ID"):
+        review_arguments(
+            {
+                "payload": {
+                    "result": (
+                        '{"arguments":[["--reviewed-cue-seed","L-001=17"]]}'
+                    )
+                }
+            },
+            allowed_flags=initial_flags,
+        )
+    with pytest.raises(ValueError, match="unique allowed flag and line ID"):
+        review_arguments(
+            {
+                "payload": {
+                    "result": (
+                        '{"arguments":['
+                        '["--reviewed-cue-speed","L-001=0.96"],'
+                        '["--reviewed-cue-speed","L-001=1.02"]]}'
+                    )
+                }
+            },
+            allowed_flags=initial_flags,
+        )
 
 
 def test_registry_fails_without_searching_for_a_missing_driver(

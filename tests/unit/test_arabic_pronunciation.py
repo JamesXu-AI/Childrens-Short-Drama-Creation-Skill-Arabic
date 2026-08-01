@@ -9,12 +9,10 @@ from pathlib import Path
 from unittest import mock
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
-VIRTUAL_PRODUCTION_SCRIPTS = (
-    REPOSITORY_ROOT / "skills" / "virtual-production" / "scripts"
-)
-sys.path.insert(0, str(VIRTUAL_PRODUCTION_SCRIPTS))
+DUBBING_SCRIPTS = REPOSITORY_ROOT / "skills" / "dubbing" / "scripts"
+sys.path.insert(0, str(DUBBING_SCRIPTS))
 
-from generation.dubbing.arabic_segment import _source_word_spans  # noqa: E402
+from dubbing.arabic_segment import _source_word_spans  # noqa: E402
 
 from arabic_short_drama.core.arabic_pronunciation import (  # noqa: E402
     ACCENT_PROFILE_ID,
@@ -24,7 +22,7 @@ from arabic_short_drama.core.arabic_pronunciation import (  # noqa: E402
     strip_arabic_diacritics,
     validate_arabic_tts_text,
 )
-from arabic_short_drama.providers import elevenlabs  # noqa: E402
+from providers import elevenlabs  # noqa: E402
 
 
 class ArabicPronunciationTests(unittest.TestCase):
@@ -119,7 +117,7 @@ class ArabicPronunciationTests(unittest.TestCase):
                 clear=True,
             ),
             mock.patch(
-                "arabic_short_drama.providers.elevenlabs.urllib.request.urlopen",
+                "providers.elevenlabs.urllib.request.urlopen",
                 return_value=_Response(),
             ) as urlopen,
         ):

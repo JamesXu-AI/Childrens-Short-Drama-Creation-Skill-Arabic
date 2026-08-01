@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Replace one Seedance Segment's character speech with exact ElevenLabs Arabic."""
+"""Build one reviewed Seedance Segment's final exact ElevenLabs Arabic speech."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ SOURCE_ROOT = REPOSITORY_ROOT / "src"
 if str(SOURCE_ROOT) not in sys.path:
     sys.path.insert(0, str(SOURCE_ROOT))
 
-from generation.dubbing import (  # noqa: E402
+from dubbing import (  # noqa: E402
     ArabicSegmentEmbeddingError,
     embed_arabic_segment,
 )
@@ -149,6 +149,11 @@ def main() -> int:
         ),
     )
     args = parser.parse_args()
+    output_path = args.output.expanduser().resolve()
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    record_path = args.record_out.expanduser().resolve() if args.record_out else None
+    if record_path is not None:
+        record_path.parent.mkdir(parents=True, exist_ok=True)
     try:
         reviewed_cue_windows = _parse_reviewed_cue_windows(
             args.reviewed_cue_window
@@ -165,7 +170,7 @@ def main() -> int:
             seedance_background_video=args.seedance_source.expanduser().resolve(
                 strict=True
             ),
-            output_video=args.output.expanduser().resolve(),
+            output_video=output_path,
             request_timeout=args.request_timeout,
             reviewed_cue_windows=reviewed_cue_windows,
             reviewed_cue_speeds=reviewed_cue_speeds,
@@ -174,8 +179,7 @@ def main() -> int:
     except (ArabicSegmentEmbeddingError, OSError, ValueError) as exc:
         parser.error(str(exc))
     payload = json.dumps(record, ensure_ascii=False, indent=2) + "\n"
-    if args.record_out:
-        record_path = args.record_out.expanduser().resolve()
+    if record_path is not None:
         write_json_atomic(record_path, record)
     if args.production_record:
         production_record_path = args.production_record.expanduser().resolve(
@@ -188,14 +192,17 @@ def main() -> int:
         )
         if (
             production_record.get("segment_id") != args.segment_id
-            or production_record.get("status") != "GENERATED"
+            or production_record.get("status")
+            not in {"PICTURE_GENERATED", "GENERATED"}
         ):
             parser.error(
                 "Production record does not identify the generated Segment"
             )
+        production_record["status"] = "GENERATED"
+        production_record["video_path"] = "video.mp4"
         production_record["dubbing"] = record
         production_record["media_probe"] = record["final_media_probe"]
-        production_record["video_bytes"] = args.output.expanduser().resolve(
+        production_record["video_bytes"] = output_path.resolve(
             strict=True
         ).stat().st_size
         production_record["voice_identity_gate"] = {

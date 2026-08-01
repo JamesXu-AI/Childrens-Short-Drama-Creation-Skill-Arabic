@@ -37,7 +37,8 @@ def main() -> int:
     print(
         json.dumps(
             {
-                "status": "REPAIR_PLAN_VALID",
+                "status": "PASS",
+                "result": "REPAIR_PLAN_VALID",
                 "segment_count": len(plan["segments"]),
                 "boundary_count": len(plan["boundaries"]),
                 "repair_count": sum(

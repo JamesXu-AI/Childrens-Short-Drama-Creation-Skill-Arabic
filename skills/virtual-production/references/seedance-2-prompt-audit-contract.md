@@ -95,8 +95,8 @@ Seedance audio, reserve the invisible narrator for later exact ElevenLabs
 delivery, and keep every visible mouth closed. In `non_narration`, it must request
 native ambience/action sound and one disposable guide performance, require later
 voice replacement, and allow no narrator/voiceover/storytelling cue. The
-immutable provider picture remains
-eligible for its separate immediate picture review while that audio work runs.
+immutable provider picture remains the sole virtual-production handoff. Complete
+picture review precedes all dubbing work.
 Music remains forbidden.
 
 Every dialogue cue is an Arabic-only gate input, not generic target-language

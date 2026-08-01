@@ -10,23 +10,17 @@ from pathlib import Path
 import numpy as np
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
-VIDEO_REVIEW_SCRIPTS = (
-    REPOSITORY_ROOT / "skills" / "video-review" / "scripts"
-)
-VIRTUAL_PRODUCTION_SCRIPTS = (
-    REPOSITORY_ROOT / "skills" / "virtual-production" / "scripts"
-)
-sys.path.insert(0, str(VIDEO_REVIEW_SCRIPTS))
-sys.path.insert(0, str(VIRTUAL_PRODUCTION_SCRIPTS))
+DUBBING_SCRIPTS = REPOSITORY_ROOT / "skills" / "dubbing" / "scripts"
+sys.path.insert(0, str(DUBBING_SCRIPTS))
 
-from generation.voice_precheck import (  # noqa: E402
-    recorded_voice_gate_allows_downstream,
-)
 from review.voice_identity import (  # noqa: E402
     _reviewed_window_within_visual_authority,
     acoustic_profile,
     compare_profiles,
     load_config,
+)
+from voice_precheck import (  # noqa: E402
+    recorded_voice_gate_allows_downstream,
 )
 
 from arabic_short_drama.core.contract_ids import (  # noqa: E402

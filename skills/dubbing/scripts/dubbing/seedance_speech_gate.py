@@ -1,4 +1,4 @@
-"""Detect disposable character speech in Seedance native audio."""
+"""Detect disposable character speech during post-picture dubbing."""
 
 from __future__ import annotations
 

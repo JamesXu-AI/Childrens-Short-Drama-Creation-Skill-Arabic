@@ -15,12 +15,10 @@ from types import SimpleNamespace
 from unittest import mock
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
-VIRTUAL_PRODUCTION_SCRIPTS = (
-    REPOSITORY_ROOT / "skills" / "virtual-production" / "scripts"
-)
-sys.path.insert(0, str(VIRTUAL_PRODUCTION_SCRIPTS))
+DUBBING_SCRIPTS = REPOSITORY_ROOT / "skills" / "dubbing" / "scripts"
+sys.path.insert(0, str(DUBBING_SCRIPTS))
 
-from generation.dubbing.arabic_segment import (  # noqa: E402
+from dubbing.arabic_segment import (  # noqa: E402
     ArabicSegmentEmbeddingError,
     _apply_reviewed_cue_window,
     _approved_voice_profiles,
@@ -31,11 +29,11 @@ from generation.dubbing.arabic_segment import (  # noqa: E402
     _render_seedance_speech_cut,
     _resolved_cue_timing,
 )
-from generation.dubbing.seedance_speech_gate import (  # noqa: E402
+from dubbing.seedance_speech_gate import (  # noqa: E402
     audit_seedance_character_speech,
 )
 
-from arabic_short_drama.contracts.asset_catalog import (  # noqa: E402
+from voice_casting import (  # noqa: E402
     elevenlabs_voice_map,
 )
 from arabic_short_drama.core.project_domain import (  # noqa: E402
@@ -46,7 +44,7 @@ from arabic_short_drama.core.project_domain import (  # noqa: E402
     validate_arabic_dialogue,
     validate_project_context,
 )
-from arabic_short_drama.providers.elevenlabs import (  # noqa: E402
+from providers.elevenlabs import (  # noqa: E402
     create_voice_from_preview,
     design_voice_previews,
     synthesize_arabic_speech,
@@ -97,24 +95,18 @@ class ArabicProjectContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ProjectDomainError, "Latin"):
             validate_arabic_dialogue("مرحبًا Bob", context="L-001")
 
-    def test_voice_map_comes_only_from_asset_catalog(self) -> None:
+    def test_voice_map_comes_only_from_dubbing_catalog(self) -> None:
         catalog = {
-            "assets": {
+            "voices": {
                 "uthman": {
-                    "type": "character",
-                    "voice": {
-                        "generation": {
-                            "elevenlabs": {"voice_id": "voice-boy"}
-                        }
-                    },
+                    "generation": {
+                        "elevenlabs": {"voice_id": "voice-boy"}
+                    }
                 },
                 "grandfather": {
-                    "type": "character",
-                    "voice": {
-                        "generation": {
-                            "elevenlabs": {"voice_id": "voice-elder"}
-                        }
-                    },
+                    "generation": {
+                        "elevenlabs": {"voice_id": "voice-elder"}
+                    }
                 },
             }
         }
@@ -167,7 +159,7 @@ class ArabicProjectContractTests(unittest.TestCase):
                 clear=False,
             ),
             mock.patch(
-                "arabic_short_drama.providers.elevenlabs.urllib.request.urlopen",
+                "providers.elevenlabs.urllib.request.urlopen",
                 side_effect=responses,
             ) as urlopen,
         ):
@@ -202,11 +194,11 @@ class ArabicDubbingMuxTests(unittest.TestCase):
         with (
             tempfile.TemporaryDirectory() as temporary_directory,
             mock.patch(
-                "generation.dubbing.arabic_segment.require_binary",
+                "dubbing.arabic_segment.require_binary",
                 return_value="ffmpeg",
             ),
             mock.patch(
-                "generation.dubbing.arabic_segment.run_media_command",
+                "dubbing.arabic_segment.run_media_command",
                 side_effect=_run,
             ),
         ):
@@ -246,11 +238,11 @@ class ArabicDubbingMuxTests(unittest.TestCase):
         with (
             tempfile.TemporaryDirectory() as temporary_directory,
             mock.patch(
-                "generation.dubbing.arabic_segment.require_binary",
+                "dubbing.arabic_segment.require_binary",
                 return_value="ffmpeg",
             ),
             mock.patch(
-                "generation.dubbing.arabic_segment.run_media_command",
+                "dubbing.arabic_segment.run_media_command",
                 side_effect=_run,
             ),
         ):
@@ -316,11 +308,11 @@ class ArabicDubbingMuxTests(unittest.TestCase):
                 clear=False,
             ),
             mock.patch(
-                "arabic_short_drama.providers.elevenlabs.urllib.request.urlopen",
+                "providers.elevenlabs.urllib.request.urlopen",
                 return_value=_Response(),
             ) as urlopen,
             mock.patch(
-                "arabic_short_drama.providers.elevenlabs.secrets.randbits",
+                "providers.elevenlabs.secrets.randbits",
                 return_value=123456789,
             ) as randbits,
         ):
@@ -365,34 +357,31 @@ class ArabicDubbingMuxTests(unittest.TestCase):
         self.assertEqual(replay["seed_source"], "explicit")
         randbits.assert_called_once_with(32)
 
-    def test_voice_profile_comes_from_asset_catalog(self) -> None:
+    def test_voice_profile_comes_from_dubbing_catalog(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             repository_root = Path(temporary_directory)
             task_dir = repository_root / "workspace" / "tasks" / "story"
             task_dir.mkdir(parents=True)
             catalog = {
-                "assets": {
+                "voices": {
                     "lion": {
-                        "type": "character",
-                        "voice": {
-                            "generation": {
-                                "elevenlabs": {
-                                    "voice_id": "lion-voice",
-                                    "voice_settings": {
-                                        "stability": 0.72,
-                                        "similarity_boost": 0.86,
-                                        "style": 0.0,
-                                        "use_speaker_boost": True,
-                                        "speed": 1.0,
-                                    },
+                        "generation": {
+                            "elevenlabs": {
+                                "voice_id": "lion-voice",
+                                "voice_settings": {
+                                    "stability": 0.72,
+                                    "similarity_boost": 0.86,
+                                    "style": 0.0,
+                                    "use_speaker_boost": True,
+                                    "speed": 1.0,
                                 }
                             }
-                        },
+                        }
                     }
                 }
             }
             with mock.patch(
-                "generation.dubbing.arabic_segment.load_asset_catalog",
+                "dubbing.arabic_segment.load_voice_catalog",
                 return_value=catalog,
             ):
                 profiles = _approved_voice_profiles(
@@ -403,7 +392,7 @@ class ArabicDubbingMuxTests(unittest.TestCase):
         self.assertEqual(profiles["lion"]["approved_speed"], 1.0)
         self.assertEqual(
             profiles["lion"]["source"],
-            "workspace/assets/assets.json",
+            "workspace/voices/voices.json",
         )
         self.assertEqual(
             profiles["lion"]["voice_settings"]["stability"],
@@ -743,7 +732,7 @@ class ArabicDubbingMuxTests(unittest.TestCase):
         with (
             tempfile.TemporaryDirectory() as temp,
             mock.patch(
-                "generation.dubbing.arabic_segment."
+                "dubbing.arabic_segment."
                 "run_media_command"
             ),
         ):
@@ -758,7 +747,7 @@ class ArabicDubbingMuxTests(unittest.TestCase):
                 ).write_bytes(b"clean")
 
             with mock.patch(
-                "generation.dubbing.arabic_segment."
+                "dubbing.arabic_segment."
                 "run_media_command",
                 side_effect=_publish_output,
             ):
@@ -1298,7 +1287,7 @@ class ArabicDubbingMuxTests(unittest.TestCase):
                 ],
                 check=True,
             )
-            edit = _render_seedance_speech_cut(
+            _edit = _render_seedance_speech_cut(
                 source_video=source,
                 output_video=speech_cut,
                 speech_gate={

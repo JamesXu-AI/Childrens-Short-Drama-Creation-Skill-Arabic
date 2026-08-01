@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare mandatory approved-reference voice evidence for one Segment."""
+"""Prepare mandatory approved-reference voice evidence for one dubbed Segment."""
 
 from __future__ import annotations
 

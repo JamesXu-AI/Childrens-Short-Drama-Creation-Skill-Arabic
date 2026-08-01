@@ -515,11 +515,6 @@ def role_asset_scope_gate(task_dir: Path) -> dict[str, Any]:
                 "individual_entity_ids": individual_ids,
                 "visible_individual_entity_ids": visible_individual_ids,
                 "offscreen_or_voiceover_individual_entity_ids": nonvisible_individual_ids,
-                "voice_identity_entity_ids": [
-                    call["entity_id"]
-                    for call in calls
-                    if call["entity_kind"] == "individual" and call["speaks"]
-                ],
                 "anonymous_ensemble_role_types": ensemble_roles,
                 "dialogue_turn_count": sum(
                     len(call["line_ids"]) for call in calls
@@ -549,16 +544,6 @@ def role_asset_scope_gate(task_dir: Path) -> dict[str, Any]:
                 "speaks": entity_id in speaking_ids,
             }
             for entity_id in individual_entity_ids
-        ],
-        "voice_identities": [
-            {
-                "entity_id": entity_id,
-                "character_name_en": entities[entity_id][
-                    "screenplay_character_name_en"
-                ],
-                "external_narrator": entity_id in narrator_ids,
-            }
-            for entity_id in sorted(speaking_ids)
         ],
         "anonymous_ensemble_groups": [
             {

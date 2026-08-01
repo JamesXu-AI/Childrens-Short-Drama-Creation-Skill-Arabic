@@ -5,22 +5,25 @@ import pytest
 from arabic_short_drama.contracts.screenplay.validation import (
     _validate_narration_mode,
 )
+from arabic_short_drama.contracts.segment.audio import (
+    dubbing_audio_policy_is_current,
+)
 from arabic_short_drama.contracts.segment.common import (
     ARABIC_SEEDANCE_DIALOGUE_REPLACEMENT_DIRECTIVE,
     ARABIC_SEEDANCE_NARRATION_REPLACEMENT_DIRECTIVE,
     SegmentRuntimeError,
     seedance_audio_directive_for_narration_mode,
 )
-from arabic_short_drama.contracts.segment.audio import (
-    dubbing_audio_policy_is_current,
+from arabic_short_drama.contracts.segment.storyboard import (
+    _validate_narration_dialogue_authority,
 )
 from arabic_short_drama.core.contract_ids import (
     SEEDANCE_SILENT_PICTURE_NARRATION_CONTRACT,
 )
-from arabic_short_drama.core.validation import StoryVideoError
 from arabic_short_drama.core.project_domain import (
     seedance_generate_audio_for_narration_mode,
 )
+from arabic_short_drama.core.validation import StoryVideoError
 
 
 def _screenplay(
@@ -118,6 +121,39 @@ def test_narration_rejects_character_speech_or_visible_narrator(
 ) -> None:
     with pytest.raises(StoryVideoError, match=message):
         _validate_narration_mode(_screenplay(**changes))
+
+
+def test_storyboard_narration_rejects_character_dialogue_disguised_as_voiceover(
+) -> None:
+    with pytest.raises(
+        SegmentRuntimeError,
+        match="narration forbids story-character dialogue",
+    ):
+        _validate_narration_dialogue_authority(
+            narration_mode="narration",
+            dialogue_cues=[
+                {
+                    "line_id": "L-001",
+                    "speaker_entity_id": "fox",
+                    "delivery_mode": "external_voiceover",
+                }
+            ],
+            external_narrator_authority=frozenset({"narrator"}),
+        )
+
+
+def test_storyboard_narration_accepts_only_the_external_narrator() -> None:
+    _validate_narration_dialogue_authority(
+        narration_mode="narration",
+        dialogue_cues=[
+            {
+                "line_id": "L-001",
+                "speaker_entity_id": "narrator",
+                "delivery_mode": "external_voiceover",
+            }
+        ],
+        external_narrator_authority=frozenset({"narrator"}),
+    )
 
 
 def _non_narration_screenplay(

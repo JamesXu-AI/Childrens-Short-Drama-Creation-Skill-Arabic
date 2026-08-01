@@ -153,11 +153,12 @@ rg -n 'PATTERN' . \
 | Storyboard 契约 | `src/arabic_short_drama/contracts/storyboard.py`、`src/arabic_short_drama/contracts/segment/storyboard.py` | `skills/previsualize-cinematography/` |
 | Segment prompt、handoff、execution、media 契约 | `src/arabic_short_drama/contracts/segment/` | `skills/virtual-production/` |
 | 资产目录、角色范围 | `src/arabic_short_drama/contracts/asset_catalog.py`、`src/arabic_short_drama/contracts/role_scope.py` | `skills/direct-production-design/` |
-| ElevenLabs、共享 Provider transport | `src/arabic_short_drama/providers/` | `src/arabic_short_drama/providers/README.md` |
+| 共享 Provider transport | `src/arabic_short_drama/providers/` | `src/arabic_short_drama/providers/README.md` |
 | Seedream 适配 | `skills/direct-production-design/scripts/production_design/providers/` | `generate_visual_asset.py` |
-| Seedance、阿语配音 | `skills/virtual-production/scripts/generation/` | `generation/dubbing/` |
+| Seedance 视频生成 | `skills/virtual-production/scripts/generation/` | `skills/virtual-production/` |
+| 音色选择、ElevenLabs、阿语配音 | `skills/dubbing/scripts/` | `skills/dubbing/references/` |
 | 剧本生成与校验 | `skills/screenplay-writer/scripts/` | 对应 `references/` |
-| 生产设计、图片和声音资产 | `skills/direct-production-design/scripts/` | 对应 `references/` |
+| 生产设计与纯视觉资产 | `skills/direct-production-design/scripts/` | 对应 `references/` |
 | 分镜与摄影预演 | `skills/previsualize-cinematography/scripts/` | 对应 `references/` |
 | 视频生成、尝试记录、边界预检 | `skills/virtual-production/scripts/` | 对应 `references/` |
 | 视频审查证据 | `skills/video-review/scripts/` | `skills/video-review/PLAYBOOK.md` |
@@ -177,6 +178,7 @@ workspace/tasks/<task>/story.md
    + workspace/assets/assets.json
 -> previsualize-cinematography/storyboard.md
 -> .pending/virtual-production/seedance-segment-scripts/segment-NNN.md
+-> dubbing/voice-casting.json + workspace/voices/voices.json
 -> 已接受的 Segment 媒体
 -> finish-postproduction/ 最终交付
 ```
@@ -186,7 +188,9 @@ workspace/tasks/<task>/story.md
   `skills/screenplay-writer/references/story-input-contract.md` 的固定格式，并在
   剧本生成前通过 `skills/screenplay-writer/scripts/task_input.py`；国家、分辨率和
   画面风格只从该文件读取。
-- 生产设计 JSON 只管理资产规划与查找；provider/QC JSON 只记录技术事实。
+- 生产设计 JSON 只管理视觉资产规划与查找；配音音色判断只在
+  `dubbing/voice-casting.json`，可复用 Voice ID 与参考 WAV 只在
+  `workspace/voices/voices.json`；provider/QC JSON 只记录技术事实。
 - 修改某一阶段时，只读取该阶段的直接上游和必要下游影响，不默认加载整条链。
 - 尊重上游权威和部门产物所有权；不要在下游重复维护另一份创作真相。
 - 如果用户的新要求主动改变上游事实，先修改权威上游，再识别并更新受影响下游；
@@ -204,6 +208,8 @@ workspace/tasks/<task>/story.md
 
 - 查共享资产时先读 `workspace/assets/assets.json`；只有任务确实涉及某个资产时，
   才查看对应的 `workspace/assets/<kind>/<id>/`。
+- 查共享音色时先读 `workspace/voices/voices.json`；只有配音任务确实涉及某个说话者
+  时，才查看对应的 `workspace/voices/<entity-id>/`。
 - 不要对 PNG、WAV、MP4 等二进制文件运行文本搜索或批量读取；使用仓库已有的
   media probe、审查或 finishing 脚本检查它们。
 - `.pending/` 是流程中的有效隐藏目录。只在已知任务和阶段内用 `--hidden`，

@@ -108,7 +108,7 @@ def test_documentation_layout_rejects_docs_directory_and_split_runbook(
     readme = tmp_path / "README.md"
     readme.write_text(
         readme.read_text(encoding="utf-8").replace(
-            "### 六阶段运行手册", "### 外部开发者指南"
+            "### 八阶段运行手册", "### 外部开发者指南"
         ),
         encoding="utf-8",
     )

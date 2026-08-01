@@ -9,7 +9,7 @@ from unittest.mock import patch
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(
     0,
-    str(REPOSITORY_ROOT / "skills/direct-production-design/scripts"),
+    str(REPOSITORY_ROOT / "skills/dubbing/scripts"),
 )
 
 from generate_elevenlabs_role_voices import (  # noqa: E402
@@ -68,12 +68,17 @@ class VoiceReferenceTimingTests(unittest.TestCase):
                 character = {
                     "entity_id": "narrator",
                     "voice_description_en": description,
-                    "voice_sample_text_en": (
+                    "voice_sample_text_ar": (
                         "في صباح هادئ فوق الوادي، حملت النحلتان الصغيرتان جرة "
                         "العسل بينهما، ونظرتا إلى الأزهار التي عادت تتفتح. كان "
                         "الطريق طويلا."
                     ),
                     "voice_generation_prompt": {
+                        "text_ar": (
+                            "في صباح هادئ فوق الوادي، حملت النحلتان الصغيرتان جرة "
+                            "العسل بينهما، ونظرتا إلى الأزهار التي عادت تتفتح. كان "
+                            "الطريق طويلا."
+                        ),
                         "voice_direction_en": description,
                         "delivery_en": "Use story-specific narration.",
                         "exclusions_en": [
@@ -84,11 +89,11 @@ class VoiceReferenceTimingTests(unittest.TestCase):
 
                 with patch(
                     "generate_elevenlabs_role_voices._load_plan",
-                    return_value={"characters": [], "voice_identities": [character]},
+                    return_value={"voices": [character]},
                 ):
                     self.assertEqual(
                         _speaking_characters(Path("/task")),
-                        [{**character, "_catalog_asset_type": "voice_identity"}],
+                        [character],
                     )
                 self.assertIn(
                     f"adult {gender} Saudi Arabic voice",

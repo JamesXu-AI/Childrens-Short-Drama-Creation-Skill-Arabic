@@ -42,12 +42,15 @@ def _authority(
 ) -> frozenset[str]:
     with mock.patch.object(
         storyboard_contract,
-        "role_asset_scope_gate",
+        "load_screenplay_file",
         return_value={
-            "voice_identities": [
+            "production_information": {"Narration Mode": "narration"},
+            "characters": [
                 {
                     "entity_id": entity_id,
-                    "external_narrator": external_narrator,
+                    "narration_eligibility": (
+                        "storyteller" if external_narrator else "none"
+                    ),
                 }
             ]
         },

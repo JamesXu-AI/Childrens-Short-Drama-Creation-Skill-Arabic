@@ -1,5 +1,5 @@
 {
-  "contract": "video-review-voice-identity-gate-config",
+  "contract": "dubbing-voice-identity-gate-config",
   "sample_rate_hz": 16000,
   "frame_duration_seconds": 0.025,
   "frame_hop_seconds": 0.01,

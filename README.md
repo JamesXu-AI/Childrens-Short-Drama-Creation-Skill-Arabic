@@ -12,7 +12,7 @@
 ## 文档导航
 
 - [普通用户指南](#普通用户指南)：写故事、了解成片流程，并在四类人工停点做决定；
-- [开发与运行](#开发与运行)：安装环境、运行六阶段命令、配置 Provider 和验证仓库。
+- [开发与运行](#开发与运行)：安装环境、运行八阶段命令、配置 Provider 和验证仓库。
 
 普通用户读完第一部分即可；技术细节、部门职责和故障排查集中在第二部分，不再另设
 开发者文档。
@@ -28,9 +28,9 @@
 3. **在停点拍板** —— 对关键创作、覆盖已有产物、每次视频生成和最终放行做决定。
 
 > 其余专业环节——改写阿语剧本、设计角色与场景、规划镜头、让 Seedance 生成
-> 画面、角色表演、临时可听人物声和原生环境/动作声，再逐段切除生成语音并立即嵌入
-> 与叙事模式匹配的 ElevenLabs 精确阿语语音，并用无人物声的 Seedance 原生声修补替换窗口、
-> 逐段质检、修复接缝、精确字幕、导出成片——都由项目按内置的电影制作规范自动处理。
+> 画面、角色表演、临时可听人物声和原生环境/动作声；待全部画面完成并通过完整画面
+> 审查后，再由独立配音部门结合 Storyboard 与真实执行生成 ElevenLabs 精确阿语语音，
+> 完成声音/音画审查、修复接缝、精确字幕和成片导出——都由项目自动处理。
 
 ---
 
@@ -55,7 +55,7 @@
 | 叙事模式     | 缺省 `narration`（纯旁白、角色不说话）；显式要求后可用 `non_narration` |
 | 最长总时长   | `240` 秒                                    |
 | 国家与语言   | `story.md` 固定 `Saudi Arabia`；语言固定阿拉伯语 |
-| 声音         | Seedance 生成临时人物声和全部原生环境/动作声；每段立即切除人物声、修补切口，再按模式换入唯一旁白或映射到角色 Voice ID 的 ElevenLabs 精确阿语语音；ElevenLabs 不生成非语音声音 |
+| 声音         | 全部画面审查通过后，独立配音部门根据 Storyboard 与真实动作/口型/落点加入唯一旁白或角色 Voice ID 的精确阿语；ElevenLabs 不生成非语音声音 |
 | 字幕         | 自动生成外挂与烧录字幕，画面里不会硬塞文字  |
 
 ---
@@ -68,12 +68,12 @@ story.md（故事 + 国家 + 分辨率 + 画面风格 + 叙事模式）
         ▼
 项目自动：改写阿语剧本 → 设计角色与场景 → 规划镜头
         → 独立审计每段 Seedance 指令
-        → 每段 Seedance 按模式生成画面、角色表演、临时人物声和原生环境/动作声
-        ├─ 画面轨：立即审查画面；通过后可另行确认并生成下一段画面
-        └─ 音频轨：立即切除人物声，保留 Seedance 环境/动作声，嵌入模式对应的 ElevenLabs 阿语语音
+        → 逐段 Seedance 生成，直至全部画面、尾帧和执行记录齐全
+        → video-review 完整审查全部画面与视觉接缝
+        → 独立 dubbing 部门结合 Storyboard 与真实执行完成精确阿语配音
         │
         ▼
-完整音画审查：当前段配音通过后 → 接受 / 重做 / 暂停   ← 你在这里参与
+video-review 完整声音/音画审查 → 接受 / 重做 / 暂停   ← 你在这里参与
         │
         ▼
 项目自动：统一剪辑 → 修复接缝 → 加字幕 → 导出成片
@@ -97,11 +97,11 @@ story.md（故事 + 国家 + 分辨率 + 画面风格 + 叙事模式）
 
 1. 项目展示某一段的生成摘要；
 2. 你确认「只生成这一段一次」；
-3. 项目生成画面并立即审查；画面通过后，下一段画面可在你另行确认后开始，
-   不必等待当前段配音完成；
-4. 当前段同时完成模式对应的阿语语音替换和完整音画审查；你再选择接受、修改后重做、
-   原样重试或暂停；
-5. 全部片段接受后，你再确认最终成片方案。
+3. 项目逐段生成画面，直到当前 Storyboard 的全部视频齐全；
+4. `video-review` 完整审查全部画面；通过后独立配音部门根据 Storyboard 和真实执行
+   完成配音，再由 `video-review` 完成声音/音画审查；
+5. 你选择接受、修改后重做、原样重试或暂停；
+6. 全部片段接受后，你再确认最终成片方案。
 
 > **重要：** 项目绝不会背着你批量生成或自动重试——每一次视频生成都需要你当场
 > 授权一次。
@@ -182,7 +182,7 @@ story.md（故事 + 国家 + 分辨率 + 画面风格 + 叙事模式）
 | :------------- | :----------------------------------------------------------- |
 | 自动拼接时间线 | 按剧本与分镜的权威顺序，把每段已接受的片段依次拼成一条完整时间线 |
 | 智能接缝与转场 | 在片段衔接处自动决定并执行硬切、叠化或淡入淡出，衔接自然不跳戏 |
-| 音画自动对齐   | 每段生成后立即按分镜窗口对齐模式对应的 ElevenLabs 自然短语；环境与动作声只来自 Seedance 原生音轨，不改视频帧 |
+| 音画自动对齐   | 全部画面生成并通过完整画审后，独立配音部门结合完整 Storyboard 与真实执行对齐 ElevenLabs 自然短语；环境与动作声只来自 Seedance 原生音轨，不改视频帧 |
 | 去除 AI 瑕疵   | 自动裁掉回放尾帧、卡顿冻结帧、重复动作、多余画面和截断语音   |
 | 有界画面顺滑   | 只做有限的亮度 / 对比 / 色彩技术归一化，绝不改动人物、台词与口型 |
 
@@ -265,10 +265,10 @@ Workflow Engine：
 ./scripts/repo.py workflow continue --task my-fable
 ```
 
-`next` 只读取六阶段注册表声明的直接产物和校验器，返回唯一当前阶段、Playbook、
+`next` 只读取八阶段注册表声明的直接产物和校验器，返回唯一当前阶段、Playbook、
 输入、输出、阻塞原因和下一工单。`continue` 只自动执行标记为安全的本地动作；
 Codex 工单用 `complete` 报告审查结果，人工停点用 `approve` / `reject`，远程动作只有
-在工单精确匹配后才能用 `execute --allow-provider` 显式执行。下面的六阶段手册解释
+在工单精确匹配后才能用 `execute --allow-provider` 显式执行。下面的八阶段手册解释
 部门契约，不再承担运行时路由。
 
 ### 创建任务
@@ -295,19 +295,24 @@ TASK_DIR/story.md
 -> direct-production-design/production-design-plan.json + workspace/assets/assets.json
 -> previsualize-cinematography/storyboard.md
 -> 已审计的 virtual-production Segment Prompt
--> 已接受的 Segment 媒体
+-> 全部已生成 Segment 画面
+-> video-review 完整画面审查
+-> dubbing/voice-casting.json + workspace/voices/voices.json
+-> dubbing 已配音 Segment
+-> video-review 完整声音/音画审查与接受
 -> finish-postproduction 最终成片与字幕
 ```
 
-六个部门只修改自己拥有的产物：
+七个部门只修改自己拥有的产物；`video-review` 在配音前后各出现一个检查点：
 
 | 部门 | 输入 | 拥有的输出与职责 |
 | --- | --- | --- |
 | `screenplay-writer` | 固定格式 `story.md` | 唯一 `screenplay.md`；改编、精确台词、叙事模式、表演与状态变化 |
-| `direct-production-design` | 故事、已验证剧本、共享资产库 | `production-design-plan.json`；角色、声音、服装、道具、场景和共享资产目录 |
+| `direct-production-design` | 故事、已验证剧本、共享视觉资产库 | `production-design-plan.json`；角色外观、服装、道具、场景和纯视觉共享资产目录 |
 | `previsualize-cinematography` | 剧本、生产设计、资产目录 | 唯一 `storyboard.md`；表演、摄影、灯光、剪辑、Segment 划分、引用与连续性 |
-| `virtual-production` | 已验证 Storyboard | 编写并审计 Prompt；生成 Seedance 画面/原生音轨；替换人物声并完成内部音频门禁 |
-| `video-review` | 权威文档或真实音画片段 | 独立审查；返回 `NO_ISSUES` 或路由到责任部门的最小修正 |
+| `virtual-production` | 已验证 Storyboard | 编写并审计 Prompt；生成全部不可变 Seedance 画面、尾帧和执行记录，不做最终配音 |
+| `video-review` | 全部画面或全部已配音片段 | 配音前完整画面审查；配音后完整声音/音画审查；返回 `NO_ISSUES` 或最小修正 |
+| `dubbing` | 剧本、Storyboard、全部已审画面和真实执行记录 | 编写 `voice-casting.json`、选择音色与唯一 Voice ID、维护共享声音目录和参考 WAV，并根据实际动作、反应、口型和落点生成精确阿语旁白/对白 |
 | `finish-postproduction` | 已接受 Segment 和真实媒体证据 | 修复决策、装配、字幕、clean/captioned masters 和交付清单 |
 
 部门规则只在当前阶段加载：
@@ -318,10 +323,11 @@ skills/direct-production-design/PLAYBOOK.md
 skills/previsualize-cinematography/PLAYBOOK.md
 skills/virtual-production/PLAYBOOK.md
 skills/video-review/PLAYBOOK.md
+skills/dubbing/PLAYBOOK.md
 skills/finish-postproduction/PLAYBOOK.md
 ```
 
-### 六阶段运行手册
+### 八阶段运行手册
 
 #### 阶段 1：故事接收与剧本
 
@@ -365,14 +371,13 @@ delivery=<performance>; text="<exact target-language words>"
 
 放行条件：输入、完整剧本语速和角色/资产范围门禁全部通过。
 
-#### 阶段 2：资产与声音
+#### 阶段 2：视觉资产
 
-生产设计写入 `TASK_DIR/direct-production-design/production-design-plan.json`；共享
+生产设计写入 `TASK_DIR/direct-production-design/production-design-plan.json`；共享视觉
 资产统一登记在 `workspace/assets/assets.json`，并按 `characters/`、`role-groups/`、
-`locations/`、`props/`、`costumes/` 分类。除 `narration` 的纯声音外部旁白外，
-`Kind=individual` 必须有独立身份图；外部旁白只登记为无视觉字段的
-`type=voice_identity`。只有 `Kind=anonymous_ensemble` 使用群组图。沉默角色保留视觉
-身份但不创建声音；`non_narration` 只给开口角色创建声音。
+`locations/`、`props/`、`costumes/` 分类。每个需要出镜的 `Kind=individual` 都有独立
+身份图，只有 `Kind=anonymous_ensemble` 使用群组图。外部旁白不进入视觉资产目录；
+该部门不得编写音色、Voice ID、参考音频或声音生成参数。
 
 任何 Seedream 调用前先检查语义复用和未登记文件：
 
@@ -397,16 +402,6 @@ delivery=<performance>; text="<exact target-language words>"
 `verified_exact_count:SUBJECT`。普通缺陷理由不得推断身体部位数量或群组人数，也
 不得用量化的“全部可见”、遮挡或隐藏解剖去反推数量/拓扑；来源 Prompt 明确要求的
 可见特征被遮住，仍可作为 `prompt_mismatch`。
-
-初始构建只创建视觉资产和角色目录，不生成临时声音。Workflow 逐个检查说话角色，
-为缺失角色生成三个 ElevenLabs 预览，由 Codex 听取并选择后才保存唯一 Voice ID、
-正式参考 WAV 和字级时间证据。对应脚本使用 `--inspect`、`--preview-only` 和
-`--select-preview` 三个互斥动作；不要无参数自动选择：
-
-```bash
-./scripts/repo.py run skills/direct-production-design/scripts/generate_elevenlabs_role_voices.py \
-  --task-dir TASK_DIR --inspect
-```
 
 ```bash
 ./scripts/repo.py run skills/direct-production-design/scripts/validate_production_design.py \
@@ -482,36 +477,59 @@ Workflow Engine 为当前 Prompt 摘要记录一次明确确认后，只提交�
   --human-confirmed-segment segment-NNN
 ```
 
-依赖前段时，只有前段确切 provider 画面直接审查为 `NO_ISSUES` 且连续性修正已进入
-后继 Prompt，才可按预检要求附加
-`--observed-predecessor SEGMENT_ID=PROVIDER_ATTEMPT_ID`。前段配音可继续并行，但
-后继的每次 Seedance 提交仍需新的即时确认。
+依赖前段时，虚拟制作先观察前段确切 provider 画面，并把必要连续性修正写入后继
+Prompt，才可按预检要求附加
+`--observed-predecessor SEGMENT_ID=PROVIDER_ATTEMPT_ID`。这只是生成连续性观察，
+不替代全部画面生成后的正式 `video-review`；后继提交仍需新的即时确认。
 
-成功后先发布不可变 `seedance-source.mp4`、尾帧和 `PICTURE_GENERATED`，随即启动
-独立画面轨与音频轨。音频不得延期或批处理：人物声窗口内硬静音完整 Seedance
-混音，窗口外原样保留原生环境/动作声，再按实际口型窗口嵌入精确阿语；不能重定时
-视频帧。ElevenLabs 不得生成环境音、动作音、Foley、动物声、音乐或房间底噪。
+成功后只发布不可变 `seedance-source.mp4`、尾帧、`PICTURE_GENERATED` 和技术执行
+记录。虚拟制作先完成全部当前 Segment；不得在本部门创建 `video.mp4`、旁白、对白
+替换、声音身份门禁或最终混音。
 
 ```text
 TASK_DIR/.pending/virtual-production/generation-segments/segment-NNN/
-├── video.mp4
+├── seedance-source.mp4
 ├── last-frame.png
 └── production-record.json
 ```
 
-放行条件：Prompt 全量门禁、独立审计、当前段预检、一次性人工确认、画面与音频内部
-门禁全部通过。
+放行条件：Prompt 全量门禁、独立审计、当前段预检、一次性人工确认，且完整画面集
+全部生成并通过技术探测。
 
-#### 阶段 5：独立审查
+#### 阶段 5：完整画面审查
 
-画面轨按确切 attempt 审查故事动作、身份、构图、连续性、尾帧和视觉接缝；只有
-`NO_ISSUES` 才能把它作为后继段证据。音频完成后，`video-review` 必须以正常速度、
-带声音完整观看，并按用户指南中的音画清单核对模式、说话人、Voice ID、口型、原生
-声、连续性和禁止元素。即使返回 `NO_ISSUES`，仍等待用户选择接受、修改后重做、
-原样重试或暂停；绝不自动重试。音频失败会阻止当前段接受和后期，但不会撤销已通过
-的画面或停止已单独授权的后继任务。
+`video-review` 完整观看所有不可变源画面、尾帧和视觉接缝，核对故事动作、身份、
+构图、连续性、对视轴、特写主导与位置变化。任一画面失败即退回虚拟制作；只有全部
+画面得到 `NO_ISSUES` 后才开放配音。
 
-#### 阶段 6：最终装配与交付
+#### 阶段 6：独立配音
+
+`dubbing` 先根据故事、剧本和已审画面编写唯一任务级
+`TASK_DIR/dubbing/voice-casting.json`，为每个实际说话者定义音色方向和阿语试听文本。
+Workflow 为每个说话者生成三个 ElevenLabs 预览，由 Codex 听取并选择后，才把唯一
+Voice ID、正式参考 WAV 和字级时间证据发布到配音部门拥有的
+`workspace/voices/voices.json` 与 `workspace/voices/<entity-id>/voice.wav`：
+
+```bash
+./scripts/repo.py run skills/dubbing/scripts/generate_elevenlabs_role_voices.py \
+  --task-dir TASK_DIR --inspect
+```
+
+随后 `dubbing` 同时读取完整 Storyboard、全部真实画面和所有执行记录，再根据实际动作、
+反应、呼吸、剪切、口型与落点决定自然短语、停顿、速度和有证据的技术时间覆盖。
+每段生成三个独立语音候选，由多模态模型按正常速度完整比较；只有被选中的候选才会
+原子发布并进入声音身份门禁。三个候选都不合格时，只能调整有界 cue 参数重新生成，
+最多三轮。精确文字、说话人、Voice ID、顺序、模式和画面不得改变。`narration` 在数字静音上加入唯一旁白；
+`non_narration` 清除生成角色声并保留切口外原生非对白声音。配音失败只重做声音，
+不得重新生成已经审查通过的画面。
+
+#### 阶段 7：完整声音与音画审查
+
+`video-review` 先盲听一次，再以正常速度完整观看两次，并与全片声音连续性比较，检查精确阿语、Voice ID、声线、节奏、
+口型/动作同步、说话人所有权和模式化声音政策。即使返回 `NO_ISSUES`，仍等待用户
+接受、修改后重做、原样重试或暂停；绝不自动重试。
+
+#### 阶段 8：最终装配与交付
 
 全部当前 Segment 都有已接受的 `video.mp4` 和匹配的 `production-record.json`，且
 用户确认装配计划后，先生成真实媒体证据：
@@ -560,9 +578,10 @@ master 必须等长并保留同步 ElevenLabs 阿语。最终放行需要两份 
 统一语速硬上限：CJK 每秒不超过 4.0 个字符，非 CJK 每秒不超过 2.6 个词，每句另
 需 0.25 秒起止余量。任何失败都阻断下游，不能作为警告跳过。
 
-JSON 只能记录资产规划/查找、provider 当前尝试、生成媒体、技术 QC/修复参数和最终
-交付清单。禁止创建第二份剧本、Storyboard JSON、旁白/声音计划、翻译追踪、Prompt
-manifest 或私有创作账本。`.pending/workflow/events.jsonl` 是唯一例外：它只保存
+JSON 只能记录视觉资产规划/查找、配音部门唯一的 `voice-casting.json` 和共享声音
+目录、provider 当前尝试、生成媒体、技术 QC/修复参数和最终交付清单。禁止创建第二份
+剧本、Storyboard JSON、重复的旁白/声音计划、翻译追踪、Prompt manifest 或私有创作
+账本。`.pending/workflow/events.jsonl` 只保存
 `action_id`、直接输入摘要、执行结果和人工决定等技术控制事实，不得复制故事、对白、
 镜头或创作计划；输入变化后旧决定自动失效。
 
@@ -577,17 +596,18 @@ arabic-short-drama/
 ├── references/                       # 全项目规范
 ├── scripts/validate_repository.py    # 仓库结构校验
 ├── src/arabic_short_drama/          # 控制内核、跨部门契约和共享基础设施
-├── skills/                           # 六个部门及其 workflow.py、Playbook 和实现
+├── skills/                           # 七个部门、八个阶段检查点及其实现
 ├── tests/unit/                       # 单元测试
 └── workspace/
-    ├── assets/                       # 跨任务共享资产库
+    ├── assets/                       # 跨任务共享视觉资产库
+    ├── voices/                       # 配音部门拥有的共享音色目录与参考 WAV
     └── tasks/                        # 制作任务
 ```
 
-`src/arabic_short_drama/` 不包含部门业务实现。中央 Workflow 只按固定注册表加载六个
-`skills/<department>/workflow.py`；配音、Seedance 和 Seedream 等单部门能力留在所属
-部门。跨部门共享的 ElevenLabs、Provider transport、媒体工具和产物契约保留在
-`src/`。
+`src/arabic_short_drama/` 不包含部门业务实现。中央 Workflow 按固定注册表加载八个
+阶段驱动；`video-review` 在配音前后复用同一部门驱动。ElevenLabs 与配音业务只在
+`skills/dubbing/`，Seedance 和 Seedream 也留在各自所属部门；只有 Provider transport、
+媒体工具和跨部门产物契约保留在 `src/`。
 
 ```text
 TASK_DIR/
@@ -595,6 +615,7 @@ TASK_DIR/
 ├── screenplay-writer/screenplay.md
 ├── direct-production-design/production-design-plan.json
 ├── previsualize-cinematography/storyboard.md
+├── dubbing/voice-casting.json
 ├── .pending/
 │   ├── virtual-production/
 │   │   ├── seedance-segment-scripts/
@@ -624,13 +645,12 @@ Provider 只读取宿主进程环境，不自动加载仓库 `.env`；不要提�
 | ElevenLabs 阿语语音 | `ELEVENLABS_API_KEY` |
 | TOS 持久化 | `STORAGE_TOS_REGION`、`STORAGE_TOS_ENDPOINT`、`STORAGE_TOS_BUCKET`、`STORAGE_TOS_ACCESS_KEY_ID`、`STORAGE_TOS_SECRET_ACCESS_KEY`、`STORAGE_TOS_KEY_PREFIX` |
 
-`ARK_BASE_URL` 必须是 HTTPS；Seedream 只接受代码声明的固定模型 ID。Voice ID、
-来源、TTS 设置和字级时间只读根
-`workspace/assets/assets.json` 的说话者资产 `voice` 记录：可视角色使用
-`type=character`，外部旁白使用无视觉字段的 `type=voice_identity`。不使用任务映射、
-环境映射或角色 sidecar。TTS 模型固定为 `eleven_multilingual_v2`；可选
+`ARK_BASE_URL` 必须是 HTTPS；Seedream 只接受代码声明的固定模型 ID。配音创作判断只读
+`TASK_DIR/dubbing/voice-casting.json`；Voice ID、来源、TTS 设置和字级时间只读配音部门
+拥有的 `workspace/voices/voices.json`。视觉资产目录不含 `voice`、声音资产或参考音频。
+TTS 模型固定为 `eleven_multilingual_v2`；可选
 `ELEVENLABS_OUTPUT_FORMAT` 必须为 `mp3_*`，缺省 `mp3_44100_128`。阿语口音由角色
-资产中的中性城市利雅得沙特音色 Prompt 约束；仅 provider TTS 渲染可增加保守注音，
+配音方案中的中性城市利雅得沙特音色 Prompt 约束；仅 provider TTS 渲染可增加保守注音，
 不改变权威台词。
 
 安全检查配置状态而不打印密钥：
@@ -638,7 +658,7 @@ Provider 只读取宿主进程环境，不自动加载仓库 `.env`；不要提�
 ```bash
 ./scripts/repo.py run skills/direct-production-design/scripts/production_design/providers/seedream.py --pretty config
 ./scripts/repo.py run skills/virtual-production/scripts/generation/seedance.py --pretty config
-./scripts/repo.py module arabic_short_drama.providers.elevenlabs --pretty config
+./scripts/repo.py run skills/dubbing/scripts/providers/elevenlabs.py --pretty config
 ```
 
 远程访问只能通过共享 Provider 模块或部门自有 Provider 适配器；所有适配器必须

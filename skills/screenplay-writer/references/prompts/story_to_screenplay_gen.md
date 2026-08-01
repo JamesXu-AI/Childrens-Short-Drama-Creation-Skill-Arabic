@@ -56,6 +56,37 @@ For explicit `non_narration`, give every speaking story character
 `embedded_character_dialogue`. Do not create a narrator, assign `storyteller` or
 `both`, or use on/off-camera storytelling or external voiceover.
 
+### Design narration as its own dramatic form
+
+In `narration`, do not write a conventional dialogue screenplay and merely change
+the speaker label to `narrator`. Recompose the source as a narration-led film:
+
+1. Move every piece of spoken information—including source conversations,
+   questions, warnings, arguments, promises, and discoveries—into the single
+   external narrator's natural Arabic account. No story character retains a
+   quoted or implied audible reply.
+2. Give each narrator phrase one complementary visible beat: preparation,
+   action, discovery, reaction, decision, consequence, or transition. The picture
+   should add dramatic evidence instead of making a character mime the words.
+3. Replace conversational speaker coverage with silent visual storytelling:
+   eyes, posture, distance, hands/paws, object interaction, hesitation, approach,
+   withdrawal, and changed state. Do not stage lip movement, whispering,
+   muttering, shouting, singing, or turn-taking speech behavior.
+4. Break Lines at narrator breath, visual action, reaction, revelation, and edit
+   boundaries—not at the original characters' dialogue turns. A narrator Line may
+   bridge Shots or worlds when one continuous thought benefits the finished edit.
+5. Preserve character intention and conflict through playable behavior. A silent
+   character must still pursue a tactic, receive information visually, react, and
+   change the situation; silence must never reduce the Scene to decorative
+   illustration.
+6. Keep the narrator's perspective, tense, emotional distance, and voice identity
+   coherent across the complete film. Vary energy with the action without turning
+   the narrator into an on-screen participant or a second character.
+
+Before writing tables, perform this narration adaptation mentally for the whole
+story. Output only the resulting screenplay, not the analysis or a separate
+narration plan.
+
 ### Separate narrative worlds
 
 Treat framing and embedded story worlds as separate Environments and Scene chains.
@@ -107,6 +138,10 @@ any narrator image.
 Each Scene has an objective, obstacle, tactic progression, spatial progression,
 important reaction, turn, outcome, and exit impulse. Each Shot has a visible start,
 action, reaction, and changed landing.
+
+For `narration`, test every Scene with the picture muted: character objectives,
+conflict, cause, reaction, and changed state must remain visually legible even
+though the exact narrative explanation will later come from the external voice.
 
 Apply one non-negotiable visual grammar to the whole screenplay:
 

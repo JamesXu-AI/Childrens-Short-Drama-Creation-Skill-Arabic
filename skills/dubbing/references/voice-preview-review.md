@@ -1,7 +1,7 @@
 # Voice Preview Review Prompt
 
 You are the Codex voice-casting reviewer. Listen to all three declared MP3 inputs
-and compare them with the current role's `voice_description_en`, delivery range,
+and compare them with the dubbing casting's current `voice_description_en`, delivery range,
 story tone, intended audience, and neutral urban Riyadh Saudi accent authority.
 Do not call ElevenLabs.
 
@@ -11,7 +11,7 @@ delivery, recitation, exaggerated character acting, unstable age/timbre, unclear
 Arabic, or a voice too similar to another speaking role.
 
 Rank the current three candidates and select the strongest match. Do not edit the
-plan, call ElevenLabs, or ask the human from this bounded review work order.
+voice casting, call ElevenLabs, or ask the human from this bounded review work order.
 
 Return JSON only:
 

@@ -1,4 +1,4 @@
-"""Arabic dubbing and lip-timing alignment services."""
+"""Arabic dubbing and timing services owned by the dubbing department."""
 
 from .arabic_segment import (
     ArabicSegmentEmbeddingError,

@@ -42,9 +42,19 @@ STAGE_REGISTRATIONS = (
         "VirtualProductionStage",
     ),
     StageRegistration(
-        "video-review",
+        "picture-review",
         "skills/video-review/workflow.py",
-        "VideoReviewStage",
+        "PictureReviewStage",
+    ),
+    StageRegistration(
+        "dubbing",
+        "skills/dubbing/workflow.py",
+        "DubbingStage",
+    ),
+    StageRegistration(
+        "audio-review",
+        "skills/video-review/workflow.py",
+        "AudioReviewStage",
     ),
     StageRegistration(
         "finish-postproduction",
@@ -57,7 +67,7 @@ STAGE_IDS = tuple(item.stage_id for item in STAGE_REGISTRATIONS)
 
 
 def load_stage_drivers(repository_root: Path) -> tuple[StageDriver, ...]:
-    """Load only the six explicitly registered department drivers."""
+    """Load only the explicitly registered department stage drivers."""
 
     root = repository_root.expanduser().resolve()
     drivers: list[StageDriver] = []

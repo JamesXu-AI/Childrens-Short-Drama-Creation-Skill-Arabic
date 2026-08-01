@@ -12,6 +12,8 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 VIRTUAL_PRODUCTION_SCRIPTS = (
     REPOSITORY_ROOT / "skills" / "virtual-production" / "scripts"
 )
+DUBBING_SCRIPTS = REPOSITORY_ROOT / "skills" / "dubbing" / "scripts"
+sys.path.insert(0, str(DUBBING_SCRIPTS))
 sys.path.insert(0, str(VIRTUAL_PRODUCTION_SCRIPTS))
 
 from build_segment_audio import (  # noqa: E402
@@ -19,7 +21,6 @@ from build_segment_audio import (  # noqa: E402
     _parse_reviewed_cue_speeds,
 )
 from generation.attempts import (  # noqa: E402
-    _finish_picture_generated_attempt,
     generate_one,
 )
 from generation.runner import (  # noqa: E402
@@ -29,6 +30,7 @@ from generation.runner import (  # noqa: E402
 from preflight_segment import (  # noqa: E402
     _require_current_asset_department_gate,
 )
+from publish_dubbing_candidate import publish_candidate  # noqa: E402
 
 from arabic_short_drama.contracts.segment import (  # noqa: E402
     SegmentRuntimeError,
@@ -73,13 +75,13 @@ def _dubbing_record() -> dict[str, object]:
 
 
 class SegmentGenerationPipelineTests(unittest.TestCase):
-    def test_preflight_blocks_stale_saudi_voice_assets(self) -> None:
+    def test_preflight_blocks_invalid_visual_assets(self) -> None:
         failed = Mock(
             returncode=1,
             stdout=json.dumps(
                 {
                     "status": "FAIL",
-                    "error": "uthman voice reference is stale",
+                    "error": "uthman identity image is stale",
                 }
             ),
             stderr="",
@@ -90,18 +92,17 @@ class SegmentGenerationPipelineTests(unittest.TestCase):
         ):
             with self.assertRaisesRegex(
                 SegmentRuntimeError,
-                "Saudi voice gate failed",
+                "Production-design asset gate failed",
             ):
                 _require_current_asset_department_gate(Path("/task"))
 
-    def test_preflight_accepts_current_saudi_voice_assets(self) -> None:
+    def test_preflight_accepts_current_visual_assets(self) -> None:
         passed = Mock(
             returncode=0,
             stdout=json.dumps(
                 {
                     "status": "PASS",
-                    "speaker_voice_count": 6,
-                    "distinct_elevenlabs_voice_count": 6,
+                    "visual_asset_count": 6,
                 }
             ),
             stderr="",
@@ -134,6 +135,58 @@ class SegmentGenerationPipelineTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             _parse_reviewed_cue_seeds(["L-013=1", "L-013=2"])
 
+    def test_reviewed_candidate_is_published_only_after_selection(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            candidate_video = root / "candidate-1.mp4"
+            candidate_video.write_bytes(b"reviewed speech candidate")
+            candidate_record = root / "candidate-1.json"
+            dubbing = _dubbing_record()
+            dubbing.update(
+                {
+                    "speech_audio_source": "elevenlabs_dubbed",
+                    "source_media_probe": {"duration_seconds": 8.0},
+                    "final_media_probe": {"duration_seconds": 8.0},
+                }
+            )
+            candidate_record.write_text(
+                json.dumps(dubbing),
+                encoding="utf-8",
+            )
+            production_record = root / "production-record.json"
+            production_record.write_text(
+                json.dumps(
+                    {
+                        "segment_id": "segment-001",
+                        "status": "PICTURE_GENERATED",
+                    }
+                ),
+                encoding="utf-8",
+            )
+            output = root / "published" / "video.mp4"
+            record_out = root / "published" / "arabic-embedding-record.json"
+
+            result = publish_candidate(
+                segment_id="segment-001",
+                candidate_index=1,
+                candidate_video=candidate_video,
+                candidate_record=candidate_record,
+                output=output,
+                record_out=record_out,
+                production_record_path=production_record,
+            )
+
+            self.assertEqual(result["status"], "PUBLISHED")
+            self.assertEqual(output.read_bytes(), candidate_video.read_bytes())
+            selected = json.loads(record_out.read_text(encoding="utf-8"))
+            self.assertEqual(selected["candidate_selection"]["candidate_index"], 1)
+            production = json.loads(production_record.read_text(encoding="utf-8"))
+            self.assertEqual(production["status"], "GENERATED")
+            self.assertEqual(
+                production["voice_identity_gate"]["status"],
+                "PENDING",
+            )
+
     def test_picture_ready_predecessor_does_not_wait_for_dubbing(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             task_dir = Path(temporary_directory)
@@ -160,102 +213,11 @@ class SegmentGenerationPipelineTests(unittest.TestCase):
             self.assertTrue(
                 _published_picture_ready(task_dir, "segment-001")
             )
-            self.assertFalse(
+            self.assertTrue(
                 _published_segment_ready(task_dir, "segment-001")
             )
 
-    def test_audio_finish_promotes_picture_without_replacing_source(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary_directory:
-            task_dir = Path(temporary_directory)
-            directory = task_dir / "segment-001"
-            directory.mkdir()
-            source = directory / "seedance-source.mp4"
-            source.write_bytes(b"immutable source")
-            (directory / "last-frame.png").write_bytes(b"tail")
-            (directory / "submission.json").write_text(
-                json.dumps({"status": "succeeded"}),
-                encoding="utf-8",
-            )
-            record = {
-                "status": "PICTURE_GENERATED",
-                "segment_id": "segment-001",
-                "provider_task_id": "provider-task",
-                "provider_attempt_id": "segment-001__attempt-0001",
-                "segment_prompt_sha256": "prompt-sha",
-                "seedance_execution_plan_sha256": "execution-sha",
-                "operation": "multimodal_reference",
-                "narration_mode": "non_narration",
-                "prompt_audit": {
-                    "contract": SEEDANCE_PROMPT_INTERNAL_AUDIT_CONTRACT,
-                    "status": "PASS",
-                    "prompt_sha256": "prompt-sha",
-                },
-                "quality_reset": None,
-                "request_sha256": "request-sha",
-                "seedance_source_path": "seedance-source.mp4",
-                "seedance_source_bytes": source.stat().st_size,
-                "seedance_source_sha256": hashlib.sha256(
-                    source.read_bytes()
-                ).hexdigest(),
-            }
-            (directory / "production-record.json").write_text(
-                json.dumps(record),
-                encoding="utf-8",
-            )
-            segment = {
-                "generation_task_id": "segment-001",
-                "narration_mode": "non_narration",
-                "script_sha256": "prompt-sha",
-                "execution_plan_sha256": "execution-sha",
-                "operation": "multimodal_reference",
-                "execution_plan": {"quality_reset": None},
-                "audio_policy": {
-                    "seedance_audio_mode": (
-                        "original_audio_dialogue_replacement"
-                    ),
-                    "dialogue_source": "elevenlabs_final",
-                },
-            }
-            submission = {
-                "status": "succeeded",
-                "attempt_number": 1,
-                "provider_task_id": "provider-task",
-                "request_sha256": "request-sha",
-            }
-
-            def fake_embed(**kwargs):
-                Path(kwargs["output_video"]).write_bytes(b"dubbed")
-                return _dubbing_record()
-
-            with (
-                patch(
-                    "generation.attempts.embed_arabic_segment",
-                    side_effect=fake_embed,
-                ),
-                patch(
-                    "generation.attempts._probe_media",
-                    return_value={"duration_seconds": 15.0},
-                ),
-            ):
-                result = _finish_picture_generated_attempt(
-                    segment,
-                    task_dir=task_dir,
-                    directory=directory,
-                    submission=submission,
-                    request_timeout=60,
-                )
-
-            updated = json.loads(
-                (directory / "production-record.json").read_text(
-                    encoding="utf-8"
-                )
-            )
-            self.assertEqual(updated["status"], "GENERATED")
-            self.assertFalse((directory / "submission.json").exists())
-            self.assertEqual(source.read_bytes(), b"immutable source")
-            self.assertEqual(result["provider_attempt_id"], "segment-001__attempt-0001")
-
-    def test_audio_resume_does_not_repeat_provider_preflight(self) -> None:
+    def test_generate_one_reuses_published_picture_without_audio(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             task_dir = Path(temporary_directory)
             directory = (
@@ -266,24 +228,31 @@ class SegmentGenerationPipelineTests(unittest.TestCase):
                 / "segment-002"
             )
             directory.mkdir(parents=True)
+            source = directory / "seedance-source.mp4"
+            source.write_bytes(b"immutable picture")
+            (directory / "last-frame.png").write_bytes(b"tail")
             (directory / "production-record.json").write_text(
                 json.dumps(
                     {
                         "status": "PICTURE_GENERATED",
-                        "request_sha256": "request-sha",
-                    }
-                ),
-                encoding="utf-8",
-            )
-            (directory / "submission.json").write_text(
-                json.dumps(
-                    {
-                        "status": "succeeded",
-                        "generation_task_id": "segment-002",
+                        "segment_id": "segment-002",
                         "provider_task_id": "provider-task",
+                        "provider_attempt_id": "segment-002__attempt-0001",
+                        "attempt_number": 1,
                         "segment_prompt_sha256": "prompt-sha",
                         "seedance_execution_plan_sha256": "execution-sha",
-                        "request_sha256": "request-sha",
+                        "operation": "multimodal_reference",
+                        "quality_reset": None,
+                        "prompt_audit": {
+                            "contract": SEEDANCE_PROMPT_INTERNAL_AUDIT_CONTRACT,
+                            "status": "PASS",
+                            "prompt_sha256": "prompt-sha",
+                        },
+                        "seedance_source_path": "seedance-source.mp4",
+                        "seedance_source_bytes": source.stat().st_size,
+                        "seedance_source_sha256": hashlib.sha256(
+                            source.read_bytes()
+                        ).hexdigest(),
                     }
                 ),
                 encoding="utf-8",
@@ -292,16 +261,11 @@ class SegmentGenerationPipelineTests(unittest.TestCase):
                 "generation_task_id": "segment-002",
                 "script_sha256": "prompt-sha",
                 "execution_plan_sha256": "execution-sha",
+                "operation": "multimodal_reference",
+                "execution_plan": {"quality_reset": None},
             }
 
-            with (
-                patch("generation.attempts.preflight_segment") as preflight,
-                patch("generation.attempts.request_payload") as request,
-                patch(
-                    "generation.attempts._finish_picture_generated_attempt",
-                    return_value={"status": "succeeded"},
-                ) as finish,
-            ):
+            with patch("generation.attempts.preflight_segment") as preflight:
                 result = generate_one(
                     segment,
                     task_dir=task_dir,
@@ -312,10 +276,10 @@ class SegmentGenerationPipelineTests(unittest.TestCase):
                     request_timeout=300,
                 )
 
-            self.assertEqual(result, {"status": "succeeded"})
+            self.assertEqual(result["status"], "succeeded")
+            self.assertEqual(result["segment_id"], "segment-002")
+            self.assertFalse((directory / "video.mp4").exists())
             preflight.assert_not_called()
-            request.assert_not_called()
-            finish.assert_called_once()
 
 
 if __name__ == "__main__":

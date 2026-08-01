@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create and gate one distinct Saudi-Arabic ElevenLabs voice per speaker asset."""
+"""Create and gate one distinct Saudi-Arabic voice per dubbed speaker."""
 
 from __future__ import annotations
 
@@ -13,7 +13,17 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from production_design.contract import load_production_design_plan
+from providers import elevenlabs
+from voice_casting import (
+    REPOSITORY_ROOT,
+    VOICE_CATALOG_RELATIVE_PATH,
+    VOICE_MEDIA_RELATIVE_PATH,
+    VoiceCastingError,
+    elevenlabs_voice_map,
+    empty_voice_catalog,
+    load_voice_casting,
+    load_voice_catalog,
+)
 from voice_reference_generation import (
     VoiceAuthorityError,
     _brief,
@@ -23,15 +33,6 @@ from voice_reference_generation import (
     validate_voice_authority,
 )
 
-from arabic_short_drama.contracts.asset_catalog import (
-    ASSET_CATALOG_RELATIVE_PATH,
-    elevenlabs_voice_map,
-    load_asset_catalog,
-)
-from arabic_short_drama.contracts.role_scope import (
-    load_character_performance_map,
-)
-from arabic_short_drama.contracts.screenplay import load_screenplay_file
 from arabic_short_drama.core.arabic_pronunciation import (
     ACCENT_LOCK_PHRASE,
     ACCENT_PROFILE_ID,
@@ -48,13 +49,9 @@ from arabic_short_drama.core.json_io import (
     load_json_object,
     write_json_atomic,
 )
-from arabic_short_drama.core.paths import ProjectPaths
 from arabic_short_drama.core.project_context import load_project_context
-from arabic_short_drama.core.validation import StoryVideoError
-from arabic_short_drama.providers import elevenlabs
 from arabic_short_drama.providers import runtime as provider_runtime
 
-REPOSITORY_ROOT = ProjectPaths.resolve(Path(__file__)).repository_root
 TTS_VOICE_SETTINGS = {
     "stability": 0.72,
     "similarity_boost": 0.86,
@@ -88,34 +85,15 @@ def _voice_name(entity_id: str) -> str:
 
 
 def _load_plan(task_root: Path) -> dict[str, Any]:
-    performance = load_character_performance_map(task_root)
-    screenplay = load_screenplay_file(task_root / "screenplay-writer" / "screenplay.md")
-    return load_production_design_plan(
-        task_root,
-        performance=performance,
-        screenplay=screenplay,
-    )
+    return load_voice_casting(task_root)
 
 
 def _speaking_characters(task_root: Path) -> list[dict[str, Any]]:
     plan = _load_plan(task_root)
-    visual_identity_ids = {
-        character["entity_id"] for character in plan["characters"]
-    }
-    characters = [
-        {
-            **voice_identity,
-            "_catalog_asset_type": (
-                "character"
-                if voice_identity["entity_id"] in visual_identity_ids
-                else "voice_identity"
-            ),
-        }
-        for voice_identity in plan["voice_identities"]
-    ]
+    characters = list(plan["voices"])
     for character in characters:
         entity_id = character["entity_id"]
-        text = character["voice_sample_text_en"]
+        text = character["voice_sample_text_ar"]
         description = character["voice_description_en"]
         if not ARABIC_RE.search(text) or LATIN_RE.search(text):
             raise RoleVoiceGenerationError(
@@ -165,29 +143,24 @@ def _voice_design_prompt(character: dict[str, Any]) -> str:
 
 
 def _load_catalog_voice_bindings(task_root: Path) -> dict[str, str]:
+    del task_root
     try:
-        catalog = load_asset_catalog(
-            task_root,
-            repository_root=REPOSITORY_ROOT,
-        )
-        return elevenlabs_voice_map(catalog)
-    except StoryVideoError as exc:
+        return elevenlabs_voice_map(load_voice_catalog())
+    except VoiceCastingError as exc:
+        if not (REPOSITORY_ROOT / VOICE_CATALOG_RELATIVE_PATH).exists():
+            return {}
         raise RoleVoiceGenerationError(str(exc)) from exc
 
 
 def _load_catalog_character_voice(entity_id: str) -> dict[str, Any]:
     try:
-        catalog = load_asset_catalog(
-            REPOSITORY_ROOT,
-            repository_root=REPOSITORY_ROOT,
-        )
-    except StoryVideoError as exc:
+        catalog = load_voice_catalog()
+    except VoiceCastingError as exc:
         raise RoleVoiceGenerationError(str(exc)) from exc
-    asset = catalog["assets"].get(entity_id)
-    voice = asset.get("voice") if isinstance(asset, dict) else None
+    voice = catalog["voices"].get(entity_id)
     if not isinstance(voice, dict):
         raise RoleVoiceGenerationError(
-            f"Shared asset catalog lacks voice authority for {entity_id}"
+            f"Dubbing voice catalog lacks voice authority for {entity_id}"
         )
     return voice
 
@@ -264,40 +237,23 @@ def _update_catalog_voice(
     description: str,
     uri: str,
     generation: dict[str, Any],
-    expected_asset_type: str,
 ) -> None:
-    catalog_path = REPOSITORY_ROOT / ASSET_CATALOG_RELATIVE_PATH
-    catalog = load_json_object(
-        catalog_path,
-        label="shared asset catalog",
-        error_type=RoleVoiceGenerationError,
-    )
-    assets = catalog.get("assets")
-    if not isinstance(assets, dict):
-        raise RoleVoiceGenerationError("Shared asset catalog lacks an assets object")
-    asset = assets.get(entity_id)
-    if asset is None:
-        if expected_asset_type != "voice_identity":
-            raise RoleVoiceGenerationError(
-                f"Shared asset catalog lacks visual character {entity_id}"
-            )
-        asset = {
-            "type": "voice_identity",
-            "description_en": description,
-        }
-        assets[entity_id] = asset
-    if not isinstance(asset, dict) or asset.get("type") != expected_asset_type:
-        raise RoleVoiceGenerationError(
-            f"Shared asset catalog requires {entity_id} to be "
-            f"{expected_asset_type}, found "
-            f"{asset.get('type') if isinstance(asset, dict) else type(asset).__name__}"
+    catalog_path = REPOSITORY_ROOT / VOICE_CATALOG_RELATIVE_PATH
+    if catalog_path.exists():
+        catalog = load_json_object(
+            catalog_path,
+            label="dubbing voice catalog",
+            error_type=RoleVoiceGenerationError,
         )
-    if asset["type"] == "voice_identity":
-        asset["description_en"] = description
-    asset["voice"] = {
+    else:
+        catalog = empty_voice_catalog()
+    voices = catalog.get("voices")
+    if not isinstance(voices, dict):
+        raise RoleVoiceGenerationError("Dubbing voice catalog lacks a voices object")
+    voices[entity_id] = {
         "description_en": description,
         "reference": {
-            "path": (f"workspace/assets/characters/{entity_id}/voice.wav"),
+            "path": f"workspace/voices/{entity_id}/voice.wav",
             "uri": uri,
         },
         "generation": generation,
@@ -313,13 +269,13 @@ def _generate_reference(
     timeout: int,
 ) -> dict[str, Any]:
     entity_id = character["entity_id"]
-    folder = REPOSITORY_ROOT / "workspace/assets/characters" / entity_id
+    folder = REPOSITORY_ROOT / VOICE_MEDIA_RELATIVE_PATH / entity_id
     target = folder / "voice.wav"
     with tempfile.TemporaryDirectory(
         prefix=f"elevenlabs-{entity_id}-"
     ) as temporary_dir:
         result = elevenlabs.synthesize_arabic_speech(
-            exact_text=character["voice_sample_text_en"],
+            exact_text=character["voice_sample_text_ar"],
             voice_id=voice_id,
             speed=float(TTS_VOICE_SETTINGS["speed"]),
             voice_settings=TTS_VOICE_SETTINGS,
@@ -331,7 +287,7 @@ def _generate_reference(
         duration = _normalize_to_contract(source, staged)
         words = _alignment_words(
             result["alignment"],
-            exact_text=character["voice_sample_text_en"],
+            exact_text=character["voice_sample_text_ar"],
             tts_text=result["tts_text"],
         )
         if words[-1]["end_seconds"] > duration + 0.02:
@@ -375,7 +331,6 @@ def _generate_reference(
         description=character["voice_description_en"],
         uri=uri,
         generation=brief,
-        expected_asset_type=character["_catalog_asset_type"],
     )
     return {
         "entity_id": entity_id,
@@ -399,7 +354,7 @@ def _existing_reference_result(
         character,
         expected_voice_id=voice_id,
     )
-    target = REPOSITORY_ROOT / "workspace/assets/characters" / entity_id / "voice.wav"
+    target = REPOSITORY_ROOT / VOICE_MEDIA_RELATIVE_PATH / entity_id / "voice.wav"
     voice = _load_catalog_character_voice(entity_id)
     brief = voice["generation"]
     wav_evidence = _wav_evidence(target)
@@ -445,7 +400,7 @@ def _validate_elevenlabs_voice_brief(
             "accent Prompt"
         )
     pronunciation = compile_arabic_tts_text(
-        character["voice_sample_text_en"],
+        character["voice_sample_text_ar"],
         grammatical_gender=GRAMMATICAL_GENDER_POLICY,
         context=f"{entity_id} voice-reference gate",
     )
@@ -466,7 +421,7 @@ def _validate_elevenlabs_voice_brief(
     provider = brief.get("elevenlabs")
     if not isinstance(provider, dict):
         raise RoleVoiceGenerationError(
-            f"{entity_id} asset voice lacks ElevenLabs provider provenance"
+            f"{entity_id} dubbing voice lacks ElevenLabs provider provenance"
         )
     voice_design = provider.get("voice_design")
     expected_labels = {
@@ -503,7 +458,7 @@ def _validate_elevenlabs_voice_brief(
     }
     if observed_provider != expected_provider:
         raise RoleVoiceGenerationError(
-            f"{entity_id} asset voice lacks the current Multilingual v2, "
+            f"{entity_id} dubbing voice lacks the current Multilingual v2, "
             "Saudi accent, masculine pronunciation, or stable-settings evidence"
         )
     return voice_design
@@ -517,7 +472,7 @@ def validate_role_voice_assets(task_root: Path) -> dict[str, Any]:
     missing = set(expected) - set(mapping)
     if missing:
         raise RoleVoiceGenerationError(
-            "workspace/assets/assets.json must assign an ElevenLabs voice ID to "
+            "workspace/voices/voices.json must assign an ElevenLabs voice ID to "
             f"every speaking character: missing={sorted(missing)}"
         )
     task_voice_ids = [mapping[entity_id] for entity_id in expected]
@@ -542,7 +497,7 @@ def validate_role_voice_assets(task_root: Path) -> dict[str, Any]:
         )
     return {
         "status": "PASS",
-        "department": "direct-production-design",
+        "department": "dubbing",
         "language": "ar-SA",
         "tts_model_id": TTS_MODEL_ID,
         "accent_profile_id": ACCENT_PROFILE_ID,
@@ -551,7 +506,7 @@ def validate_role_voice_assets(task_root: Path) -> dict[str, Any]:
         "language_code_sent": False,
         "tts_voice_settings": TTS_VOICE_SETTINGS,
         "voice_catalog_path": str(
-            REPOSITORY_ROOT / ASSET_CATALOG_RELATIVE_PATH
+            REPOSITORY_ROOT / VOICE_CATALOG_RELATIVE_PATH
         ),
         "speaker_count": len(expected),
         "distinct_voice_id_count": len(set(task_voice_ids)),
@@ -631,7 +586,7 @@ def generate_role_voice_previews(
     character = characters[entity_id]
     design_prompt = _voice_design_prompt(character)
     preview_pronunciation = compile_arabic_tts_text(
-        character["voice_sample_text_en"],
+        character["voice_sample_text_ar"],
         grammatical_gender=GRAMMATICAL_GENDER_POLICY,
         context=f"{entity_id} Voice Design preview",
     )
@@ -665,7 +620,7 @@ def generate_role_voice_previews(
     metadata = {
         "contract": ELEVENLABS_VOICE_DESIGN_REVIEW_CONTRACT,
         "status": "AWAITING_SELECTION",
-        "department": "direct-production-design",
+        "department": "dubbing",
         "task_root": str(task_root),
         "entity_id": entity_id,
         "current_voice_id": _load_catalog_voice_bindings(task_root).get(
@@ -678,7 +633,7 @@ def generate_role_voice_previews(
         "character_cost": designed["character_cost"],
         "voice_description": character["voice_description_en"],
         "voice_design_prompt": design_prompt,
-        "preview_text": character["voice_sample_text_en"],
+        "preview_text": character["voice_sample_text_ar"],
         "preview_tts_text": preview_pronunciation["tts_text"],
         "preview_tts_text_sha256": preview_pronunciation[
             "tts_text_sha256"
@@ -744,7 +699,7 @@ def select_role_voice_preview(
         )
     character = characters[entity_id]
     preview_pronunciation = compile_arabic_tts_text(
-        character["voice_sample_text_en"],
+        character["voice_sample_text_ar"],
         grammatical_gender=GRAMMATICAL_GENDER_POLICY,
         context=f"{entity_id} Voice Design selection",
     )
@@ -752,7 +707,7 @@ def select_role_voice_preview(
         selection.get("voice_design_prompt") != _voice_design_prompt(character)
         or selection.get("model_id")
         != elevenlabs.DEFAULT_VOICE_DESIGN_MODEL_ID
-        or selection.get("preview_text") != character["voice_sample_text_en"]
+        or selection.get("preview_text") != character["voice_sample_text_ar"]
         or selection.get("preview_tts_text")
         != preview_pronunciation["tts_text"]
         or selection.get("preview_tts_text_sha256")
@@ -764,7 +719,7 @@ def select_role_voice_preview(
         != ARABIC_PRONUNCIATION_CONTRACT
     ):
         raise RoleVoiceGenerationError(
-            "Voice Design selection is stale against the current asset Prompt"
+            "Voice Design selection is stale against the current dubbing casting"
         )
     previews = selection.get("previews")
     if not isinstance(previews, list) or len(previews) != 3:

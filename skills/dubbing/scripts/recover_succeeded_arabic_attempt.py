@@ -5,30 +5,42 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
-from generation import seedance
-from generation.attempts import _completed_result
-from generation.common import SegmentGenerationError, read_json, write_json
-from generation.dubbing import embed_arabic_segment
-from generation.requests import discover_segments, request_payload
-from generation.reset import _probe_media
+REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
+VIRTUAL_PRODUCTION_SCRIPTS = (
+    REPOSITORY_ROOT / "skills" / "virtual-production" / "scripts"
+)
+if str(VIRTUAL_PRODUCTION_SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(VIRTUAL_PRODUCTION_SCRIPTS))
 
-from arabic_short_drama.contracts.segment import (
+from dubbing import embed_arabic_segment  # noqa: E402
+from generation import seedance  # noqa: E402
+from generation.attempts import _completed_result  # noqa: E402
+from generation.common import (  # noqa: E402
+    SegmentGenerationError,
+    read_json,
+    write_json,
+)
+from generation.requests import discover_segments, request_payload  # noqa: E402
+from generation.reset import _probe_media  # noqa: E402
+
+from arabic_short_drama.contracts.segment import (  # noqa: E402
     dubbing_audio_policy_is_current,
     sha256_file,
     sha256_json,
 )
-from arabic_short_drama.core.arabic_pronunciation import (
+from arabic_short_drama.core.arabic_pronunciation import (  # noqa: E402
     has_current_arabic_pronunciation_contract,
 )
-from arabic_short_drama.core.contract_ids import (
+from arabic_short_drama.core.contract_ids import (  # noqa: E402
     GENERATED_SEGMENT_PRODUCTION_RECORD_CONTRACT,
     VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONTRACT,
 )
-from arabic_short_drama.core.project_context import load_project_context
-from arabic_short_drama.core.project_domain import SPEECH_AUDIO_SOURCE
-from arabic_short_drama.providers import runtime as provider_runtime
+from arabic_short_drama.core.project_context import load_project_context  # noqa: E402
+from arabic_short_drama.core.project_domain import SPEECH_AUDIO_SOURCE  # noqa: E402
+from arabic_short_drama.providers import runtime as provider_runtime  # noqa: E402
 
 
 def recover(

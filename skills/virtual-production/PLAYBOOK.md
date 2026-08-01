@@ -1,10 +1,11 @@
 # Virtual Production
 
-Read the repository [Arabic Short Drama Production Standard](../../references/arabic-short-drama-production-standard.md), the [Storyboard Contract](../previsualize-cinematography/references/storyboard-contract.md), the generation-time [Seedance 2.0 Prompt Authoring Contract](references/seedance-2-prompt-authoring-contract.md), [Engineered Prompt Guidance](references/natural-language-seedance-prompt.md), [Seedance Prompting Contract](references/seedance-2-prompt-guide-contract.md), the department's separate internal [Prompt Audit Contract](references/seedance-2-prompt-audit-contract.md), and the internal [ElevenLabs Segment Audio Contract](references/elevenlabs-segment-audio-contract.md).
+Read the repository [Arabic Short Drama Production Standard](../../references/arabic-short-drama-production-standard.md), the [Storyboard Contract](../previsualize-cinematography/references/storyboard-contract.md), the generation-time [Seedance 2.0 Prompt Authoring Contract](references/seedance-2-prompt-authoring-contract.md), [Engineered Prompt Guidance](references/natural-language-seedance-prompt.md), [Seedance Prompting Contract](references/seedance-2-prompt-guide-contract.md), and the department's separate internal [Prompt Audit Contract](references/seedance-2-prompt-audit-contract.md).
 
-This department owns `workflow.py`, `scripts/generation/seedance.py`, and
-`scripts/generation/dubbing/`. They may depend on shared contracts, Provider
-transport, and ElevenLabs; the shared package must not contain their algorithms.
+This department owns `workflow.py` and `scripts/generation/seedance.py`. It
+delivers immutable generated picture sources and never generates, mixes, reviews,
+or accepts final narration/dialogue. Post-picture speech belongs only to
+`skills/dubbing/`.
 
 ## Authority
 
@@ -121,12 +122,11 @@ Preflight one Segment:
   --segment-script TASK_DIR/.pending/virtual-production/seedance-segment-scripts/segment-NNN.md
 ```
 
-Preflight first reruns the asset department's complete production-design gate.
-It must block before any Seedance request when a speaking role lacks a current
-Voice Design provenance binding for the neutral urban Riyadh Saudi Prompt,
-distinct Voice ID, Multilingual v2 reference, masculine pronunciation policy,
-or stable voice settings. Existing audio made under an older Prompt is stale;
-do not relabel it as compliant.
+Preflight first reruns the asset department's visual-only production-design gate.
+It blocks a Seedance request for missing or stale character, role-group, Location,
+prop, costume, or appearance-state images. Voice casting and Voice ID validation do
+not run here: after the complete picture set passes review, the dubbing department
+creates and validates those authorities before any final speech is generated.
 
 Only after that first full gate passes, begin the human-in-the-loop phase and
 generate after the human approves that exact Segment Prompt:
@@ -143,38 +143,16 @@ source, and reject any returned Seedance audio stream. For `non_narration`, subm
 retain the untouched provider result as `seedance-source.mp4` in the published
 Segment directory,
 and publish `PICTURE_GENERATED` as soon as that source plus its provider last
-frame pass technical probing. This picture-ready state is not an accepted
-Segment: it exists so virtual production can review the actual picture and tail
-immediately. After that direct picture review returns `NO_ISSUES`, a different
-Segment process may submit the reviewed successor while the current Segment
-continues its ElevenLabs build and audio gates. Use Segment-scoped execution
-locks; never run two provider or audio jobs for the same Segment.
+frame pass technical probing. Generate every current Storyboard Segment before
+the formal picture-review stage opens. The source, last frame, and technical
+record are the complete handoff; do not create `video.mp4`, an Arabic embedding
+record, voice gate, narration, dialogue replacement, or final mix here.
 
-For a `narration` Segment, add exact ElevenLabs narration over digital silence
-without inventing ambience, action effects, Foley, or music. For a
-`non_narration` Segment, remove only detected generated-speech intervals with
-bounded edge padding,
-verify the cleaned background contains no speech, preserve the original Seedance audio
-unchanged outside the cuts, hard-mute the complete mixed Seedance track inside
-every cut with short boundary fades, and
-derive a pronunciation-only `tts_text` from immutable Storyboard `exact_text`;
-insert the resulting ElevenLabs Arabic at natural phrase boundaries. The
-derived text may add only approved tashkeel and must strip back exactly to the
-Storyboard text. ElevenLabs is forbidden for ambience, action sound, Foley, animal
-sounds, or music. Do not queue an unreviewed successor or postpone the current
-audio build; only the reviewed picture-to-next-picture overlap above is allowed.
-Then
-review the complete dubbed clip with
-sound and its incoming seam. Before the Segment can be
-accepted or handed to postproduction, run the approved-reference voice-identity
-gate for every dialogue cue,
-then explicitly listen for the same timbre, register, age, texture, accent, pace,
-and energy. Missing evidence or any voice-identity failure blocks acceptance and
-postproduction, but does not invalidate an already reviewed Seedance picture or
-stop its successor's Seedance provider job. If only dubbing fails, retain the
-picture-ready source and retry audio without creating a new provider attempt. A
-failed picture gets a new provider attempt; never rewrite the approved story
-silently during generation.
+After all sources exist, `video-review` watches every complete immutable picture
+and last frame. Only when the entire set receives picture `NO_ISSUES` may the
+separate `dubbing` department inspect the complete Storyboard, actual video
+execution, and production records and build final Arabic speech. An audio-only
+failure never causes this department to resubmit Seedance.
 
 ## Stop conditions
 
@@ -182,5 +160,6 @@ Stop and return upstream when Storyboard and screenplay disagree, reference medi
 cannot represent the required visible cast, a narrator transition lacks a concrete
 performance bridge, exact speech cannot fit naturally, the prompt would need to
 invent story information, the eyeline axis or position-change exception is
-ambiguous, close-up dominance would be lost, or a predecessor attempt has not
-passed the direct picture review required for successor continuity.
+ambiguous, close-up dominance would be lost, or a generated source fails technical
+picture probing. Picture-semantic defects discovered after the complete set exists
+return here from `picture-review`; sound defects never do.

@@ -26,7 +26,6 @@ IMAGE_DECISION_FLAGS = frozenset(
         "--codex-reject-generated-visual-asset",
     }
 )
-VOICE_DECISION_FLAGS = frozenset({"--preview-index"})
 
 
 def _event_result(event: dict[str, Any]) -> dict[str, Any]:
@@ -67,7 +66,7 @@ def _decision_arguments(
 
 class ProductionDesignStage(BaseStage):
     stage_id = "production-design"
-    title = "Assets and voices"
+    title = "Visual production design"
     playbook = "skills/direct-production-design/PLAYBOOK.md"
 
     def _prompt(self, context: WorkflowContext, name: str) -> Path:
@@ -101,6 +100,30 @@ class ProductionDesignStage(BaseStage):
             message="Codex must judge which asset authority needs repair.",
             action=action,
         )
+
+    def _provider_step(
+        self,
+        context: WorkflowContext,
+        *,
+        message: str,
+        gates: tuple[Any, ...] = (),
+        **action_fields: Any,
+    ) -> tuple[dict[str, Any] | None, StageAssessment | None]:
+        action = self.action(
+            context,
+            kind=ActionKind.PROVIDER_ACTION,
+            **action_fields,
+        )
+        completed = context.action_completed(action.action_id, action.input_digest)
+        if completed is None:
+            return None, self.stopped(
+                state=WorkflowState.WAITING_FOR_PROVIDER,
+                reason_code=action_fields["reason_code"],
+                message=message,
+                action=action,
+                gates=gates,
+            )
+        return completed, None
 
     def _decision_step(
         self,
@@ -169,10 +192,9 @@ class ProductionDesignStage(BaseStage):
                 action=invalid,
             )
 
-        execute = self.action(
+        return self._provider_step(
             context,
             action_id=f"production-design.execute.{_event_token(decision)}",
-            kind=ActionKind.PROVIDER_ACTION,
             summary="Execute exactly the command arguments selected by Codex.",
             reason_code="CODEX_ASSET_DECISION_READY",
             inputs=(prompt, plan, *review_inputs),
@@ -182,145 +204,7 @@ class ProductionDesignStage(BaseStage):
                 *command_prefix,
                 *arguments,
             ),
-        )
-        completed = context.action_completed(execute.action_id, execute.input_digest)
-        if completed is None:
-            return None, self.stopped(
-                state=WorkflowState.WAITING_FOR_PROVIDER,
-                reason_code="CODEX_ASSET_DECISION_READY",
-                message="Codex made the decision; its bounded execution is ready.",
-                action=execute,
-            )
-        return completed, None
-
-    def _voice_step(
-        self,
-        context: WorkflowContext,
-        *,
-        story: Path,
-        screenplay: Path,
-        plan: Path,
-        catalog: Path,
-        task_arg: str,
-        gate,
-    ) -> StageAssessment:
-        script = (
-            "skills/direct-production-design/scripts/"
-            "generate_elevenlabs_role_voices.py"
-        )
-        prompt = self._prompt(context, "voice-preview-review.md")
-        inspect = self.action(
-            context,
-            action_id="production-design.inspect-role-voices",
-            kind=ActionKind.LOCAL_COMMAND,
-            summary="Find the next speaking role needing a reviewed voice.",
-            reason_code="ROLE_VOICE_INSPECTION_REQUIRED",
-            inputs=(prompt, plan, catalog),
-            command=context.public_command(script, "--task-dir", task_arg, "--inspect"),
-            safe_to_execute=True,
-        )
-        inspected = context.action_completed(inspect.action_id, inspect.input_digest)
-        if inspected is None:
-            return self.stopped(
-                state=WorkflowState.READY,
-                reason_code="ROLE_VOICE_INSPECTION_REQUIRED",
-                message="Voice inspection is ready; it makes no casting decision.",
-                action=inspect,
-                gates=(gate,),
-            )
-        result = _event_result(inspected)
-        entity_id = result.get("entity_id")
-        if result.get("status") != "PREVIEW_REQUIRED" or not isinstance(
-            entity_id, str
-        ):
-            return self._repair(
-                context,
-                story=story,
-                screenplay=screenplay,
-                plan=plan,
-                catalog=catalog,
-                error=result,
-                suffix="voice-inspection",
-            )
-
-        preview_root = (
-            context.task_dir
-            / ".pending"
-            / "direct-production-design"
-            / "voice-previews"
-            / f"{entity_id}-{_event_token(inspected)}"
-        )
-        selection = preview_root / "selection.json"
-        preview_paths = tuple(
-            preview_root / f"{entity_id}-candidate-{index}.mp3"
-            for index in (1, 2, 3)
-        )
-        preview = self.action(
-            context,
-            action_id=f"production-design.preview-role-voice.{_event_token(inspected)}",
-            kind=ActionKind.PROVIDER_ACTION,
-            summary=f"Generate three Voice Design previews for {entity_id}.",
-            reason_code="ROLE_VOICE_PREVIEWS_REQUIRED",
-            inputs=(prompt, plan, catalog),
-            outputs=(*preview_paths, selection),
-            command=context.public_command(
-                script,
-                "--task-dir",
-                task_arg,
-                "--preview-only",
-                "--entity-id",
-                entity_id,
-                "--preview-dir",
-                context.display_path(preview_root),
-            ),
-        )
-        previewed = context.action_completed(preview.action_id, preview.input_digest)
-        if previewed is None:
-            return self.stopped(
-                state=WorkflowState.WAITING_FOR_PROVIDER,
-                reason_code="ROLE_VOICE_PREVIEWS_REQUIRED",
-                message="The role is ready for three bounded voice previews.",
-                action=preview,
-                gates=(gate,),
-            )
-
-        completed, stopped = self._decision_step(
-            context,
-            source_event=previewed,
-            prompt=prompt,
-            plan=plan,
-            catalog=catalog,
-            script=script,
-            command_prefix=(
-                "--task-dir",
-                task_arg,
-                "--select-preview",
-                context.display_path(selection),
-            ),
-            allowed_flags=VOICE_DECISION_FLAGS,
-            summary=f"Listen to all three {entity_id} previews and select one.",
-            review_inputs=(selection, *preview_paths),
-            outputs=(
-                catalog,
-                selection,
-                context.repository_root
-                / "workspace"
-                / "assets"
-                / "characters"
-                / entity_id
-                / "voice.wav",
-            ),
-        )
-        if stopped is not None:
-            return stopped
-        return self._repair(
-            context,
-            story=story,
-            screenplay=screenplay,
-            plan=plan,
-            catalog=catalog,
-            error=_event_result(completed or {}),
-            suffix="voice-selection",
+            message="Codex made the decision; its bounded execution is ready.",
         )
 
     def assess(self, context: WorkflowContext):
@@ -400,10 +284,9 @@ class ProductionDesignStage(BaseStage):
         if result.get("status") == "PASS" and (
             not catalog.is_file() or result.get("generated_visual_state_path")
         ):
-            build = self.action(
+            built, stopped = self._provider_step(
                 context,
                 action_id="production-design.build-assets",
-                kind=ActionKind.PROVIDER_ACTION,
                 summary="Build unresolved assets from the Codex-authored plan.",
                 reason_code="ASSET_CATALOG_BUILD_REQUIRED",
                 inputs=(author_prompt, plan),
@@ -415,15 +298,10 @@ class ProductionDesignStage(BaseStage):
                     "--max-workers",
                     "4",
                 ),
+                message="The plan is ready for one bounded asset build.",
             )
-            built = context.action_completed(build.action_id, build.input_digest)
-            if built is None:
-                return self.stopped(
-                    state=WorkflowState.WAITING_FOR_PROVIDER,
-                    reason_code="ASSET_CATALOG_BUILD_REQUIRED",
-                    message="The plan is ready for one bounded asset build.",
-                    action=build,
-                )
+            if stopped is not None:
+                return stopped
             current = built
 
         for _ in range(8):
@@ -486,21 +364,6 @@ class ProductionDesignStage(BaseStage):
         )
         if gate.status == "PASS":
             return self.passed(gates=(gate,))
-
-        error = str(gate.details.get("error", ""))
-        if any(
-            marker in error.casefold()
-            for marker in ("voice", "elevenlabs", "speaker")
-        ):
-            return self._voice_step(
-                context,
-                story=story,
-                screenplay=screenplay,
-                plan=plan,
-                catalog=catalog,
-                task_arg=task_arg,
-                gate=gate,
-            )
 
         return self._repair(
             context,

@@ -1,9 +1,4 @@
-"""Load the single, strict production-design asset catalog.
-
-The catalog is the only shared asset and voice authority. Reusable voice
-generation evidence lives inside its visual-character or voice-only identity
-record rather than in sidecars.
-"""
+"""Load the single, strict visual production-design asset catalog."""
 
 from __future__ import annotations
 
@@ -15,7 +10,6 @@ from urllib.parse import urlsplit
 
 from arabic_short_drama.core.contract_ids import (
     PRODUCTION_DESIGN_ASSETS_CONTRACT,
-    VOICE_GENERATION_AUTHORITY_CONTRACT,
 )
 from arabic_short_drama.core.json_io import load_json_object
 from arabic_short_drama.core.paths import ProjectPaths
@@ -34,9 +28,7 @@ ASSET_TYPES = frozenset(
         "costume",
         "prop",
         "location_master",
-        "sound",
         "ensemble_roster",
-        "voice_identity",
     }
 )
 ASSET_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
@@ -76,21 +68,11 @@ LOCATION_MASTER_ASSET_KEYS = COMMON_ASSET_KEYS | {
     "independent_performer_asset_ids",
     "fixed_set_elements_en",
 }
-SOUND_ASSET_KEYS = frozenset(
-    {
-        "type",
-        "description_en",
-        "sound_role",
-        "owner_character_id",
-        "audio",
-    }
-)
 ASSET_KEYS_BY_TYPE = {
     "character": COMMON_ASSET_KEYS | {"actor_profile"},
     "costume": COSTUME_ASSET_KEYS,
     "prop": COMMON_ASSET_KEYS,
     "location_master": LOCATION_MASTER_ASSET_KEYS,
-    "sound": SOUND_ASSET_KEYS,
     "ensemble_roster": frozenset(
         {
             "type",
@@ -100,7 +82,6 @@ ASSET_KEYS_BY_TYPE = {
             "members",
         }
     ),
-    "voice_identity": frozenset({"type", "description_en", "voice"}),
 }
 VISUAL_KEYS = frozenset({"path", "uri"})
 ROSTER_ASSET_KEYS = VISUAL_KEYS
@@ -113,11 +94,6 @@ ROSTER_MEMBER_KEYS = frozenset(
     }
 )
 VARIATION_PROFILE_KEYS = frozenset({"locked_traits_en", "allowed_variation_en"})
-VOICE_KEYS = frozenset({"description_en", "reference", "generation"})
-AUDIO_REFERENCE_KEYS = frozenset({"path", "uri"})
-SOUND_ROLES = frozenset(
-    {"ambience", "foley", "sound_effect", "diegetic_music"}
-)
 STORY_BOUND_ACTOR_PROFILE_RE = re.compile(
     r"\b(?:screenplay|segment|current story|story objective|narrative function|"
     r"plot event|scene-specific)\b",
@@ -284,17 +260,6 @@ def _require_asset_file(
     if not stat.S_ISREG(mode):
         raise StoryVideoError(f"{label} must identify a real regular file: {raw}")
     return portable.as_posix(), resolved
-
-
-def _require_wav(path: Path, label: str) -> None:
-    if path.suffix.casefold() != ".wav":
-        raise StoryVideoError(f"{label} must identify a WAV file.")
-    try:
-        header = path.read_bytes()[:12]
-    except OSError as exc:
-        raise StoryVideoError(f"{label} cannot be read as WAV evidence.") from exc
-    if len(header) != 12 or header[:4] not in {b"RIFF", b"RF64"} or header[8:] != b"WAVE":
-        raise StoryVideoError(f"{label} must identify a valid RIFF/RF64 WAV file.")
 
 
 def _validate_visual(
@@ -498,75 +463,6 @@ def _validate_roster_members(
     return normalized, visual_evidence
 
 
-def _validate_voice(
-    raw: Any,
-    *,
-    asset_id: str,
-    task_root: Path,
-    asset_dir: Path,
-) -> dict[str, Any]:
-    voice = _require_exact_keys(raw, VOICE_KEYS, f"voice_identity {asset_id} voice")
-    description = require_utf8_text(
-        voice["description_en"], f"voice_identity {asset_id} voice.description_en"
-    )
-    reference = _require_exact_keys(
-        voice["reference"], AUDIO_REFERENCE_KEYS, f"voice_identity {asset_id} voice.reference"
-    )
-    audio_path, audio_resolved = _require_asset_file(
-        task_root,
-        asset_dir,
-        reference["path"],
-        f"voice_identity {asset_id} voice.reference.path",
-    )
-    _require_wav(audio_resolved, f"voice_identity {asset_id} voice.reference.path")
-    uri = _require_http_uri(
-        reference["uri"], f"voice_identity {asset_id} voice.reference.uri"
-    )
-    generation = voice["generation"]
-    if not isinstance(generation, dict):
-        raise StoryVideoError(
-            f"voice_identity {asset_id} voice.generation must be an object."
-        )
-    evidence = generation.get("evidence")
-    if (
-        generation.get("contract")
-        != VOICE_GENERATION_AUTHORITY_CONTRACT
-        or generation.get("entity_id") != asset_id
-        or generation.get("voice_description_en") != description
-        or not isinstance(evidence, dict)
-        or evidence.get("uri") != uri
-    ):
-        raise StoryVideoError(
-            f"voice_identity {asset_id} voice.generation is stale against its asset record."
-        )
-    return {
-        "description_en": description,
-        "reference": {"path": audio_path, "uri": uri},
-        "generation": dict(generation),
-    }
-
-
-def _validate_audio_reference(
-    raw: Any,
-    *,
-    asset_id: str,
-    task_root: Path,
-    asset_dir: Path,
-) -> tuple[dict[str, str], Path]:
-    reference = _require_exact_keys(
-        raw, AUDIO_REFERENCE_KEYS, f"sound {asset_id} audio"
-    )
-    audio_path, audio_resolved = _require_asset_file(
-        task_root,
-        asset_dir,
-        reference["path"],
-        f"sound {asset_id} audio.path",
-    )
-    _require_wav(audio_resolved, f"sound {asset_id} audio.path")
-    uri = _require_http_uri(reference["uri"], f"sound {asset_id} audio.uri")
-    return {"path": audio_path, "uri": uri}, audio_resolved
-
-
 def _validate_actor_profile(raw: Any, *, asset_id: str) -> dict[str, str]:
     """Validate a reusable casting-card profile with no story assignment."""
 
@@ -646,9 +542,6 @@ def load_asset_catalog(
     assets: dict[str, dict[str, Any]] = {}
     visual_paths: dict[Path, str] = {}
     visual_uris: dict[str, str] = {}
-    audio_paths: dict[Path, str] = {}
-    audio_uris: dict[str, str] = {}
-    elevenlabs_voice_ids: dict[str, str] = {}
     for asset_id, raw in raw_assets.items():
         if not isinstance(asset_id, str) or not ASSET_ID_RE.fullmatch(asset_id):
             raise StoryVideoError(f"Invalid canonical asset ID: {asset_id!r}.")
@@ -660,7 +553,7 @@ def load_asset_catalog(
         expected_keys = ASSET_KEYS_BY_TYPE[asset_type]
         optional_keys = frozenset()
         if asset_type == "character":
-            optional_keys = frozenset({"voice", "verified_exact_counts"})
+            optional_keys = frozenset({"verified_exact_counts"})
         elif asset_type == "ensemble_roster":
             optional_keys = frozenset({"verified_exact_counts"})
         value = _require_exact_optional_keys(
@@ -673,93 +566,6 @@ def load_asset_catalog(
             "type": asset_type,
             "description_en": description,
         }
-        if asset_type == "sound":
-            sound_role = require_utf8_text(
-                value["sound_role"], f"sound {asset_id} sound_role"
-            )
-            if sound_role not in SOUND_ROLES:
-                raise StoryVideoError(
-                    f"sound {asset_id} sound_role must be one of: "
-                    + ", ".join(sorted(SOUND_ROLES))
-                )
-            owner_character_id = require_utf8_text(
-                value["owner_character_id"], f"sound {asset_id} owner_character_id"
-            )
-            if owner_character_id != "none" and not ASSET_ID_RE.fullmatch(
-                owner_character_id
-            ):
-                raise StoryVideoError(
-                    f"sound {asset_id} owner_character_id must be a canonical asset ID or none."
-                )
-            if owner_character_id != "none":
-                raise StoryVideoError(
-                    f"sound {asset_id} must use owner_character_id none; named voice "
-                    "authority belongs inside its character record."
-                )
-            audio, audio_resolved = _validate_audio_reference(
-                value["audio"],
-                asset_id=asset_id,
-                task_root=repository_root,
-                asset_dir=asset_dir,
-            )
-            if audio_resolved in audio_paths:
-                raise StoryVideoError(
-                    f"Audio media path is reused by assets {audio_paths[audio_resolved]} "
-                    f"and {asset_id}."
-                )
-            if audio["uri"] in audio_uris:
-                raise StoryVideoError(
-                    f"Audio media URI is reused by assets {audio_uris[audio['uri']]} "
-                    f"and {asset_id}."
-                )
-            audio_paths[audio_resolved] = asset_id
-            audio_uris[audio["uri"]] = asset_id
-            normalized.update(
-                {
-                    "sound_role": sound_role,
-                    "owner_character_id": owner_character_id,
-                    "audio": audio,
-                }
-            )
-            assets[asset_id] = normalized
-            continue
-        if asset_type == "voice_identity":
-            voice = _validate_voice(
-                value["voice"],
-                asset_id=asset_id,
-                task_root=repository_root,
-                asset_dir=asset_dir,
-            )
-            audio_path = (repository_root / voice["reference"]["path"]).resolve(
-                strict=True
-            )
-            audio_uri = voice["reference"]["uri"]
-            if audio_path in audio_paths:
-                raise StoryVideoError(
-                    f"Audio media path is reused by voice identities "
-                    f"{audio_paths[audio_path]} and {asset_id}."
-                )
-            if audio_uri in audio_uris:
-                raise StoryVideoError(
-                    f"Audio media URI is reused by voice identities "
-                    f"{audio_uris[audio_uri]} and {asset_id}."
-                )
-            generation = voice["generation"]
-            provider = generation.get("elevenlabs")
-            voice_id = provider.get("voice_id") if isinstance(provider, dict) else None
-            if isinstance(voice_id, str):
-                previous_owner = elevenlabs_voice_ids.get(voice_id)
-                if previous_owner is not None:
-                    raise StoryVideoError(
-                        "ElevenLabs voice ID is reused by voice identities "
-                        f"{previous_owner} and {asset_id}."
-                    )
-                elevenlabs_voice_ids[voice_id] = asset_id
-            audio_paths[audio_path] = asset_id
-            audio_uris[audio_uri] = asset_id
-            normalized["voice"] = voice
-            assets[asset_id] = normalized
-            continue
         normalized["generation_prompt_en"] = require_utf8_text(
             value["generation_prompt_en"],
             f"asset {asset_id} generation_prompt_en",
@@ -915,43 +721,6 @@ def load_asset_catalog(
             normalized["actor_profile"] = actor_profile
             if verified_counts is not None:
                 normalized["verified_exact_counts"] = verified_counts
-            if "voice" in value:
-                voice = _validate_voice(
-                    value["voice"],
-                    asset_id=asset_id,
-                    task_root=repository_root,
-                    asset_dir=asset_dir,
-                )
-                audio_path = (
-                    repository_root / voice["reference"]["path"]
-                ).resolve(strict=True)
-                audio_uri = voice["reference"]["uri"]
-                if audio_path in audio_paths:
-                    raise StoryVideoError(
-                        f"Audio media path is reused by voice owners "
-                        f"{audio_paths[audio_path]} and {asset_id}."
-                    )
-                if audio_uri in audio_uris:
-                    raise StoryVideoError(
-                        f"Audio media URI is reused by voice owners "
-                        f"{audio_uris[audio_uri]} and {asset_id}."
-                    )
-                generation = voice["generation"]
-                provider = generation.get("elevenlabs")
-                voice_id = (
-                    provider.get("voice_id") if isinstance(provider, dict) else None
-                )
-                if isinstance(voice_id, str):
-                    previous_owner = elevenlabs_voice_ids.get(voice_id)
-                    if previous_owner is not None:
-                        raise StoryVideoError(
-                            "ElevenLabs voice ID is reused by voice owners "
-                            f"{previous_owner} and {asset_id}."
-                        )
-                    elevenlabs_voice_ids[voice_id] = asset_id
-                audio_paths[audio_path] = asset_id
-                audio_uris[audio_uri] = asset_id
-                normalized["voice"] = voice
         assets[asset_id] = normalized
 
     for asset_id, asset in assets.items():
@@ -983,53 +752,8 @@ def load_asset_catalog(
                             f"location_master {asset_id} {field} contains non-role "
                             f"asset {role_asset_id!r}."
                         )
-        elif asset_type == "sound" and asset["owner_character_id"] != "none":
-            owner = assets.get(asset["owner_character_id"])
-            if not owner or owner.get("type") != "character":
-                raise StoryVideoError(
-                    f"sound {asset_id} owner_character_id must reference a current character."
-                )
-
     return {
         "contract": PRODUCTION_DESIGN_ASSETS_CONTRACT,
         "path_resolution": "repository_root_relative",
         "assets": assets,
     }
-
-
-def elevenlabs_voice_map(catalog: dict[str, Any]) -> dict[str, str]:
-    """Resolve character-to-voice bindings from the canonical asset catalog."""
-
-    assets = catalog.get("assets")
-    if not isinstance(assets, dict):
-        raise StoryVideoError("Asset catalog lacks an assets object.")
-    mapping: dict[str, str] = {}
-    for asset_id, asset in sorted(assets.items()):
-        if not isinstance(asset, dict) or asset.get("type") not in {
-            "character",
-            "voice_identity",
-        }:
-            continue
-        voice = asset.get("voice")
-        if not isinstance(voice, dict):
-            continue
-        generation = voice.get("generation")
-        provider = (
-            generation.get("elevenlabs")
-            if isinstance(generation, dict)
-            else None
-        )
-        voice_id = provider.get("voice_id") if isinstance(provider, dict) else None
-        if voice_id is None:
-            continue
-        if not isinstance(asset_id, str) or not ASSET_ID_RE.fullmatch(asset_id):
-            raise StoryVideoError(f"Invalid canonical asset ID: {asset_id!r}.")
-        mapping[asset_id] = require_utf8_text(
-            voice_id,
-            f"character {asset_id} voice.generation.elevenlabs.voice_id",
-        )
-    if len(set(mapping.values())) != len(mapping):
-        raise StoryVideoError(
-            "Every character in assets.json must use a distinct ElevenLabs voice ID."
-        )
-    return mapping

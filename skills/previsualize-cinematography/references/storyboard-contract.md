@@ -61,6 +61,22 @@ visually absent and directs all visible characters to remain closed-mouth. In
 `non_narration`, every speech row is on-camera story-character dialogue and no
 narrator/storytelling row is allowed.
 
+For `narration`, direct a narration-led film rather than dialogue coverage with
+muted mouths. First map each narrator phrase to the visual beat that complements
+it: preparation, action, discovery, reaction, decision, consequence, or
+transition. Then choose Shots around that visual change, not around an imaginary
+character speaker. Replace shot/reverse-shot turn taking with expressive eyes,
+posture, spatial distance, hands/paws, object interaction, hesitation, approach,
+withdrawal, and changed state. The picture must remain dramatically legible when
+muted and must not make characters mime the narrator's words. No visible character
+may whisper, mutter, shout, sing, or perform conversational lip movement.
+
+Use narrator breath and semantic phrase boundaries to place reactions, inserts,
+J/L cuts, visual-world changes, and Segment boundaries. A continuous narrator
+thought may bridge Shots or worlds while the body remains absent. Preserve one
+coherent narrator perspective and emotional trajectory across the complete film;
+do not restart tone independently in each Segment.
+
 ## Generation Plan
 
 Use one row per future Seedance video task:
@@ -165,13 +181,13 @@ count, species mix, and member-by-member identity are explicitly non-blocking so
 long as the group does not abruptly pop in, vanish, duplicate as a second crowd, or
 replace a story-active role.
 Cinematography may show additional authorized roles, but it may not move a required role
-off-screen to reduce reference load or generation risk. Every provider-renderable
-role declared in the Segment state plan—including physically present offscreen and
-audio-only roles—must receive its asset-catalog identity/appearance-state image in
-the downstream request; an internal ID, voice sample, or predecessor image cannot
+off-screen to reduce reference load or generation risk. Every visually present,
+provider-renderable role declared in the Segment state plan—including physically
+present offscreen roles—must receive its asset-catalog identity/appearance-state
+image in the downstream request; an internal ID or predecessor image cannot
 substitute. A `remain_absent` role stays internal-only and contributes neither ID
 nor positive image to the provider request. If all
-required identity, world, temporal, prop, and voice media exceed a verified provider
+required identity, world, temporal, and prop media exceed a verified provider
 limit, repack the Generation Segment while preserving the visible composition.
 
 `State Source` names that character's latest prior state row in the same Location
@@ -249,11 +265,13 @@ Provider Token | Provider Role | Asset Namespace | Readable Subject | Purpose | 
 ```
 
 Provider tokens use `@ImageN` or `@VideoN`; `@AudioN` remains forbidden.
-Storyboard dialogue windows provide timing authority for dialogue replacement;
-they are not wholesale audio-cut intervals. Only detected character speech is
-removed, the mixed Seedance track is digitally silent inside those cuts and
-unchanged elsewhere, and ElevenLabs owns only the final Arabic character voices.
-Silent Seedance generation is invalid.
+Storyboard speech windows provide timing authority for final voice placement;
+they are not wholesale audio-cut intervals. In `narration`, Seedance generation
+must be picture-only with every visible mouth closed, and ElevenLabs later owns
+the sole external narration. In `non_narration`, only detected character speech
+is removed, the mixed Seedance track is digitally silent inside those cuts and
+unchanged elsewhere, and ElevenLabs owns only the final Arabic character voices;
+silent Seedance generation is invalid only in that mode.
 Each token gets one clear purpose stated in natural
 language. `Asset Namespace` is internal runtime mapping;
 `Readable Subject` is the human-facing character, place, or prop name virtual production
@@ -356,6 +374,9 @@ For every Shot:
   to Seedance `{exact words}` notation without changing the authority text. Prefix
   the cell with the exact Line ID, speaker, delivery mode, and Transition ID, and
   state the active mouth, listener mouth/reaction, and audio handoff;
+- in `narration`, treat the exact text as external narrator audio rather than
+  character dialogue: name the complementary silent visual beat, explicitly keep
+  every visible mouth closed, and never invent guide speech or lip-sync behavior;
 - begin every speech-bearing cell with this exact machine-readable prefix, followed
   by natural-language performance and sound direction:
 

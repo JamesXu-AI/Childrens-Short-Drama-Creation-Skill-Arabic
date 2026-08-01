@@ -7,19 +7,11 @@ from typing import Any
 
 from preflight_segment import preflight_segment
 
-from arabic_short_drama.contracts.segment import (
-    dubbing_audio_policy_is_current,
-    sha256_file,
-    sha256_json,
-)
-from arabic_short_drama.core.arabic_pronunciation import (
-    has_current_arabic_pronunciation_contract,
-)
+from arabic_short_drama.contracts.segment import sha256_file, sha256_json
 from arabic_short_drama.core.contract_ids import (
     GENERATED_SEGMENT_PRODUCTION_RECORD_CONTRACT,
     SEEDANCE_PROMPT_INTERNAL_AUDIT_CONTRACT,
     SEEDANCE_SUBMISSION_CONTRACT,
-    VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONTRACT,
 )
 from arabic_short_drama.providers import runtime as provider_runtime
 
@@ -37,7 +29,6 @@ from .common import (
     read_json,
     write_json,
 )
-from .dubbing import embed_arabic_segment
 from .provider_tasks import (
     provider_task_id,
     wait_for_task,
@@ -80,9 +71,8 @@ def _load_resumable_attempt(
     if compact_record_path.is_file():
         compact_record = read_json(compact_record_path)
         if (
-            compact_record.get("status") == "GENERATED"
+            compact_record.get("status") in {"PICTURE_GENERATED", "GENERATED"}
             and compact_record.get("request_sha256") == sha256_json(request)
-            and (active_dir / "video.mp4").is_file()
             and (active_dir / "seedance-source.mp4").is_file()
             and (active_dir / "last-frame.png").is_file()
         ):
@@ -117,26 +107,19 @@ def _completed_result(
 ) -> dict[str, Any] | None:
     if submission.get("status") != "succeeded":
         return None
-    video_path = directory / "video.mp4"
     seedance_source_path = directory / "seedance-source.mp4"
     record_path = directory / "production-record.json"
-    embedding_record_path = directory / "arabic-embedding-record.json"
     last_frame_path = directory / "last-frame.png"
     if (
-        not video_path.is_file()
-        or not seedance_source_path.is_file()
+        not seedance_source_path.is_file()
         or not last_frame_path.is_file()
         or not record_path.is_file()
-        or not embedding_record_path.is_file()
     ):
         raise SegmentGenerationError(
-            f"{segment['generation_task_id']} succeeded attempt lacks dubbed video, "
-            "Seedance source video, final frame, production record, or Arabic "
-            "embedding record."
+            f"{segment['generation_task_id']} succeeded attempt lacks its Seedance "
+            "source video, final frame, or production record."
         )
     record = read_json(record_path)
-    dubbing = record.get("dubbing")
-    embedding_record = read_json(embedding_record_path)
     prompt_audit = record.get("prompt_audit")
     attempt_number = submission.get("attempt_number")
     expected_attempt_id = (
@@ -145,7 +128,7 @@ def _completed_result(
         else None
     )
     if (
-        record.get("status") != "GENERATED"
+        record.get("status") not in {"PICTURE_GENERATED", "GENERATED"}
         or record.get("segment_id") != segment["generation_task_id"]
         or record.get("provider_attempt_id") != expected_attempt_id
         or record.get("segment_prompt_sha256") != segment["script_sha256"]
@@ -162,13 +145,6 @@ def _completed_result(
         or record.get("seedance_source_path") != "seedance-source.mp4"
         or record.get("seedance_source_bytes") != seedance_source_path.stat().st_size
         or record.get("seedance_source_sha256") != sha256_file(seedance_source_path)
-        or not isinstance(dubbing, dict)
-        or not has_current_arabic_pronunciation_contract(dubbing)
-        or embedding_record != dubbing
-        or not dubbing_audio_policy_is_current(
-            dubbing,
-            str(segment["narration_mode"]),
-        )
         or (directory / "seedance-picture.mp4").exists()
     ):
         raise SegmentGenerationError(
@@ -178,7 +154,6 @@ def _completed_result(
         "segment_id": segment["generation_task_id"],
         "provider_task_id": submission["provider_task_id"],
         "status": "succeeded",
-        "video_path": str(video_path.resolve()),
         "seedance_source_path": str(seedance_source_path.resolve()),
         "last_frame_path": str(last_frame_path.resolve()),
         "provider_attempt_id": expected_attempt_id,
@@ -187,92 +162,6 @@ def _completed_result(
         "operation": segment["operation"],
         "quality_reset": segment["execution_plan"].get("quality_reset"),
     }
-
-
-def _finish_picture_generated_attempt(
-    segment: dict[str, Any],
-    *,
-    task_dir: Path,
-    directory: Path,
-    submission: dict[str, Any],
-    request_timeout: int,
-) -> dict[str, Any]:
-    """Build Arabic audio without hiding the already usable Seedance picture."""
-
-    segment_id = segment["generation_task_id"]
-    record_path = directory / "production-record.json"
-    record = read_json(record_path)
-    if (
-        record.get("status") != "PICTURE_GENERATED"
-        or record.get("segment_id") != segment_id
-        or record.get("request_sha256") != submission.get("request_sha256")
-        or not (directory / "seedance-source.mp4").is_file()
-        or not (directory / "last-frame.png").is_file()
-    ):
-        raise SegmentGenerationError(
-            f"{segment_id} picture-ready attempt is incomplete or stale."
-        )
-    video_path = directory / "video.mp4"
-    embedding_path = directory / "arabic-embedding-record.json"
-    try:
-        dubbing_record = embed_arabic_segment(
-            task_dir=task_dir,
-            segment_id=segment_id,
-            seedance_background_video=directory / "seedance-source.mp4",
-            output_video=video_path,
-            request_timeout=request_timeout,
-        )
-        write_json(embedding_path, dubbing_record)
-        media_probe = _probe_media(
-            video_path,
-            timeout=min(request_timeout, 60),
-            require_audio=True,
-        )
-    except Exception as exc:
-        video_path.unlink(missing_ok=True)
-        embedding_path.unlink(missing_ok=True)
-        raise SegmentGenerationError(
-            f"{segment_id} Arabic audio build failed while its Seedance picture "
-            f"remains reusable: {exc}"
-        ) from exc
-    record.update(
-        {
-            "video_path": "video.mp4",
-            "video_bytes": video_path.stat().st_size,
-            "media_probe": media_probe,
-            "dubbing": dubbing_record,
-            "voice_identity_gate": {
-                "contract": VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONTRACT,
-                "segment_id": segment_id,
-                "language": "Arabic",
-                "language_code": "ar",
-                "status": "PENDING",
-                "blocks_acceptance": True,
-                "human_listening_review_required": True,
-            },
-            "status": "GENERATED",
-        }
-    )
-    write_json(record_path, record)
-    (directory / "submission.json").unlink(missing_ok=True)
-    completed = _completed_result(segment, directory, submission)
-    if completed is None:
-        raise SegmentGenerationError(
-            f"{segment_id} Arabic audio build did not complete publication."
-        )
-    completed.update(
-        {
-            "seedance_audio_mode": segment["audio_policy"][
-                "seedance_audio_mode"
-            ],
-            "dialogue_source": segment["audio_policy"]["dialogue_source"],
-        }
-    )
-    announce(
-        f"DOWNLOADED {segment_id} task={submission['provider_task_id']} "
-        f"bytes={video_path.stat().st_size}"
-    )
-    return completed
 
 
 def generate_one(
@@ -296,37 +185,19 @@ def generate_one(
     )
     if (published_dir / "production-record.json").is_file():
         published_record = read_json(published_dir / "production-record.json")
-        if published_record.get("status") == "PICTURE_GENERATED":
-            submission_path = published_dir / "submission.json"
-            if not submission_path.is_file():
+        if published_record.get("status") in {"PICTURE_GENERATED", "GENERATED"}:
+            submission = {
+                "status": "succeeded",
+                "provider_task_id": published_record.get("provider_task_id"),
+                "attempt_number": published_record.get("attempt_number"),
+            }
+            completed = _completed_result(segment, published_dir, submission)
+            if completed is None:
                 raise SegmentGenerationError(
-                    f"{segment_id} picture-ready attempt lacks submission identity."
+                    f"{segment_id} picture-ready attempt is incomplete or stale."
                 )
-            submission = read_json(submission_path)
-            if (
-                submission.get("status") != "succeeded"
-                or submission.get("generation_task_id") != segment_id
-                or submission.get("segment_prompt_sha256")
-                != segment["script_sha256"]
-                or submission.get("seedance_execution_plan_sha256")
-                != segment["execution_plan_sha256"]
-                or published_record.get("request_sha256")
-                != submission.get("request_sha256")
-            ):
-                raise SegmentGenerationError(
-                    f"{segment_id} picture-ready attempt uses stale authority."
-                )
-            announce(
-                f"RESUME_AUDIO {segment_id} "
-                f"task={submission.get('provider_task_id')}"
-            )
-            return _finish_picture_generated_attempt(
-                segment,
-                task_dir=task_dir,
-                directory=published_dir,
-                submission=submission,
-                request_timeout=request_timeout,
-            )
+            announce(f"SKIP {segment_id} reviewed picture source already exists")
+            return completed
     preflight_segment(
         task_dir=task_dir,
         segment_script_path=segment["script_path"],
@@ -391,7 +262,9 @@ def generate_one(
                 )
             published_dir.parent.mkdir(parents=True, exist_ok=True)
             active_dir.replace(published_dir)
-            completed["video_path"] = str((published_dir / "video.mp4").resolve())
+            completed["seedance_source_path"] = str(
+                (published_dir / "seedance-source.mp4").resolve()
+            )
             completed["last_frame_path"] = str(
                 (published_dir / "last-frame.png").resolve()
             )
@@ -563,15 +436,6 @@ def generate_one(
             "narration_mode": segment["narration_mode"],
             "seedance_audio_mode": segment["audio_policy"]["seedance_audio_mode"],
             "dialogue_source": segment["audio_policy"]["dialogue_source"],
-            "voice_identity_gate": {
-                "contract": VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONTRACT,
-                "segment_id": segment_id,
-                "language": "Arabic",
-                "language_code": "ar",
-                "status": "PENDING",
-                "blocks_acceptance": True,
-                "human_listening_review_required": True,
-            },
             "status": "PICTURE_GENERATED",
         },
     )
@@ -581,10 +445,10 @@ def generate_one(
         f"PICTURE_READY {segment_id} task={task_id} "
         f"bytes={(published_dir / 'seedance-source.mp4').stat().st_size}"
     )
-    return _finish_picture_generated_attempt(
-        segment,
-        task_dir=task_dir,
-        directory=published_dir,
-        submission=submission,
-        request_timeout=request_timeout,
-    )
+    (published_dir / "submission.json").unlink(missing_ok=True)
+    completed = _completed_result(segment, published_dir, submission)
+    if completed is None:
+        raise SegmentGenerationError(
+            f"{segment_id} picture publication did not complete."
+        )
+    return completed

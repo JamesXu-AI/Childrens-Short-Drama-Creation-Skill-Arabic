@@ -20,6 +20,11 @@ class StoryboardStage(BaseStage):
             / "production-design-plan.json"
         )
         catalog = context.asset_catalog
+        storyboard_contract = (
+            context.repository_root
+            / "skills/previsualize-cinematography/references/"
+            / "storyboard-contract.md"
+        )
         storyboard = (
             context.task_dir
             / "previsualize-cinematography"
@@ -31,12 +36,19 @@ class StoryboardStage(BaseStage):
                 action_id="storyboard.author",
                 kind=ActionKind.CODEX_WORK_ORDER,
                 summary=(
-                    "Author the single final Storyboard from released upstream "
-                    "inputs."
+                    "Author the final Storyboard in the declared narration mode; "
+                    "for narration, stage silent visual drama around the sole "
+                    "external narrator's phrase and reaction rhythm."
                 ),
                 reason_code="STORYBOARD_MISSING",
-                inputs=(screenplay, plan, catalog),
+                inputs=(storyboard_contract, screenplay, plan, catalog),
                 outputs=(storyboard,),
+                metadata={
+                    "narration_authoring": (
+                        "coverage_follows_silent_action_reaction_and_narrator_"
+                        "phrase_boundaries_not_character_speaker_turns"
+                    )
+                },
             )
             return self.stopped(
                 state=WorkflowState.WAITING_FOR_CODEX,
@@ -57,7 +69,7 @@ class StoryboardStage(BaseStage):
                 kind=ActionKind.CODEX_WORK_ORDER,
                 summary="Revise storyboard.md against the complete gate failure.",
                 reason_code="STORYBOARD_GATE_FAILED",
-                inputs=(screenplay, plan, catalog, storyboard),
+                inputs=(storyboard_contract, screenplay, plan, catalog, storyboard),
                 outputs=(storyboard,),
                 metadata={"gate_error": gate.details},
             )

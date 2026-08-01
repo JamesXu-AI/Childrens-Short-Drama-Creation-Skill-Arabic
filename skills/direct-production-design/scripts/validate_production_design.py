@@ -8,9 +8,7 @@ import json
 from pathlib import Path
 
 from aesthetic_reference import load_aesthetic_reference
-from generate_elevenlabs_role_voices import validate_role_voice_assets
 from production_design.contract import load_production_design_plan
-from voice_reference_generation import validate_voice_authority
 
 from arabic_short_drama.contracts.asset_catalog import load_asset_catalog
 from arabic_short_drama.contracts.role_scope import (
@@ -18,7 +16,6 @@ from arabic_short_drama.contracts.role_scope import (
 )
 from arabic_short_drama.contracts.screenplay import load_screenplay_file
 from arabic_short_drama.core.paths import ProjectPaths
-from arabic_short_drama.core.project_context import load_project_context
 
 PROJECT_PATHS = ProjectPaths.resolve(Path(__file__))
 SKILL_ROOT = PROJECT_PATHS.repository_root / "skills/direct-production-design"
@@ -121,10 +118,6 @@ def _validate_silent_group_authority(
 
 def validate_task(task_dir: Path) -> dict[str, object]:
     task_dir = task_dir.expanduser().resolve(strict=True)
-    try:
-        project_context = load_project_context(task_dir)
-    except Exception as exc:
-        raise ProductionDesignError(str(exc)) from exc
     for relative in ("screenplay-writer/screenplay.md",):
         path = task_dir / relative
         if not path.is_file() or path.stat().st_size <= 0:
@@ -150,49 +143,11 @@ def validate_task(task_dir: Path) -> dict[str, object]:
             "exactly once; "
             f"expected={sorted(expected_scene_ids)}, actual={sorted(planned_scene_ids)}"
         )
-    voice_result = validate_voice_authority(task_dir)
-    expected_speaker_ids = {
-        voice_identity["entity_id"] for voice_identity in plan["voice_identities"]
-    }
-    visual_identity_ids = {
-        character["entity_id"] for character in plan["characters"]
-    }
-    for entity_id in sorted(expected_speaker_ids):
-        expected_type = (
-            "character" if entity_id in visual_identity_ids else "voice_identity"
-        )
-        asset = catalog["assets"].get(entity_id)
-        if not isinstance(asset, dict) or asset.get("type") != expected_type:
-            raise ProductionDesignError(
-                f"Speaker {entity_id} must use catalog type {expected_type}; "
-                f"actual={asset.get('type') if isinstance(asset, dict) else 'missing'}"
-            )
-    actual_speaker_ids = {
-        speaker["asset_id"] for speaker in voice_result["speakers"]
-    }
-    missing_speaker_ids = expected_speaker_ids - actual_speaker_ids
-    if missing_speaker_ids:
-        raise ProductionDesignError(
-            "Voice assets must cover speaking Kind=individual entities; "
-            f"missing={sorted(missing_speaker_ids)}"
-        )
-    role_voice_gate = None
-    if (
-        project_context.get("target_language") == "Arabic"
-        and project_context.get("speech_audio_source") == "elevenlabs_dubbed"
-    ):
-        role_voice_gate = validate_role_voice_assets(task_dir)
     return {
         "status": "PASS",
         "asset_count": len(catalog["assets"]),
         "individual_character_count": individual_character_count,
         "anonymous_ensemble_count": anonymous_ensemble_count,
-        "speaker_voice_count": len(expected_speaker_ids),
-        "distinct_elevenlabs_voice_count": (
-            role_voice_gate["distinct_voice_id_count"]
-            if role_voice_gate is not None
-            else 0
-        ),
         "location_master_count": len(plan["locations"]),
         "aesthetic_reference_frame_count": (
             aesthetic_reference["reference_count"]

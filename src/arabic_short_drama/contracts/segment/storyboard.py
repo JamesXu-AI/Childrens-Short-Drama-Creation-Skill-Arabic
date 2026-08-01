@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from arabic_short_drama.contracts.role_scope import role_asset_scope_gate
+from arabic_short_drama.contracts.screenplay import load_screenplay_file
 from arabic_short_drama.contracts.segment.common import (
     ALLOWED_DELIVERY_MODES,
     ALLOWED_OPERATIONS,
@@ -106,11 +106,15 @@ def _character_names(task_dir: Path) -> dict[str, str]:
 def _external_narrator_visual_authority(
     task_dir: Path,
 ) -> frozenset[str]:
-    scope = role_asset_scope_gate(task_dir)
+    screenplay = load_screenplay_file(
+        task_dir / "screenplay-writer" / "screenplay.md"
+    )
+    if screenplay["production_information"]["Narration Mode"] != "narration":
+        return frozenset()
     return frozenset(
-        str(item["entity_id"])
-        for item in scope["voice_identities"]
-        if item["external_narrator"] is True
+        str(character["entity_id"])
+        for character in screenplay["characters"]
+        if character["narration_eligibility"] == "storyteller"
     )
 
 
@@ -294,6 +298,35 @@ def _dialogue_cues(
     return result
 
 
+def _validate_narration_dialogue_authority(
+    *,
+    narration_mode: str,
+    dialogue_cues: list[dict[str, Any]],
+    external_narrator_authority: frozenset[str],
+) -> None:
+    """Prevent Storyboard edits from giving narration Lines to story characters."""
+
+    if narration_mode != "narration":
+        return
+    if len(external_narrator_authority) != 1:
+        raise SegmentRuntimeError(
+            "narration requires exactly one external narrator authority"
+        )
+    narrator_id = next(iter(external_narrator_authority))
+    invalid_lines = [
+        str(cue.get("line_id", "unknown"))
+        for cue in dialogue_cues
+        if cue.get("speaker_entity_id") != narrator_id
+        or cue.get("delivery_mode") != "external_voiceover"
+    ]
+    if invalid_lines:
+        raise SegmentRuntimeError(
+            "narration forbids story-character dialogue; only the sole external "
+            "narrator may speak using external_voiceover: "
+            + ", ".join(invalid_lines)
+        )
+
+
 def storyboard_segment_rows(
     task_dir: Path,
     *,
@@ -419,6 +452,11 @@ def storyboard_segment_rows(
             ordered_rows,
             speech_rows,
             float(duration),
+        )
+        _validate_narration_dialogue_authority(
+            narration_mode=str(project_context["narration_mode"]),
+            dialogue_cues=dialogue_cues,
+            external_narrator_authority=external_narrator_authority,
         )
         required_evidence = (
             "approved_complete_predecessor"

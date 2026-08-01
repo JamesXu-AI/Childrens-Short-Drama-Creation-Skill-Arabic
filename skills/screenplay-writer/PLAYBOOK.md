@@ -94,6 +94,15 @@ embedded_character_dialogue
 `narration` permits only `external_voiceover`; `non_narration` permits only
 `on_camera_dialogue` and `embedded_character_dialogue`.
 
+For `narration`, adapt the drama before filling tables; do not write character
+dialogue and relabel it as narrator speech. Transfer all linguistic information to
+one coherent narrator perspective, then rebuild every character exchange as
+playable silent action, gaze, expression, object interaction, spatial behavior,
+reaction, and changed state. Break narrator Lines at breath, visual action,
+reaction, revelation, and edit boundaries rather than at source dialogue turns.
+The film must remain dramatically legible with the picture muted, while narration
+adds meaning instead of describing characters who mime the words.
+
 Every transition must be playable and natural. Finish a phrase before a visual
 world change unless the authored J/L cut deliberately carries the same voice.
 Give the listener a readable reaction. State whose mouth is active and keep every

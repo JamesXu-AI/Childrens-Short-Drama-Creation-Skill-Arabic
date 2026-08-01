@@ -15,6 +15,16 @@ class ScreenplayStage(BaseStage):
     def assess(self, context: WorkflowContext):
         story = context.task_dir / "story.md"
         screenplay = context.task_dir / "screenplay-writer" / "screenplay.md"
+        authoring_prompt = (
+            context.repository_root
+            / "skills/screenplay-writer/references/prompts/"
+            / "story_to_screenplay_gen.md"
+        )
+        screenplay_contract = (
+            context.repository_root
+            / "skills/screenplay-writer/references/"
+            / "screenplay-segment-contract.md"
+        )
         task_arg = context.task_relative
 
         if not story.is_file():
@@ -69,10 +79,20 @@ class ScreenplayStage(BaseStage):
                 context,
                 action_id="screenplay.author-screenplay",
                 kind=ActionKind.CODEX_WORK_ORDER,
-                summary="Author the Arabic screenplay from the validated story.",
+                summary=(
+                    "Adapt the validated story into the declared narration mode; "
+                    "in narration, one external narrator owns all speech and "
+                    "characters perform the drama silently."
+                ),
                 reason_code="SCREENPLAY_MISSING",
-                inputs=(story,),
+                inputs=(story, authoring_prompt, screenplay_contract),
                 outputs=(screenplay,),
+                metadata={
+                    "narration_authoring": (
+                        "adapt_language_to_one_external_narrator_and_rebuild_"
+                        "character_exchange_as_silent_visual_drama"
+                    )
+                },
             )
             return self.stopped(
                 state=WorkflowState.WAITING_FOR_CODEX,
@@ -105,7 +125,7 @@ class ScreenplayStage(BaseStage):
                 kind=ActionKind.CODEX_WORK_ORDER,
                 summary="Revise the screenplay against the reported gate failures.",
                 reason_code="SCREENPLAY_GATE_FAILED",
-                inputs=(story, screenplay),
+                inputs=(story, authoring_prompt, screenplay_contract, screenplay),
                 outputs=(screenplay,),
                 metadata={
                     "failed_gates": [gate.to_dict() for gate in failed],

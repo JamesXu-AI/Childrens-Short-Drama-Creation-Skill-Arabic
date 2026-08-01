@@ -67,8 +67,9 @@ On the invisible narrator's soft phrase boundary, cut into the moonlit fable
 world. Preserve the external voiceover cue for later ElevenLabs delivery:
 {منذ زمن بعيد، كان ثعلب يحرس آخر شعلة.}
 No mouth in the fable scene moves for this narration; the fox only reacts to the
-wind. Seedance generates picture only with no audio stream. Add the exact mapped
-ElevenLabs narration over digital silence immediately after generation.
+wind. Seedance generates picture only with no audio stream. After the complete
+picture set passes review, add the exact mapped ElevenLabs narration over digital
+silence in the dubbing department.
 ```
 
 ```text
@@ -133,9 +134,10 @@ references; route them to production design for atomic approved images.
 This production forbids generated on-screen text; subtitles are added after
 picture lock. A replacement Prompt must include the exact mode-selected audited
 directive that allows one guide performance and requires all generated voices to
-be removed. ElevenLabs is mixed into each Segment immediately using the detected
-Seedance speech window, with any deviation from Storyboard timing recorded for
-review.
+be removed. Only after the complete picture set passes picture review may the
+separate dubbing department use the full Storyboard and actual Seedance speech
+windows to mix ElevenLabs into each Segment; any evidence-backed timing deviation
+is recorded for the later audio/AV review.
 
 ## Final constraints
 

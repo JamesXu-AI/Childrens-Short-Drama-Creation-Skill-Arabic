@@ -117,21 +117,25 @@ not a persisted approval record.
 
 ## After every video attempt
 
-After the Seedance provider result succeeds, publish its immutable source and last
-frame as `PICTURE_GENERATED` and immediately start two separate tracks:
+After each Seedance provider result succeeds, publish its immutable source and last
+frame as `PICTURE_GENERATED`. Virtual production creates no final speech. Continue
+the one-attempt human loop until every current Storyboard Segment has a technically
+valid picture source.
 
-1. **Picture track.** Directly review the exact provider attempt for story action,
-   identity, composition, continuity, eyeline axis, close-up dominance, required
-   position changes, last-frame usability, and the incoming/outgoing visual seam.
-   A picture review returning `NO_ISSUES` releases this exact attempt as
-   predecessor evidence. It does not accept the Segment or authorize another
-   provider call by itself. A successor still requires its own fresh conversational
-   confirmation and exact `--observed-predecessor` acknowledgement, but it does not
-   wait for the predecessor's dubbing to finish.
-2. **Audio track.** Immediately run virtual-production's internal ElevenLabs
-   Segment-audio stage. In `narration`, require a video-only Seedance source,
+Then run the declared stages in this exact order:
+
+1. **Complete picture review.** `video-review` watches every full immutable source,
+   every last frame, and every visual seam for story action, identity, composition,
+   continuity, eyeline axis, close-up dominance, required position changes, and
+   last-frame usability. One failed picture returns to virtual production. Dubbing
+   remains closed until the complete set receives `NO_ISSUES`.
+2. **Dubbing.** The separate `dubbing` department reads the complete Storyboard,
+   all actual pictures, and all execution records before selecting final phrase
+   placement, pace, pauses, and evidence-backed timing overrides. In `narration`,
+   require a video-only Seedance source,
    reject any Seedance audio stream, and align exact ElevenLabs Arabic natural
-   phrases to Storyboard windows over digital silence. In `non_narration`, require
+   phrases to the real action and Storyboard windows over digital silence. In
+   `non_narration`, require
    Seedance native audio, remove the union of detected character speech and
    complete Storyboard dialogue windows, hard-mute the mixed track in those
    intervals, preserve Seedance-native ambience and action sound unchanged
@@ -139,8 +143,12 @@ frame as `PICTURE_GENERATED` and immediately start two separate tracks:
    Seedance mouth-performance window.
    ElevenLabs generates Arabic dialogue only. It may not generate ambience,
    action sound, Foley, animal sounds, music, room tone, or other non-dialogue
-   audio. Record any deviation from Storyboard timing for review. Do not defer or
-   batch this operation.
+   audio. Record any deviation from Storyboard timing for review. Never change
+   exact text, speaker, line order, or picture.
+3. **Complete audio/AV review.** `video-review` watches every dubbed clip at normal
+   speed, checks exact speech, voice identity, pace, synchronization, mouth
+   ownership, silence/native-background policy, and seams, then opens the Segment
+   acceptance decision.
 
 After the audio and voice-identity gates pass, inspect the complete dubbed video
 with sound, run the applicable technical and audiovisual review, then report:
@@ -164,9 +172,8 @@ voice-identity gate. Technical PASS never replaces listening at normal speed.
 Pause for the current Segment's acceptance decision even when its complete
 audiovisual review returns `NO_ISSUES`. Audio failure, missing voice evidence, or
 rejected dubbing blocks current-Segment acceptance and final assembly, but does
-not invalidate an already reviewed picture or stop an already authorized
-successor Seedance job. Picture failure does block use of that attempt as
-successor evidence and requires a freshly confirmed retry.
+not invalidate an already reviewed picture. Picture failure returns only the
+affected attempt to virtual production and requires a freshly confirmed retry.
 
 ## No automatic retry
 

@@ -8,15 +8,17 @@ from typing import Any
 
 import numpy as np
 
-from arabic_short_drama.contracts.asset_catalog import (
-    ASSET_CATALOG_RELATIVE_PATH,
+from voice_casting import (
+    REPOSITORY_ROOT,
+    VOICE_CATALOG_RELATIVE_PATH,
+    VoiceCastingError,
     elevenlabs_voice_map,
-    load_asset_catalog,
+    load_voice_catalog,
 )
-from arabic_short_drama.contracts.segment.handoff import load_segment_handoff
 from arabic_short_drama.contracts.segment.audio import (
     dubbing_audio_policy_is_current,
 )
+from arabic_short_drama.contracts.segment.handoff import load_segment_handoff
 from arabic_short_drama.core.arabic_pronunciation import (
     ACCENT_PROFILE_ID,
     GRAMMATICAL_GENDER_POLICY,
@@ -25,11 +27,10 @@ from arabic_short_drama.core.arabic_pronunciation import (
 )
 from arabic_short_drama.core.contract_ids import (
     ARABIC_PRONUNCIATION_CONTRACT,
-    VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONFIG_CONTRACT,
+    DUBBING_VOICE_IDENTITY_GATE_CONFIG_CONTRACT,
     VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONTRACT,
 )
 from arabic_short_drama.core.json_io import load_json_object
-from arabic_short_drama.core.paths import ProjectPaths
 from arabic_short_drama.core.project_context import load_project_context
 from arabic_short_drama.core.project_domain import (
     SPEECH_AUDIO_SOURCE,
@@ -37,15 +38,13 @@ from arabic_short_drama.core.project_domain import (
     ProjectDomainError,
     validate_arabic_dialogue,
 )
-from arabic_short_drama.core.validation import StoryVideoError
 from arabic_short_drama.media.ffmpeg import MediaCommandError, require_binary, run
 from arabic_short_drama.media.probe import probe_json
 
-REPOSITORY_ROOT = ProjectPaths.resolve(Path(__file__)).repository_root
 DEFAULT_CONFIG = (
     REPOSITORY_ROOT
     / "skills"
-    / "video-review"
+    / "dubbing"
     / "assets"
     / "voice-identity-gate.json"
 )
@@ -101,7 +100,7 @@ def load_config(path: Path = DEFAULT_CONFIG) -> dict[str, Any]:
         raise VoiceIdentityGateError(
             f"Voice identity gate config must use exact keys: {sorted(expected)}"
         )
-    if config["contract"] != VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONFIG_CONTRACT:
+    if config["contract"] != DUBBING_VOICE_IDENTITY_GATE_CONFIG_CONTRACT:
         raise VoiceIdentityGateError("Unsupported voice identity gate config.")
     for field in expected - {"contract"}:
         _positive_number(config[field], field)
@@ -518,15 +517,12 @@ def _arabic_embedding_authority(
         raise VoiceIdentityGateError(
             f"{segment_id} Arabic dialogue-replacement record is invalid."
         )
-    voice_catalog_path = REPOSITORY_ROOT / ASSET_CATALOG_RELATIVE_PATH
+    voice_catalog_path = REPOSITORY_ROOT / VOICE_CATALOG_RELATIVE_PATH
     try:
         voice_map = elevenlabs_voice_map(
-            load_asset_catalog(
-                task_dir,
-                repository_root=REPOSITORY_ROOT,
-            )
+            load_voice_catalog(repository_root=REPOSITORY_ROOT)
         )
-    except StoryVideoError as exc:
+    except VoiceCastingError as exc:
         raise VoiceIdentityGateError(str(exc)) from exc
     embedded_cues = embedding["cues"]
     if len(embedded_cues) != len(authoritative):
@@ -856,11 +852,8 @@ def prepare_segment_voice_identity_gate(
         )
     video_path = video_path.expanduser().resolve()
     duration = _media_duration(video_path)
-    catalog = load_asset_catalog(
-        task_dir,
-        repository_root=REPOSITORY_ROOT,
-    )
-    assets = catalog["assets"]
+    catalog = load_voice_catalog(repository_root=REPOSITORY_ROOT)
+    voices = catalog["voices"]
     cues = [
         cue
         for block in handoff[segment_id]["timeline_blocks"]
@@ -909,8 +902,7 @@ def prepare_segment_voice_identity_gate(
             if item["line_id"] == cue["cue_id"]
         )
         speaker_id = str(cue["speaker_entity_id"])
-        asset = assets.get(speaker_id)
-        voice = asset.get("voice") if isinstance(asset, dict) else None
+        voice = voices.get(speaker_id)
         reference = voice.get("reference") if isinstance(voice, dict) else None
         reference_path_value = (
             reference.get("path") if isinstance(reference, dict) else None
