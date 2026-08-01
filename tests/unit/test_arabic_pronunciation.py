@@ -16,7 +16,6 @@ from narrated_fable_drama.core.arabic_pronunciation import (
 )
 from narrated_fable_drama.dubbing.arabic_segment import _source_word_spans
 from narrated_fable_drama.providers import elevenlabs
-from narrated_fable_drama.providers.runtime import SeedMediaError
 
 
 class ArabicPronunciationTests(unittest.TestCase):
@@ -73,31 +72,6 @@ class ArabicPronunciationTests(unittest.TestCase):
         record["language_code_sent"] = True
         self.assertFalse(has_current_arabic_pronunciation_contract(record))
 
-    def test_provider_rejects_model_drift_before_network_request(self) -> None:
-        with (
-            mock.patch.dict(
-                os.environ,
-                {
-                    "ELEVENLABS_API_KEY": "test-key",
-                    "ELEVENLABS_MODEL_ID": "eleven_v3",
-                },
-                clear=True,
-            ),
-            mock.patch(
-                "narrated_fable_drama.providers.elevenlabs.urllib.request.urlopen"
-            ) as urlopen,
-        ):
-            with self.assertRaisesRegex(
-                SeedMediaError,
-                "locked to eleven_multilingual_v2",
-            ):
-                elevenlabs.synthesize_arabic_speech(
-                    exact_text="أنت قوي.",
-                    voice_id="voice-123",
-                )
-
-        urlopen.assert_not_called()
-
     def test_provider_sends_derived_tts_text_not_subtitle_text(self) -> None:
         tts_text = "أَنْتَ قوي."
 
@@ -132,10 +106,7 @@ class ArabicPronunciationTests(unittest.TestCase):
         with (
             mock.patch.dict(
                 os.environ,
-                {
-                    "ELEVENLABS_API_KEY": "test-key",
-                    "ELEVENLABS_MODEL_ID": "eleven_multilingual_v2",
-                },
+                {"ELEVENLABS_API_KEY": "test-key"},
                 clear=True,
             ),
             mock.patch(
@@ -146,6 +117,13 @@ class ArabicPronunciationTests(unittest.TestCase):
             result = elevenlabs.synthesize_arabic_speech(
                 exact_text="أنت قوي.",
                 voice_id="voice-123",
+                voice_settings={
+                    "stability": 0.72,
+                    "similarity_boost": 0.86,
+                    "style": 0.0,
+                    "use_speaker_boost": True,
+                    "speed": 1.0,
+                },
             )
 
         body = json.loads(urlopen.call_args.args[0].data)

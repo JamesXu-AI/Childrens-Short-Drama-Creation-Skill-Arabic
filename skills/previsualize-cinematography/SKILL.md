@@ -67,6 +67,12 @@ Keep the same character voice across on-camera dialogue, on-camera storytelling,
 off-camera storytelling, and return to the framing scene. Do not turn a character
 storyteller into a separate announcer.
 
+When `Narration Mode=pure_narration`, copy that mode into Project Direction, keep
+the sole external narrator visually absent in every Segment, omit any positive
+narrator image binding, and direct every visible story character to remain
+closed-mouth while acting and reacting. Only `dramatic_dialogue` may assign speech
+or mouth performance to a story character.
+
 When the storyteller becomes voice-only over an embedded tale, place a motivated
 Generation Segment boundary when necessary. The framing Segment may bind
 storyteller/listener images and voice. The embedded Segment omits their positive

@@ -10,6 +10,10 @@ ASPECT_RATIO = "16:9"
 DEFAULT_RESOLUTION = "1080p"
 DEFAULT_VISUAL_STYLE = "3D Healing Animation"
 SUPPORTED_RESOLUTIONS = frozenset({"480p", "720p", "1080p", "4k"})
+PURE_NARRATION_MODE = "pure_narration"
+DRAMATIC_DIALOGUE_MODE = "dramatic_dialogue"
+DEFAULT_NARRATION_MODE = PURE_NARRATION_MODE
+NARRATION_MODES = frozenset({PURE_NARRATION_MODE, DRAMATIC_DIALOGUE_MODE})
 TARGET_LANGUAGE = "Arabic"
 TARGET_COUNTRY = "Saudi Arabia"
 SPEECH_AUDIO_SOURCE = "elevenlabs_dubbed"
@@ -55,6 +59,11 @@ def validate_project_context(
     for field, value in expected.items():
         if payload.get(field) != value:
             raise ProjectDomainError(f"{context} {field} must be {value}.")
+    narration_mode = payload.get("narration_mode")
+    if narration_mode not in NARRATION_MODES:
+        raise ProjectDomainError(
+            f"{context} narration_mode must be one of {sorted(NARRATION_MODES)}."
+        )
     resolution = payload.get("resolution")
     if resolution not in SUPPORTED_RESOLUTIONS:
         raise ProjectDomainError(

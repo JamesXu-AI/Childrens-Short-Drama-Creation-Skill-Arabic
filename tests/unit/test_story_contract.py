@@ -22,6 +22,7 @@ VALID_STORY = """# The Kind Bees
 | Target Country | Saudi Arabia |
 | Resolution | 1080p |
 | Visual Style | warm 2D watercolor storybook animation |
+| Narration Mode | pure_narration |
 
 ## Story
 
@@ -38,6 +39,7 @@ def test_parse_story_markdown_reads_complete_fixed_contract() -> None:
             "Target Country": "Saudi Arabia",
             "Resolution": "1080p",
             "Visual Style": "warm 2D watercolor storybook animation",
+            "Narration Mode": "pure_narration",
         },
         "story": "Two bees cross the mountains to help their sick friend.",
     }
@@ -56,6 +58,7 @@ def test_render_story_markdown_round_trips_escaped_style() -> None:
         "Target Country": "Saudi Arabia",
         "Resolution": "4k",
         "Visual Style": "watercolor | warm palette",
+        "Narration Mode": "pure_narration",
     }
 
 
@@ -73,6 +76,10 @@ def test_render_story_markdown_round_trips_escaped_style() -> None:
         (
             VALID_STORY.replace("1080p", "4K"),
             "canonical lowercase value 4k",
+        ),
+        (
+            VALID_STORY.replace("pure_narration", "talking_cast"),
+            "Narration Mode must be one of",
         ),
         (
             VALID_STORY.replace("## Story\n\nTwo bees", "Two bees"),
@@ -99,7 +106,22 @@ def test_story_screenplay_input_comes_only_from_story_file(tmp_path: Path) -> No
         "aspect_ratio": "16:9",
         "visual_style": "warm 2D watercolor storybook animation",
         "resolution": "1080p",
+        "narration_mode": "pure_narration",
     }
+
+
+def test_render_story_markdown_allows_explicit_dramatic_dialogue_mode() -> None:
+    markdown = render_story_markdown(
+        title="The Kind Bees",
+        resolution="1080p",
+        visual_style="warm watercolor animation",
+        story="The bees speak before flying home.",
+        narration_mode="dramatic_dialogue",
+    )
+
+    assert parse_story_markdown(markdown)["production_requirements"][
+        "Narration Mode"
+    ] == "dramatic_dialogue"
 
 
 def test_screenplay_requirements_must_match_story() -> None:
@@ -109,6 +131,7 @@ def test_screenplay_requirements_must_match_story() -> None:
             "Target Country": "Saudi Arabia",
             "Resolution": "720p",
             "Visual Style": "warm 2D watercolor storybook animation",
+            "Narration Mode": "pure_narration",
         }
     }
 

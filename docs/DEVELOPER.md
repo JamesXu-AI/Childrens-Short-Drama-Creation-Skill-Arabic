@@ -476,8 +476,8 @@ provider 只从宿主进程环境读取配置，不会自动加载仓库内 `.en
 角色 Voice ID、生成来源、TTS 设置和字级时间统一读取仓库根目录
 `workspace/assets/assets.json` 中的角色 `voice` 记录；不使用任务级映射、环境变量
 映射或角色 JSON sidecar。TTS 模型由仓库固定为 `eleven_multilingual_v2`，不再要求
-重复设置 `ELEVENLABS_MODEL_ID`；如果宿主为了兼容仍提供该变量，其值必须与固定
-模型一致。可选 `ELEVENLABS_OUTPUT_FORMAT` 当前必须为 `mp3_*` 格式，缺省为
+任何外部模型配置；TTS 设置必须来自对应角色的资产记录。可选
+`ELEVENLABS_OUTPUT_FORMAT` 当前必须为 `mp3_*` 格式，缺省为
 `mp3_44100_128`。阿语分支不会把 `language_code=ar` 作为口音锁，
 而是由角色资产中的中性城市利雅得沙特音色 Prompt 锁定口音，并仅在发送 TTS
 时使用不改变原文字符的局部阿语注音。

@@ -1,6 +1,6 @@
 ---
 name: screenplay-writer
-description: Adapt one user-supplied Story into an Arabic 16:9 AI-narrated drama or fable screenplay with exact Arabic dialogue, Seedance mouth-performance windows, mandatory ElevenLabs final voices, authored ambience/action effects, character storytellers, playable action, timing, and continuity.
+description: Adapt one user-supplied Story into an Arabic 16:9 AI-narrated drama or fable screenplay, defaulting to one invisible narrator and silent characters while retaining explicit opt-in dramatic dialogue, mandatory ElevenLabs final speech, authored sound, playable action, timing, and continuity.
 ---
 
 # Narrated Fable Drama Screenplay Writer
@@ -22,8 +22,8 @@ TASK_DIR/story.md
 Before authoring, read
 [Story Input Contract](references/story-input-contract.md) completely and validate
 `story.md` with `scripts/task_input.py`. Read the story title, complete Story,
-`Target Country`, `Resolution`, and `Visual Style` only from that file. Do not use
-conversation defaults or create a separate intake form.
+`Target Country`, `Resolution`, `Visual Style`, and `Narration Mode` only from
+that file. Do not use conversation defaults or create a separate intake form.
 
 Write exactly:
 
@@ -68,9 +68,14 @@ Write for few-character, explicit-axis, close-up-led execution:
 
 ## Storyteller rules
 
-Do not assume an external narrator. A character may speak on camera and continue as
-the same off-camera storyteller. Give that character one Entity ID and one
-storytelling authority.
+Obey `Narration Mode` from `story.md`:
+
+- `pure_narration` is the default. Use exactly one invisible external narrator for
+  every spoken Line. Stage that narrator only as `voice_over`; every visible story
+  character uses `Narration=none`, `Speaks=no`, and closed-mouth action/reaction.
+- `dramatic_dialogue` is opt-in. A character may speak on camera and continue as
+  the same off-camera storyteller. Give that character one Entity ID and one
+  storytelling authority.
 
 Every spoken line uses:
 
@@ -105,11 +110,13 @@ needing the same positive character image both present and absent.
    causal turns, climax, consequence, ending, and implied fable meaning.
 2. Preserve the source. Improve only performance, pacing, legibility, and
    filmability unless the user authorizes a rewrite.
-3. Copy target country, Visual Style, and Resolution exactly from `story.md`, and
-   record fixed target language `Arabic`, `16:9`, and `elevenlabs_dubbed` speech in
-   Production Information.
-4. Define every character once. Use `storyteller` or `both` only for a character
-   who truly owns narration.
+3. Copy target country, Visual Style, Resolution, and Narration Mode exactly from
+   `story.md`, and record fixed target language `Arabic`, `16:9`, and
+   `elevenlabs_dubbed` speech in Production Information.
+4. Define every character once. In `pure_narration`, add one dedicated invisible
+   narrator and give all story characters `Narration=none`; in
+   `dramatic_dialogue`, use `storyteller` or `both` only for a character who truly
+   owns narration.
 5. Separate framing and embedded story locations and population.
 6. Author Scene-wide character lifecycles before Shot rows. A crop is not an exit.
 7. Write only Shots that create or reveal a dramatic change, using the

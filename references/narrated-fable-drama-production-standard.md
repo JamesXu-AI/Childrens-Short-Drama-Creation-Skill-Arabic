@@ -3,8 +3,10 @@
 ## Mission
 
 Create 16:9 narrated dramatic shorts and fables from one user-supplied `story.md`.
-The story may use a framing conversation, an embedded tale, an external narrator,
-or a character who becomes the storyteller. Preserve the supplied premise,
+The default `pure_narration` mode uses one invisible external narrator and silent
+story characters. Explicit opt-in `dramatic_dialogue` mode may use a framing
+conversation, an embedded tale, or a character who becomes the storyteller.
+Preserve the supplied premise,
 relationships, causal turns, climax, consequence, and ending unless the user asks
 for a rewrite.
 
@@ -37,16 +39,20 @@ story, performance, speech, camera, or continuity authority.
 - `story.md` contains the required delivery `Resolution`; write `1080p` when the
   user does not choose one. Supported choices are `480p`, `720p`, `1080p`, and
   `4k`.
+- `story.md` contains the required `Narration Mode`; write `pure_narration` unless
+  the user explicitly requests speaking characters. The only other value is the
+  opt-in `dramatic_dialogue` mode.
 - Target language is fixed to `Arabic`; every spoken authority line uses Arabic
   script without Latin-letter dialogue.
 - `story.md` contains `Target Country = Saudi Arabia`; role voice assets use one neutral
   urban Riyadh Saudi accent while dialogue wording remains authored MSA.
 - Every Segment Prompt uses the sole Arabic audio mode
   `original_audio_dialogue_replacement` and `generate_audio=true`, so Seedance
-  supplies picture, mouth performance, disposable guide speech, ambience, and
-  action sound. No silent-generation compatibility mode exists.
+  supplies picture, mode-appropriate performance, disposable guide speech,
+  ambience, and action sound. In `pure_narration`, no visible mouth performs the
+  narration. No silent-generation compatibility mode exists.
 - Immediately after a Segment succeeds, virtual production
-  removes every Seedance character-voice interval, preserves original
+  removes every Seedance generated-speech interval, preserves original
   Seedance audio unchanged outside those intervals, hard-mutes the complete
   mixed Seedance track inside each interval, and inserts the exact ElevenLabs
   Arabic dialogue. Storyboard `exact_text` remains immutable; the provider
@@ -129,7 +135,11 @@ The Segment human-in-the-loop phase starts only after Gate 4 passes.
 
 ## Storytelling and speech
 
-A narrator may be:
+`pure_narration` is the default and requires exactly one dedicated external
+narrator. That narrator owns every spoken line, remains visually absent, and uses
+`external_voiceover`; every story character is silent and closed-mouth.
+
+Only explicit `dramatic_dialogue` mode may select among these forms:
 
 - an external voice;
 - an on-screen character speaking to another character;
@@ -138,7 +148,8 @@ A narrator may be:
 - a participant narrating personal experience; or
 - a deliberate hybrid of these forms.
 
-Never create a second narrator when an existing character owns the storytelling.
+In `dramatic_dialogue`, never create a second narrator when an existing character
+owns the storytelling.
 The same character keeps one identity and one voice across on-camera dialogue,
 on-camera storytelling, off-camera storytelling, and return to the framing scene.
 
@@ -207,8 +218,9 @@ reference requirements conflict.
 
 ## Department obligations
 
-- `screenplay-writer` authors the complete drama, exact speech, delivery modes,
-  natural speech transitions, framing/embedded-world separation, and state changes.
+- `screenplay-writer` copies and enforces Narration Mode, then authors the complete
+  drama, exact speech, delivery modes, natural speech transitions,
+  framing/embedded-world separation, and state changes.
 - `direct-production-design` supplies reusable character, voice, prop, costume, and
   Location assets without inventing narrative functions.
 - `previsualize-cinematography` turns the screenplay into one executable
@@ -217,10 +229,10 @@ reference requirements conflict.
 - `virtual-production` writes one self-contained Arabic Seedance Prompt per
   Generation Segment directly from the Storyboard. All model-facing prose is
   Arabic; Latin letters are allowed only inside required provider reference
-  tokens. The Prompt directs exact-Arabic mouth performance, picture,
-  transitions, and one explicit audio mode. In dialogue-replacement mode,
-  generated character voices are disposable and forbidden in delivery. Its
-  separate internal audit checks
+  tokens. The Prompt directs mode-appropriate Arabic speech performance, picture,
+  transitions, and one explicit audio mode. In `pure_narration`, every visible
+  character remains closed-mouth. Generated voices are disposable and forbidden
+  in delivery. Its separate internal audit checks
   the compiled Prompt and emits the current technical PASS record required before
   human confirmation or provider submission; the audit never writes story
   content or silently repairs a failure.
@@ -232,7 +244,7 @@ reference requirements conflict.
 - virtual-production's internal Segment-audio stage starts immediately, derives
   pronunciation-only Arabic from immutable Storyboard text, aligns the exact
   resulting dialogue to the detected Seedance speech window, records any
-  deviation from the Storyboard timing for review, removes generated character
+  deviation from the Storyboard timing for review, removes generated
   speech, preserves Seedance-native ambience and action sound outside the
   dialogue cuts, and leaves digital silence inside each cut before mixing the
   dialogue. ElevenLabs generates Arabic dialogue only and never non-dialogue
@@ -251,9 +263,11 @@ reference requirements conflict.
 Release a phase only when:
 
 1. `story.md` passes its fixed input contract and the screenplay exactly matches
-   its target country, resolution, and visual style;
+   its target country, resolution, visual style, and narration mode;
 2. the screenplay and Storyboard both state `16:9`;
-3. every spoken line is exact and has a delivery mode and natural transition;
+3. every spoken line is exact and has a delivery mode and natural transition; in
+   `pure_narration`, every line belongs to the one invisible external narrator and
+   no story character speaks;
 4. a character storyteller keeps one identity and voice across narrative layers;
 5. framing and embedded worlds have separate visual-population authority;
 6. every Seedance Prompt contains the Storyboard's exact Arabic speech, speaker,

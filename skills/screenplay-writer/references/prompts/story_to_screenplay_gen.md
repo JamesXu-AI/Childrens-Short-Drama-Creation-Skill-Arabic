@@ -6,18 +6,19 @@ Adapt the complete fixed-format `TASK_DIR/story.md` into one 16:9 dramatic
 production screenplay for its declared target country. Preserve source participants,
 relationships, events, causal logic, climax, consequence, and ending.
 
-The screenplay may use an external narrator, a framing conversation, a character
-storyteller, an embedded tale, participant narration, or a deliberate hybrid.
-Infer the structure from the Story. Do not add a separate announcer when an existing
-character already tells the story.
+Obey the declared `Narration Mode`. In the default `pure_narration` mode, create
+one invisible external narrator who speaks every line while all story characters
+remain silent and closed-mouth. Only explicit `dramatic_dialogue` mode may use a
+framing conversation, character storyteller, participant narration, embedded
+character dialogue, or a deliberate hybrid.
 
 ## Inputs
 
 Read only:
 
 - `TASK_DIR/story.md`;
-- the title, complete Story, target country, visual style, and resolution declared
-  in that file's fixed contract;
+- the title, complete Story, target country, visual style, resolution, and
+  narration mode declared in that file's fixed contract;
 - `screenplay-writer/references/screenplay-segment-contract.md`.
 
 Do not take production requirements from conversation, and do not read or create
@@ -34,6 +35,24 @@ output the analysis.
 The target language is fixed to Arabic. The target country controls regional
 naturalness, pronunciation, and cultural safety. It does not relocate or culturally rewrite the story unless
 the source or user requests that change.
+
+### Obey the narration mode
+
+For `pure_narration`:
+
+- declare exactly one dedicated external narrator with `Narration=storyteller`;
+- set every story character to `Narration=none`, `Speaks=no`, and `Lines=none`;
+- author every spoken Line with the same narrator entity and
+  `mode=external_voiceover`;
+- stage that narrator as `Presence=voice_over`, `Appearance=not_visible`, never
+  list the narrator as a visible Shot performer, and never bind visible mouth
+  motion to narration; and
+- make the silent characters communicate through action, gaze, expression, and
+  reaction while their mouths remain closed.
+
+For explicit `dramatic_dialogue`, use the full delivery-mode system below and
+infer the most natural speaker/storyteller structure from the Story. Do not add a
+separate announcer when an existing character already owns the storytelling.
 
 ### Separate narrative worlds
 
@@ -123,8 +142,10 @@ line must fit the strict shared speech-rate gate in its own Shot, not merely in 
 total Scene Unit. Allow time for
 preparation, exact speech, listener reaction, and transition.
 
-Author exact Arabic dialogue and storytelling for Seedance mouth performance
-followed immediately by mandatory ElevenLabs final dialogue. Seedance owns all
+Author exact Arabic speech for immediate replacement with mandatory ElevenLabs
+final speech. In `dramatic_dialogue`, on-camera lines also direct Seedance mouth
+performance; in `pure_narration`, every visible character remains closed-mouth.
+Seedance owns all
 ambience and action sound; the complete mixed Seedance track is muted in dialogue
 intervals and preserved unchanged elsewhere
 cuts.
@@ -165,9 +186,9 @@ or a second screenplay representation.
 Release only when:
 
 1. every source event and ending remains true;
-2. target country, Resolution, and Visual Style exactly match `story.md`, while
-   fixed target language `Arabic`, `16:9`, and `elevenlabs_dubbed` speech are
-   explicit;
+2. target country, Resolution, Visual Style, and Narration Mode exactly match
+   `story.md`, while fixed target language `Arabic`, `16:9`, and
+   `elevenlabs_dubbed` speech are explicit;
 3. every line has one speaker, valid delivery mode, natural transition, exact text,
    listener response, and changed state;
 4. the same character storyteller retains one identity and voice across on/off
@@ -180,3 +201,7 @@ Release only when:
 9. the few-character, eyeline-axis, close-up-led grammar is explicit, tight views
    dominate, and every wide view carries a concrete position-change exception; and
 10. the full screenplay speech-rate gate passes every Line before release.
+
+In `pure_narration`, additionally require exactly one visually absent narrator,
+only `external_voiceover` Lines from that narrator, and no speaking story
+character or visible mouth performance.

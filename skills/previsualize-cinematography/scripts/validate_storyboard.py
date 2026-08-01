@@ -181,6 +181,7 @@ def _validate_project_direction(text: str, context: dict[str, object]) -> None:
         "Target Language": context["target_language"],
         "Visual Style": context["visual_style"],
         "Resolution": context["resolution"],
+        "Narration Mode": context["narration_mode"],
     }
     for field, value in expected.items():
         if values.get(field) != value:

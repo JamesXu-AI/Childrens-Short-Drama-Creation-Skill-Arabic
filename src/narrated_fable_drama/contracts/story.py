@@ -6,7 +6,12 @@ import re
 from pathlib import Path
 from typing import Any, Mapping
 
-from narrated_fable_drama.core.project_domain import ASPECT_RATIO, TARGET_COUNTRY
+from narrated_fable_drama.core.project_domain import (
+    ASPECT_RATIO,
+    DEFAULT_NARRATION_MODE,
+    NARRATION_MODES,
+    TARGET_COUNTRY,
+)
 from narrated_fable_drama.core.validation import (
     StoryVideoError,
     normalize_video_resolution,
@@ -19,6 +24,7 @@ PRODUCTION_REQUIREMENT_FIELDS = (
     "Target Country",
     "Resolution",
     "Visual Style",
+    "Narration Mode",
 )
 
 
@@ -120,6 +126,13 @@ def parse_story_markdown(value: str) -> dict[str, Any]:
             f"Resolution must use canonical lowercase value {resolution}."
         )
     visual_style = require_utf8_text(requirements["Visual Style"], "Visual Style")
+    narration_mode = require_utf8_text(
+        requirements["Narration Mode"], "Narration Mode"
+    )
+    if narration_mode not in NARRATION_MODES:
+        raise StoryVideoError(
+            "Narration Mode must be one of " + ", ".join(sorted(NARRATION_MODES))
+        )
 
     index = _next_nonempty(lines, index)
     if index >= len(lines) or lines[index].strip() != STORY_HEADING:
@@ -133,6 +146,7 @@ def parse_story_markdown(value: str) -> dict[str, Any]:
             "Target Country": country,
             "Resolution": resolution,
             "Visual Style": visual_style,
+            "Narration Mode": narration_mode,
         },
         "story": story,
     }
@@ -158,6 +172,7 @@ def render_story_markdown(
     visual_style: str,
     story: str,
     target_country: str = TARGET_COUNTRY,
+    narration_mode: str = DEFAULT_NARRATION_MODE,
 ) -> str:
     """Render canonical ``story.md`` Markdown and validate the result."""
 
@@ -166,6 +181,7 @@ def render_story_markdown(
         "Target Country": require_utf8_text(target_country, "Target Country"),
         "Resolution": normalized_resolution,
         "Visual Style": require_utf8_text(visual_style, "Visual Style"),
+        "Narration Mode": require_utf8_text(narration_mode, "Narration Mode"),
     }
     markdown = "\n".join(
         [
@@ -223,4 +239,5 @@ def story_screenplay_input(task_dir: str | Path) -> dict[str, str]:
         "aspect_ratio": ASPECT_RATIO,
         "visual_style": requirements["Visual Style"],
         "resolution": requirements["Resolution"],
+        "narration_mode": requirements["Narration Mode"],
     }

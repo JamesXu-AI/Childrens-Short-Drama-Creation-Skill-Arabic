@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import base64
 import json
-import os
 import secrets
 import urllib.error
 import urllib.parse
@@ -25,16 +24,12 @@ from narrated_fable_drama.providers import runtime as core
 ELEVENLABS_ENV = (
     "ELEVENLABS_API_KEY",
 )
-ELEVENLABS_TTS_ENV = ELEVENLABS_ENV
 DEFAULT_BASE_URL = "https://api.elevenlabs.io"
 DEFAULT_OUTPUT_FORMAT = "mp3_44100_128"
 DEFAULT_VOICE_DESIGN_MODEL_ID = "eleven_multilingual_ttv_v2"
-DEFAULT_TTS_VOICE_SETTINGS = {
-    "stability": 1.0,
-    "similarity_boost": 1.0,
-    "style": 0.0,
-    "use_speaker_boost": True,
-}
+TTS_VOICE_SETTING_KEYS = frozenset(
+    {"stability", "similarity_boost", "style", "use_speaker_boost", "speed"}
+)
 
 
 def _base_url() -> str:
@@ -56,19 +51,6 @@ def _api_key() -> str:
     return value
 
 
-def _model_id() -> str:
-    value = core.env("ELEVENLABS_MODEL_ID")
-    if value is None:
-        return TTS_MODEL_ID
-    value = value.strip()
-    if value != TTS_MODEL_ID:
-        raise core.SeedMediaError(
-            "Arabic dubbing is locked to eleven_multilingual_v2; "
-            f"received ELEVENLABS_MODEL_ID={value!r}"
-        )
-    return TTS_MODEL_ID
-
-
 def _output_format() -> str:
     value = (
         core.env("ELEVENLABS_OUTPUT_FORMAT") or DEFAULT_OUTPUT_FORMAT
@@ -83,29 +65,17 @@ def _output_format() -> str:
 def _voice_settings(
     *,
     speed: float,
-    approved_settings: dict[str, Any] | None = None,
+    approved_settings: dict[str, Any],
 ) -> dict[str, Any]:
-    settings: dict[str, Any] = dict(DEFAULT_TTS_VOICE_SETTINGS)
-    if approved_settings is not None:
-        parsed = dict(approved_settings)
-    else:
-        extra_settings = core.env("ELEVENLABS_VOICE_SETTINGS")
-        if extra_settings:
-            parsed = core.parse_json_value(extra_settings)
-            if not isinstance(parsed, dict):
-                raise core.SeedMediaError(
-                    "ELEVENLABS_VOICE_SETTINGS must be a JSON object"
-                )
-        else:
-            parsed = {}
-    allowed = set(DEFAULT_TTS_VOICE_SETTINGS) | {"speed"}
-    unexpected = set(parsed) - allowed
-    if unexpected:
+    settings = dict(approved_settings)
+    actual_keys = set(settings)
+    if actual_keys != TTS_VOICE_SETTING_KEYS:
+        missing = sorted(TTS_VOICE_SETTING_KEYS - actual_keys)
+        unexpected = sorted(actual_keys - TTS_VOICE_SETTING_KEYS)
         raise core.SeedMediaError(
-            "ElevenLabs voice settings contain unsupported keys: "
-            f"{sorted(unexpected)}"
+            "ElevenLabs asset voice settings must use exact keys: "
+            f"missing={missing}, unexpected={unexpected}"
         )
-    settings.update(parsed)
     settings["speed"] = speed
     try:
         stability = float(settings["stability"])
@@ -391,13 +361,13 @@ def synthesize_arabic_speech(
     voice_id: str,
     speed: float = 1.0,
     seed: int | None = None,
-    voice_settings: dict[str, Any] | None = None,
+    voice_settings: dict[str, Any],
     grammatical_gender: str = GRAMMATICAL_GENDER_POLICY,
     timeout: int = core.DEFAULT_TIMEOUT,
 ) -> dict[str, Any]:
     """Synthesize exact Arabic via a pronunciation-only derived TTS string."""
 
-    core.require_environment(*ELEVENLABS_TTS_ENV)
+    core.require_environment(*ELEVENLABS_ENV)
     if not voice_id.strip():
         raise core.SeedMediaError("ElevenLabs voice ID must not be empty")
     if speed < 0.7 or speed > 1.2:
@@ -426,10 +396,9 @@ def synthesize_arabic_speech(
         speed=speed,
         approved_settings=voice_settings,
     )
-    model_id = _model_id()
     body = {
         "text": pronunciation["tts_text"],
-        "model_id": model_id,
+        "model_id": TTS_MODEL_ID,
         "voice_settings": resolved_voice_settings,
         "apply_text_normalization": "off",
         "seed": seed,
@@ -491,7 +460,7 @@ def synthesize_arabic_speech(
         "request_id": request_id,
         "character_cost": character_cost,
         "content_type": content_type,
-        "model_id": model_id,
+        "model_id": TTS_MODEL_ID,
         "voice_id": voice_id,
         "language_code": LANGUAGE_CODE,
         "language_code_sent": False,
@@ -522,7 +491,6 @@ def command_config(_: argparse.Namespace) -> dict[str, Any]:
         for name in ELEVENLABS_ENV
         if not (core.env(name) or "").strip()
     )
-    model_override = core.env("ELEVENLABS_MODEL_ID")
     return {
         "environment_source": "host_process_environment",
         "configured": not missing,
@@ -542,16 +510,10 @@ def command_config(_: argparse.Namespace) -> dict[str, Any]:
             "credentials": bool(
                 (core.env("ELEVENLABS_API_KEY") or "").strip()
             ),
-            "tts_model_id": _model_id(),
-            "tts_model_source": (
-                "host_override" if model_override else "repository_contract"
-            ),
+            "tts_model_id": TTS_MODEL_ID,
             "voice_design_model_id": DEFAULT_VOICE_DESIGN_MODEL_ID,
             "output_format": _output_format(),
             "voice_authority_source": "workspace/assets/assets.json",
-            "voice_settings_override": bool(
-                os.getenv("ELEVENLABS_VOICE_SETTINGS")
-            ),
         },
     }
 

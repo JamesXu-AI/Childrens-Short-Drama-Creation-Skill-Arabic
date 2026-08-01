@@ -68,6 +68,7 @@ PRODUCTION_INFORMATION_FIELDS = (
     "Production Type",
     "Genre",
     "Visual Style",
+    "Narration Mode",
     "Estimated Runtime Seconds",
     "Target Country",
     "Target Language",

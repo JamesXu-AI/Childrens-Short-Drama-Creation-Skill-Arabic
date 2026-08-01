@@ -51,6 +51,7 @@ class ArabicProjectContractTests(unittest.TestCase):
         payload = {
             "production_type": "ai_narrated_fable_drama",
             "aspect_ratio": "16:9",
+            "narration_mode": "pure_narration",
             "resolution": "1080p",
             "visual_style": "3D Healing Animation",
             "target_country": "Saudi Arabia",
@@ -249,10 +250,7 @@ class ArabicDubbingMuxTests(unittest.TestCase):
         with (
             mock.patch.dict(
                 os.environ,
-                {
-                    "ELEVENLABS_API_KEY": "test-key",
-                    "ELEVENLABS_MODEL_ID": "eleven_multilingual_v2",
-                },
+                {"ELEVENLABS_API_KEY": "test-key"},
                 clear=False,
             ),
             mock.patch(
@@ -281,6 +279,13 @@ class ArabicDubbingMuxTests(unittest.TestCase):
                 voice_id="voice-123",
                 speed=0.7,
                 seed=17,
+                voice_settings={
+                    "stability": 0.72,
+                    "similarity_boost": 0.86,
+                    "style": 0.0,
+                    "use_speaker_boost": True,
+                    "speed": 0.98,
+                },
             )
 
         body = json.loads(urlopen.call_args_list[0].args[0].data)

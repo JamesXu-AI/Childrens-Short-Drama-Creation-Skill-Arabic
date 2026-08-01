@@ -8,20 +8,18 @@ import unittest
 from unittest import mock
 
 from narrated_fable_drama.providers import elevenlabs
+from narrated_fable_drama.providers.runtime import SeedMediaError
+
+VOICE_SETTINGS = {
+    "stability": 0.72,
+    "similarity_boost": 0.86,
+    "style": 0.0,
+    "use_speaker_boost": True,
+    "speed": 1.0,
+}
 
 
 class ElevenLabsEnvironmentTests(unittest.TestCase):
-    def test_fixed_tts_model_does_not_require_environment_duplication(self) -> None:
-        with mock.patch.dict(
-            os.environ,
-            {"ELEVENLABS_API_KEY": "test-key"},
-            clear=True,
-        ):
-            self.assertEqual(
-                elevenlabs._model_id(),
-                "eleven_multilingual_v2",
-            )
-
     def test_config_reports_status_without_exposing_api_key(self) -> None:
         secret = "elevenlabs-secret-value"
         with mock.patch.dict(
@@ -34,17 +32,37 @@ class ElevenLabsEnvironmentTests(unittest.TestCase):
         self.assertTrue(result["configured"])
         self.assertTrue(result["elevenlabs"]["credentials"])
         self.assertEqual(
-            result["elevenlabs"]["tts_model_source"],
-            "repository_contract",
+            result["elevenlabs"]["tts_model_id"],
+            "eleven_multilingual_v2",
         )
         self.assertEqual(
             result["elevenlabs"]["voice_authority_source"],
             "workspace/assets/assets.json",
         )
-        self.assertNotIn("legacy_voice_map_override", result["elevenlabs"])
+        self.assertEqual(
+            set(result["elevenlabs"]),
+            {
+                "base_url",
+                "credentials",
+                "tts_model_id",
+                "voice_design_model_id",
+                "output_format",
+                "voice_authority_source",
+            },
+        )
         self.assertNotIn(secret, json.dumps(result))
 
-    def test_tts_uses_api_key_when_model_environment_is_absent(self) -> None:
+    def test_tts_voice_settings_require_complete_asset_authority(self) -> None:
+        incomplete = dict(VOICE_SETTINGS)
+        del incomplete["speed"]
+
+        with self.assertRaisesRegex(SeedMediaError, r"missing=\['speed'\]"):
+            elevenlabs._voice_settings(
+                speed=1.0,
+                approved_settings=incomplete,
+            )
+
+    def test_tts_uses_api_key_and_asset_voice_settings(self) -> None:
         class _Response:
             headers = {"request-id": "request-1"}
 
@@ -83,6 +101,7 @@ class ElevenLabsEnvironmentTests(unittest.TestCase):
                 exact_text="م",
                 voice_id="voice-1",
                 seed=1,
+                voice_settings=VOICE_SETTINGS,
             )
 
         self.assertEqual(result["model_id"], "eleven_multilingual_v2")

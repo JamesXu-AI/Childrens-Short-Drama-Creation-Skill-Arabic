@@ -15,14 +15,15 @@ finishing pipeline are all handled automatically.
 ## You Only Do Three Things
 
 1. **Write the story** — write it in plain language, or just tell it in the chat;
-2. **State preferences** — mention any visual-style or resolution change in chat;
+2. **State preferences** — pure narration is the default; mention if characters
+   should speak, or if visual style/resolution should change;
 3. **Review each clip** — after each clip is generated, take a look and choose
    *Accept / Redo / Pause*.
 
 > Everything else — rewriting the screenplay, designing characters and locations,
-> planning shots, generating Seedance picture, mouth performance, native
-> ambience/action sound, and disposable guide speech, then immediately replacing
-> only character speech with exact phrase-aligned ElevenLabs Arabic,
+> planning shots, generating Seedance picture, silent character performance,
+> native ambience/action sound, and disposable guide narration, then immediately
+> replacing generated speech with exact phrase-aligned ElevenLabs Arabic,
 > per-clip QC, seam
 > repair, precise subtitles, and exporting the master — is done automatically by
 > the project according to its built-in filmmaking standards.
@@ -32,8 +33,8 @@ finishing pipeline are all handled automatically.
 ## What Stories It Fits
 
 - Humans, animals, fantasy characters, anthropomorphic objects, or hybrids;
-- External voiceover narration;
-- Ordinary character dialogue;
+- Default pure narration: one off-screen narrator and no speaking characters;
+- Explicit opt-in character dialogue;
 - A character speaking on camera, then continuing off camera in the same voice;
 - A real-world frame story that opens into a nested fable and returns to the frame;
 - A single segment switching between dialogue, on-camera storytelling, and
@@ -52,9 +53,10 @@ finishing pipeline are all handled automatically.
 | Aspect ratio  | Fixed `16:9` (landscape)                                    |
 | Visual style  | Required in `story.md`; defaults to "3D Healing Animation" |
 | Resolution    | Required in `story.md`; defaults to `1080p`; choose `480p` / `720p` / `1080p` / `4K` |
+| Narration mode | Defaults to `pure_narration` (silent characters, one voiceover); explicit opt-in `dramatic_dialogue` enables speaking characters |
 | Max duration  | `240` seconds                                               |
 | Country/language | `story.md` fixes `Saudi Arabia`; language is Arabic only |
-| Audio         | Seedance generates disposable character speech plus native ambience/action audio; each clip hard-mutes the mixed Seedance track only inside dialogue-replacement intervals, preserves it unchanged elsewhere, and inserts exact ElevenLabs Arabic. ElevenLabs generates dialogue only |
+| Audio         | Seedance generates disposable guide narration plus native ambience/action audio; each clip replaces generated speech with one exact ElevenLabs Arabic narrator while preserving safe native sound elsewhere |
 | Subtitles     | External and burned-in subtitles generated automatically; no text forced into the frame |
 
 ---
@@ -62,14 +64,14 @@ finishing pipeline are all handled automatically.
 ## How It Works
 
 ```text
-story.md (story + country + resolution + visual style)
+story.md (story + country + resolution + visual style + narration mode)
         │
         ▼
 Auto: rewrite screenplay → design characters & locations → plan shots
         → independently audit every Seedance instruction
-        → generate one Seedance clip with picture, mouth performance, temporary speech, and native ambience/action audio
+        → generate one Seedance clip with picture, silent character acting, temporary narration, and native ambience/action audio
         ├─ picture track: review immediately; after a fresh confirmation, a reviewed successor may start
-        └─ audio track: immediately remove character speech, retain Seedance ambience/action sound, and insert only ElevenLabs Arabic dialogue
+        └─ audio track: immediately remove generated speech, retain Seedance ambience/action sound, and insert one ElevenLabs Arabic narrator
         │
         ▼
 Complete A/V review after current dubbing passes → Accept / Redo / Pause   ← you step in here
@@ -99,7 +101,7 @@ Once video generation begins, the loop is:
 3. The project generates and immediately reviews the picture; once it passes,
    the next picture may start after your separate fresh confirmation without
    waiting for the current dubbing;
-4. The current clip completes Arabic dialogue replacement and full audiovisual
+4. The current clip completes Arabic narration replacement and full audiovisual
    review; you then choose accept, redo with changes, retry as-is, or pause;
 5. After all clips are accepted, you confirm the final assembly plan.
 
@@ -146,7 +148,7 @@ the source:
    for every line.
 2. **Shot gate** — checks whether the storyboard follows the camera language above
    (few characters, close-up dominance, correct eyeline axis, wide shots only when
-   needed), and verifies dialogue, speaker, and lip state segment by segment.
+   needed), and verifies narration, speaker, and closed-mouth state segment by segment.
 3. **Generation-instruction gate** — before video is actually generated, it
    reviews the shot order, framing, exact lines, and elements to exclude across all
    clips at once, ensuring a complete, self-consistent "shooting brief" is handed
@@ -156,7 +158,7 @@ the source:
    asset mapping, one dominant camera family per shot, anti-distortion fallback,
    and the audio ownership rule: Seedance supplies native ambience/action sound
    and disposable guide speech, while ElevenLabs replaces only exact Arabic
-   character dialogue.
+   narration.
    Any prompt or storyboard change invalidates the old PASS.
 
 In addition, each clip receives a separate picture review first; a passing picture
@@ -164,9 +166,8 @@ may serve as continuity evidence for the successor. After Arabic dialogue
 replacement finishes, the system **watches the full clip at normal speed with
 sound**, checking item by item:
 
-- Whether the exact line appears only once, spoken by the correct character;
-- Whether only the current on-camera speaker's mouth is moving;
-- Whether the voice stays the same when a character shifts on camera to off camera;
+- Whether every exact line appears once in the single narrator's voice;
+- Whether every visible story character remains silent and closed-mouth;
 - Whether the frame narrator, portraits, reflections, or silhouettes wrongly
   appear inside a nested fable;
 - Whether identity, wardrobe, props, space, lighting, color, ambience, and action
@@ -184,18 +185,20 @@ pass** — whether to accept is always your call.
 > text baked into the frame, and other typical AI failures are caught in bulk
 > before you ever see them.
 
-### 3. A Narrator That Actually "Tells the Story," Plus Nested Fables
+### 3. Pure Narration by Default, Character Dialogue by Explicit Choice
 
-The narrator isn't necessarily an unseen announcer. A grandfather, parent,
-teacher, or protagonist can first speak on camera to others, then continue off
-camera **in the same voice**. When they start telling a nested fable:
+The default `pure_narration` mode uses one unseen narrator for the complete film.
+Story characters act through movement, gaze, and expression but never speak or
+mouth the narration. Only explicit `dramatic_dialogue` mode lets a grandfather,
+parent, teacher, protagonist, or other character speak on camera and continue off
+camera in the same voice. In a nested fable:
 
 - The frame shows only the fable's characters and locations, and the **narrator
   does not wrongly appear on screen** (nor as a portrait, reflection, or
   silhouette);
 - The narration keeps using that one established voice, never switching mid-way;
-- When a fable character speaks, the narration pauses and only that character's
-  mouth moves;
+- Fable characters remain silent in pure narration and speak only in opt-in
+  dramatic-dialogue mode;
 - When the story returns to reality, the original scene, positions, props, and
   voice are restored.
 

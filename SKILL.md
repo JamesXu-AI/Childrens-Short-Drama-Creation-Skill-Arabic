@@ -1,6 +1,6 @@
 ---
 name: create-narrated-fable-drama
-description: Produce a complete Arabic 16:9 AI-narrated drama or fable from a user-supplied Story, using mandatory Seedance native audio and mouth performance, mandatory generated-speech replacement with exact ElevenLabs Arabic, guided one-at-a-time generation, audiovisual review, subtitles, and final masters.
+description: Produce a complete Arabic 16:9 AI-narrated drama or fable from a user-supplied Story, defaulting to one invisible narrator and silent characters, with opt-in dramatic dialogue, Seedance native audio, exact ElevenLabs Arabic speech, guided generation, review, subtitles, and final masters.
 ---
 
 # Narrated Fable Drama
@@ -59,15 +59,17 @@ Before writing the screenplay:
    one.
 3. Require a concrete `Visual Style`; write `3D Healing Animation` when the user
    did not choose one.
-4. Validate the complete fixed `story.md` contract with
+4. Require `Narration Mode`; write `pure_narration` unless the user explicitly
+   requests speaking characters, in which case write `dramatic_dialogue`.
+5. Validate the complete fixed `story.md` contract with
    `skills/screenplay-writer/scripts/task_input.py`.
-5. Copy country, fixed target language `Arabic`, style, resolution, and `16:9`
-   format into `screenplay-writer/screenplay.md`; the three copied values must
-   exactly match `story.md`.
+6. Copy country, fixed target language `Arabic`, style, resolution, narration
+   mode, and `16:9` format into `screenplay-writer/screenplay.md`; the four copied
+   values must exactly match `story.md`.
 
 After `story.md` exists, a conversational change to country, resolution, visual
-style, or story content must update `story.md` before downstream work. The fixed
-`story.md` is the complete intake authority.
+style, narration mode, or story content must update `story.md` before downstream
+work. The fixed `story.md` is the complete intake authority.
 
 ## Authority chain
 
@@ -80,8 +82,8 @@ story.md
 -> previsualize-cinematography/storyboard.md
 -> one exact Seedance Prompt per Generation Segment
 -> virtual-production independent internal Prompt audit PASS
--> Seedance picture, mouth performance, and mandatory native audio
--> mandatory removal of every generated character voice
+-> Seedance picture, mode-appropriate performance, and mandatory native audio
+-> mandatory removal of every generated voice
 -> Seedance-native dialogue-cut repair plus immediately mixed exact ElevenLabs Arabic
 -> accepted Segment media
 -> final masters and subtitles
@@ -117,7 +119,7 @@ review, and final edit:
 ## Production order
 
 1. Require a valid fixed-format `story.md` with country, resolution, visual style,
-   and complete Story.
+   narration mode, and complete Story.
 2. Execute `screenplay-writer`. Require a valid complete `screenplay.md` and a
    full speech-rate PASS with exact speech, delivery modes, natural transitions,
    and separate framing/embedded story worlds.
@@ -131,7 +133,7 @@ review, and final edit:
 5. Execute `virtual-production`. Author every first-pass `segment-NNN.md` directly
    from the Storyboard, then require the complete Prompt-set and speech-rate gate
    to pass, including copied visible-character economy, eyeline axis, per-Shot
-   size, close-up dominance, exact-Arabic mouth performance, one explicit
+   size, close-up dominance, mode-appropriate Arabic speech performance, one explicit
    Seedance audio mode, mandatory generated-speech replacement, and every
    position-change exception. Then run virtual-production's separate internal
    hard gate. Require every exact Prompt to pass the three-section, eight-element,
@@ -153,7 +155,7 @@ review, and final edit:
    the current Segment's audio build continues.
 
    The audio track must preserve the untouched provider original as
-   `seedance-source.mp4`, cut generated character speech with bounded edge
+   `seedance-source.mp4`, cut generated speech with bounded edge
    padding, verify the cleaned background, hard-mute the complete Seedance mix
    inside dialogue intervals, preserve Seedance-native ambience and action sound
    unchanged outside them, derive a conservative masculine pronunciation-only
@@ -174,9 +176,12 @@ review, and final edit:
 
 ## Speech and narrator authority
 
-Do not assume the narrator is an invisible announcer. A grandfather, parent,
-teacher, protagonist, or other on-screen character may begin in dialogue and
-continue as the same off-screen storyteller.
+`pure_narration` is the default. It uses exactly one invisible external narrator
+for every spoken line; every story character remains silent and closed-mouth.
+`dramatic_dialogue` is enabled only when the user explicitly requests speaking
+characters. In that opt-in mode, a grandfather, parent, teacher, protagonist, or
+other on-screen character may begin in dialogue and continue as the same
+off-screen storyteller.
 
 Require the screenplay, Storyboard, and final Prompt to state:
 

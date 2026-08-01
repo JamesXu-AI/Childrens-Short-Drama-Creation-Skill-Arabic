@@ -596,9 +596,8 @@ Role Voice IDs, generation provenance, TTS settings, and word timing are read
 only from character `voice` records in repository-root
 `workspace/assets/assets.json`; there is no task map, environment mapping, or
 per-character JSON sidecar. The repository fixes the TTS model
-to `eleven_multilingual_v2`, so `ELEVENLABS_MODEL_ID` is no longer required. If a
-host still provides it for compatibility, it must match the fixed model. The
-optional `ELEVENLABS_OUTPUT_FORMAT` currently must be an `mp3_*` format and
+to `eleven_multilingual_v2`; TTS settings must come from the corresponding
+character asset record. The optional `ELEVENLABS_OUTPUT_FORMAT` must be an `mp3_*` format and
 defaults to `mp3_44100_128`. The Arabic branch does not treat `language_code=ar`
 as an accent lock: accent comes from the role asset's neutral urban Riyadh
 Saudi voice Prompt, while conservative Arabic diacritics are added only to the

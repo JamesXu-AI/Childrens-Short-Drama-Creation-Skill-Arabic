@@ -40,9 +40,8 @@ Do not embed JSON or YAML.
 ## Project Direction
 
 The `Field | Value` table preserves exact `Target Country`, `Target Language`,
-`Visual Style`, `Aspect Ratio`, and `Resolution` from screenplay Production
-Information. Style and resolution may be conversationally selected upstream;
-Storyboard never resets them to defaults.
+`Visual Style`, `Aspect Ratio`, `Resolution`, and `Narration Mode` from screenplay
+Production Information. Storyboard never resets them to defaults.
 
 Use a `Field | Value` table that states target country, target language, runtime,
 aspect ratio, audience point of view, visual progression, camera grammar,
@@ -56,7 +55,9 @@ only for the shortest readable part of a story-required position change. Every
 value must be a chosen production decision, not a menu, slogan, or generic
 adjective such as `cinematic`, `epic`, or `beautiful`.
 Use exact rows `Target Country`, `Target Language`, `Visual Style`, `Resolution`,
-and `Aspect Ratio`; Aspect Ratio is `16:9`.
+`Narration Mode`, and `Aspect Ratio`; Aspect Ratio is `16:9`. In
+`pure_narration`, every speech-transition row keeps the same external narrator
+visually absent and directs all visible characters to remain closed-mouth.
 
 ## Generation Plan
 

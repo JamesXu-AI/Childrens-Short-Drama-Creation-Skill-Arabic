@@ -39,12 +39,92 @@ from narrated_fable_drama.contracts.screenplay.state import (
 from narrated_fable_drama.core.speech_rate import analyze_speech
 from narrated_fable_drama.core.validation import StoryVideoError
 from narrated_fable_drama.core.project_domain import (
+    DRAMATIC_DIALOGUE_MODE,
+    NARRATION_MODES,
+    PURE_NARRATION_MODE,
     ProjectDomainError,
     SOUND_EFFECTS_AUDIO_SOURCE,
     SPEECH_AUDIO_SOURCE,
     TARGET_LANGUAGE,
     validate_arabic_dialogue,
 )
+
+
+def _validate_narration_mode(screenplay: dict[str, Any]) -> None:
+    """Enforce the project-wide speech policy selected in story.md."""
+
+    mode = screenplay["production_information"]["Narration Mode"]
+    if mode not in NARRATION_MODES:
+        raise StoryVideoError(
+            "screenplay.md Narration Mode must be one of "
+            + ", ".join(sorted(NARRATION_MODES))
+        )
+    if mode == DRAMATIC_DIALOGUE_MODE:
+        return
+    if mode != PURE_NARRATION_MODE:
+        raise StoryVideoError(f"Unsupported Narration Mode: {mode}")
+
+    characters = screenplay["characters"]
+    narrators = [
+        character
+        for character in characters
+        if character["narration_eligibility"] == "storyteller"
+    ]
+    if len(narrators) != 1:
+        raise StoryVideoError(
+            "pure_narration requires exactly one Character with Narration=storyteller"
+        )
+    narrator_id = narrators[0]["entity_id"]
+    if narrators[0]["entity_kind"] != "individual" or any(
+        character["entity_id"] != narrator_id
+        and character["narration_eligibility"] != "none"
+        for character in characters
+    ):
+        raise StoryVideoError(
+            "pure_narration requires one individual narrator and Narration=none "
+            "for every visible story character"
+        )
+
+    spoken_line_count = 0
+    for segment in screenplay["segments"]:
+        call_map = {
+            call["entity_id"]: call for call in segment["performance_calls"]
+        }
+        segment_has_narration = False
+        for shot in segment["shots"]:
+            if narrator_id in shot["performer_ids"]:
+                raise StoryVideoError(
+                    "pure_narration narrator must remain visually absent from every Shot"
+                )
+            dialogue = shot["dialogue"]
+            if dialogue is None:
+                continue
+            spoken_line_count += 1
+            segment_has_narration = True
+            if (
+                dialogue["speaker_entity_id"] != narrator_id
+                or dialogue["delivery_mode"] != "external_voiceover"
+            ):
+                raise StoryVideoError(
+                    "pure_narration allows only the single narrator using "
+                    "external_voiceover; story characters may not speak"
+                )
+        if segment_has_narration:
+            narrator_call = call_map.get(narrator_id)
+            if narrator_call is None or narrator_call["presence_mode"] != "voice_over":
+                raise StoryVideoError(
+                    "pure_narration narrator must be staged as voice_over in every "
+                    "Segment containing narration"
+                )
+        if any(
+            call["entity_id"] != narrator_id and call["speaks"]
+            for call in segment["performance_calls"]
+        ):
+            raise StoryVideoError(
+                "pure_narration story characters must use Speaks=no"
+            )
+    if spoken_line_count == 0:
+        raise StoryVideoError("pure_narration requires at least one narrator Line")
 
 
 def validate_screenplay(screenplay: dict[str, Any]) -> None:
@@ -76,6 +156,8 @@ def validate_screenplay(screenplay: dict[str, Any]) -> None:
         raise StoryVideoError("Production Information Genre must be present")
     if not _present(production["Visual Style"]):
         raise StoryVideoError("Production Information Visual Style must be present")
+    if production["Narration Mode"] not in NARRATION_MODES:
+        raise StoryVideoError("Production Information Narration Mode is unsupported")
     for field in (
         "Story Premise",
         "Fable Meaning",
@@ -334,6 +416,7 @@ def validate_screenplay(screenplay: dict[str, Any]) -> None:
     _validate_shot_scale_grammar(segments)
     _validate_character_scene_states(screenplay)
     _validate_performance(screenplay)
+    _validate_narration_mode(screenplay)
     screenplay_speech_rate_gate(screenplay)
 
 

@@ -46,6 +46,7 @@ Use a two-column table with the exact header `Field | Value` and these exact row
 Production Type
 Genre
 Visual Style
+Narration Mode
 Estimated Runtime Seconds
 Target Country
 Target Language
@@ -66,8 +67,10 @@ Ending Event and Obligation
 `Target Language` is exactly `Arabic`; and `Speech Audio Source` is
 `elevenlabs_dubbed`. `Sound Effects Audio Source` is exactly
 `seedance_native`. ElevenLabs generates Arabic dialogue only. `Visual Style`,
-`Resolution`, and `Target Country` copy the exact validated values from
-`story.md`. `Resolution` is one of `480p`, `720p`, `1080p`, or `4k`.
+`Resolution`, `Target Country`, and `Narration Mode` copy the exact validated
+values from `story.md`. `Narration Mode` is `pure_narration` or
+`dramatic_dialogue`; `pure_narration` is the intake default. `Resolution` is one
+of `480p`, `720p`, `1080p`, or `4k`.
 Opening and ending rows describe authored screen events, not promotional slogans.
 
 ## Characters
@@ -102,6 +105,11 @@ cut would alter a dialogue role or story-required action.
 One character storyteller uses one Entity ID across on-camera dialogue,
 on-camera storytelling, off-camera storytelling, and the return to the framing
 scene. Never add a second narrator row for the same voice.
+In `pure_narration`, declare exactly one dedicated invisible narrator as
+`Kind=individual`, `Narration=storyteller`; every story character uses
+`Narration=none`. The narrator is the only speaking entity and is never a visible
+Shot performer. In `dramatic_dialogue`, the full character-storyteller rules above
+remain available.
 Entity IDs and Group Role labels are project trace keys only. They never act as
 model-facing identity evidence. Downstream Storyboard/Prompt compilation must
 resolve every provider-renderable individual or ensemble—including physically
@@ -301,6 +309,12 @@ requires a completed phrase, breath, listener reaction, action result, J-cut,
 L-cut, or authored silence. State the listener's closed-mouth behavior and
 reaction in the Shot. Never cut mid-word or give an off-camera storyteller's words
 to a visible character's mouth.
+
+In `pure_narration`, every Line uses the same narrator and
+`mode=external_voiceover`; that narrator uses `Presence=voice_over` and
+`Appearance=not_visible`. All story characters use `Speaks=no`, `Lines=none`, and
+closed-mouth action/reaction performance. Any other delivery mode or speaker is a
+contract violation.
 
 ### Character Staging
 
