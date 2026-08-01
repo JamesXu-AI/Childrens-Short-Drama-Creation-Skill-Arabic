@@ -46,7 +46,8 @@ For `pure_narration`:
   `mode=external_voiceover`;
 - stage that narrator as `Presence=voice_over`, `Appearance=not_visible`, never
   list the narrator as a visible Shot performer, and never bind visible mouth
-  motion to narration; and
+  motion to narration; keep its Character Scene States `must_remain_absent` with
+  absent incoming/outgoing diegetic presence; and
 - make the silent characters communicate through action, gaze, expression, and
   reaction while their mouths remain closed.
 

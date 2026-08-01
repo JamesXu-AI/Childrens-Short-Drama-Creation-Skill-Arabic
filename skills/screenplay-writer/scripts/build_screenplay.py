@@ -90,6 +90,7 @@ def build_or_check(task_dir: Path, *, check_only: bool) -> dict[str, Any]:
         "release_files": ["screenplay.md"],
         "segment_count": len(screenplay["segments"]),
         "planned_runtime_seconds": runtime_seconds,
+        "narration_mode": screenplay["production_information"]["Narration Mode"],
         "dialogue_cue_count": dialogue_count,
         "speech_rate_gate": screenplay_speech_rate_gate(screenplay),
         "performance_entity_count": len(performance["performance_entities"]),

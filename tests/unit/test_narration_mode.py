@@ -16,6 +16,7 @@ def _screenplay(
     narrator_presence: str = "voice_over",
     narrator_visible: bool = False,
     character_speaks: bool = False,
+    narrator_state_visible: bool = False,
 ) -> dict[str, object]:
     performers = ["fox"]
     if narrator_visible:
@@ -33,6 +34,26 @@ def _screenplay(
                 "entity_kind": "individual",
                 "narration_eligibility": "none",
             },
+        ],
+        "character_scene_states": [
+            {
+                "entity_id": "narrator",
+                "visibility_requirement": (
+                    "may_be_offscreen"
+                    if narrator_state_visible
+                    else "must_remain_absent"
+                ),
+                "incoming_diegetic_presence": (
+                    "present_in_location"
+                    if narrator_state_visible
+                    else "absent_from_location"
+                ),
+                "outgoing_diegetic_presence": (
+                    "present_in_location"
+                    if narrator_state_visible
+                    else "absent_from_location"
+                ),
+            }
         ],
         "segments": [
             {
@@ -73,6 +94,7 @@ def test_pure_narration_accepts_one_invisible_voiceover_narrator() -> None:
         ({"delivery_mode": "on_camera_dialogue"}, "external_voiceover"),
         ({"narrator_presence": "off_screen"}, "staged as voice_over"),
         ({"narrator_visible": True}, "visually absent"),
+        ({"narrator_state_visible": True}, "remain absent"),
         ({"character_speaks": True}, "story characters must use Speaks=no"),
     ],
 )

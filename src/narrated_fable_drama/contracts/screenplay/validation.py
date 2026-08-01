@@ -85,6 +85,22 @@ def _validate_narration_mode(screenplay: dict[str, Any]) -> None:
             "for every visible story character"
         )
 
+    narrator_states = [
+        row
+        for row in screenplay.get("character_scene_states", [])
+        if row["entity_id"] == narrator_id
+    ]
+    if any(
+        row["visibility_requirement"] != "must_remain_absent"
+        or row["incoming_diegetic_presence"] != "absent_from_location"
+        or row["outgoing_diegetic_presence"] != "absent_from_location"
+        for row in narrator_states
+    ):
+        raise StoryVideoError(
+            "pure_narration narrator Character Scene States must remain absent "
+            "from every story location"
+        )
+
     spoken_line_count = 0
     for segment in screenplay["segments"]:
         call_map = {

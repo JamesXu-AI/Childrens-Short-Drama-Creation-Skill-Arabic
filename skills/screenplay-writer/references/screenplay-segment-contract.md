@@ -108,8 +108,9 @@ scene. Never add a second narrator row for the same voice.
 In `pure_narration`, declare exactly one dedicated invisible narrator as
 `Kind=individual`, `Narration=storyteller`; every story character uses
 `Narration=none`. The narrator is the only speaking entity and is never a visible
-Shot performer. In `dramatic_dialogue`, the full character-storyteller rules above
-remain available.
+Shot performer. Its Character Scene State is always `must_remain_absent` with
+absent incoming/outgoing diegetic presence. In `dramatic_dialogue`, the full
+character-storyteller rules above remain available.
 Entity IDs and Group Role labels are project trace keys only. They never act as
 model-facing identity evidence. Downstream Storyboard/Prompt compilation must
 resolve every provider-renderable individual or ensemble—including physically
