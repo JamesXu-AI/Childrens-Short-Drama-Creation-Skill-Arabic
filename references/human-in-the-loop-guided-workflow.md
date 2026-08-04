@@ -68,7 +68,10 @@ return a revised compact next-step plan. Never ask the human to edit a JSON fiel
 hash, ledger, or internal artifact path.
 Interpret “all characters remain present” as diegetic presence unless the user
 explicitly requires simultaneous visibility. Preserve off-screen continuity and
-the declared eyeline axis; do not widen into a full-cast composition. A visible
+the declared eyeline axis; do not widen into a full-cast composition. When spatial
+continuity benefits, the Storyboard may authorize a faceless, actionless cropped
+foreground edge without turning that role into a primary performer; the Prompt
+may still choose the stricter fully off-crop result. A visible
 entrance may use only the shortest labeled `position-change exception:` before
 returning to tight coverage.
 
@@ -134,26 +137,35 @@ every current Storyboard Segment has a technically valid picture source.
 Then let the root Skill run the declared departments in this exact order:
 
 1. **Complete picture review.** `video-review` watches every full immutable source,
-   every last frame, and every visual seam for story action, identity, composition,
-   continuity, eyeline axis, close-up dominance, required position changes, and
-   last-frame usability. One failed picture returns to virtual production. Dubbing
-   remains closed until the complete set receives `NO_ISSUES`.
+   every last frame, and every visual seam. It first judges the observed story,
+   action/reaction logic, performance, rhythm, space, and edit flow as an audience
+   experience; it then compares only immutable story, identity, continuity, and
+   successor-state requirements with the Storyboard. Semantically equivalent
+   blocking, framing, timing, cuts, and landing compositions pass. Only a material
+   picture defect that cannot be preserved through a cheaper downstream repair
+   returns to virtual production. Dubbing remains closed until the complete set
+   receives `NO_ISSUES`.
 2. **Dubbing.** The separate `dubbing` department reads the complete Storyboard,
    all actual pictures, and all execution records before selecting final phrase
-   placement, pace, pauses, and evidence-backed timing overrides. In `narration`,
+   wording, placement, pace, pauses, and evidence-backed timing overrides. The
+   Storyboard words are reference text; the model may faithfully adapt them for
+   natural Arabic and the latest picture while preserving story meaning, speaker,
+   mode, and cue order. The validated dubbing script then owns final recording and
+   subtitle text. In `narration`,
    require a video-only Seedance source,
-   reject any Seedance audio stream, and align exact ElevenLabs Arabic natural
+   reject any Seedance audio stream, and align final ElevenLabs Arabic natural
    phrases to the real action and Storyboard windows over digital silence. In
    `non_narration`, require
    Seedance native audio, remove the union of detected character speech and
    complete Storyboard dialogue windows, hard-mute the mixed track in those
    intervals, preserve Seedance-native ambience and action sound unchanged
-   outside them, and align exact ElevenLabs Arabic natural phrases to the detected
+   outside them, and align final ElevenLabs Arabic natural phrases to the detected
    Seedance mouth-performance window.
    ElevenLabs generates Arabic dialogue only. It may not generate ambience,
    action sound, Foley, animal sounds, music, room tone, or other non-dialogue
-   audio. Record any deviation from Storyboard timing for review. Never change
-   exact text, speaker, line order, or picture.
+   audio. Record every reference-to-final wording adaptation and every deviation
+   from Storyboard timing for review. Never change story facts, speaker, delivery
+   mode, line order, or picture.
 3. **Complete audio/AV review.** `video-review` watches every dubbed clip at normal
    speed, checks exact speech, voice identity, pace, synchronization, mouth
    ownership, silence/native-background policy, and seams, then opens the Segment

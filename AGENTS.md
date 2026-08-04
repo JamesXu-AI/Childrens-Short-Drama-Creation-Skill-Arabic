@@ -154,6 +154,7 @@ rg -n 'PATTERN' . \
 | Seedream 适配 | `skills/direct-production-design/scripts/production_design/seedream.py` | `generate_visual_asset.py` |
 | Seedance 视频生成 | `skills/virtual-production/scripts/generation/` | `skills/virtual-production/` |
 | 音色选择、ElevenLabs、阿语配音 | `skills/dubbing/scripts/elevenlabs.py`、`skills/dubbing/scripts/` | `skills/dubbing/references/` |
+| 电影工业格式配音稿与画面 conform | `skills/dubbing/scripts/dubbing_script.py` | `skills/dubbing/references/dubbing-script-authoring.md` |
 | 剧本生成与校验 | `skills/screenplay-writer/scripts/` | 对应 `references/` |
 | 生产设计与纯视觉资产 | `skills/direct-production-design/scripts/` | 对应 `references/` |
 | 分镜与摄影预演 | `skills/previsualize-cinematography/scripts/` | 对应 `references/` |
@@ -176,6 +177,7 @@ workspace/tasks/<task>/story.md
 -> previsualize-cinematography/storyboard.md
 -> .pending/virtual-production/seedance-segment-scripts/segment-NNN.md
 -> dubbing/voice-casting.json + workspace/voices/voices.json
+-> dubbing/dubbing-script.md
 -> 已接受的 Segment 媒体
 -> finish-postproduction/ 最终交付
 ```
@@ -186,7 +188,8 @@ workspace/tasks/<task>/story.md
   剧本生成前通过 `skills/screenplay-writer/scripts/build_screenplay.py input`；国家、分辨率和
   画面风格只从该文件读取。
 - 生产设计 JSON 只管理视觉资产规划与查找；配音音色判断只在
-  `dubbing/voice-casting.json`，可复用 Voice ID 与参考 WAV 只在
+  `dubbing/voice-casting.json`，逐 Cue 的画面 conform、TC、发音、分句和表演判断只在
+  `dubbing/dubbing-script.md`，可复用 Voice ID 与参考 WAV 只在
   `workspace/voices/voices.json`；provider/QC JSON 只记录技术事实。
 - 修改某一阶段时，只读取该阶段的直接上游和必要下游影响，不默认加载整条链。
 - 尊重上游权威和部门产物所有权；不要在下游重复维护另一份创作真相。

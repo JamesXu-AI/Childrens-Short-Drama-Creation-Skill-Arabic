@@ -164,6 +164,24 @@ chain with non-absent outgoing presence must have a state row in every later
 Segment until a valid exit occurs, even when the character has no dialogue or
 primary action.
 
+These fields encode three different questions and must never be collapsed:
+
+1. `Incoming Presence`, `Segment Presence Rule`, and `Outgoing Presence` answer
+   whether the character remains in the story space.
+2. `Required Visible Shots` plus the Segment's `Visible Character Economy` answer
+   which character performance the audience must read in each Shot.
+3. `Allowed Occlusion` answers how a still-present but non-primary character may
+   preserve spatial continuity: fully outside crop, behind one named occluder, or
+   as an optional passive cropped foreground edge with exact placement.
+
+For a passive partial edge, name the permitted body/wardrobe/prop fragment and
+frame edge and forbid face, gaze, new action, reaction, or competing performance.
+It does not satisfy a required-visible obligation and it is not an additional
+story-active subject. The Prompt may choose the stricter completely off-crop
+realization because the partial edge is permission, not a requirement. Conversely,
+`must_remain_present` never means readably visible in every Shot; use
+`must_remain_visible` when that is truly required.
+
 `Screenplay Entity ID` traces the row to the exact upstream `Character Scene
 States` authority. Cinematography must preserve that table's two axes:
 
@@ -196,7 +214,9 @@ limit, repack the Generation Segment while preserving the visible composition.
 state chain. The current incoming presence must equal that source's outgoing
 presence. `Required Visible Shots` names exact internal Shot numbers; for
 `must_remain_visible` it contains every Shot. `Allowed Occlusion` is `none` or one
-specific spatially stable occluder/crop rule. `Position, Injury and Condition`
+specific spatially stable per-Shot off-crop, occluder, or passive-partial rule.
+When `must_remain_present` omits any internal Shot from `Required Visible Shots`,
+`Allowed Occlusion` cannot be `none`. `Position, Injury and Condition`
 carries identity state such as the injured elephant's bandaged leg, body side,
 weight-bearing limit, and established mark. `Transition Cause` is `none` for a hold
 and a concrete visible action, motivated cut, or declared ellipsis for every state
@@ -321,12 +341,15 @@ retain any prior non-absent character from the same Location state chain, even w
 that character is temporarily offscreen or occluded. `Required Presence Locks`
 translate those rows into readable, observable constraints: who must remain visible,
 who remains physically present outside the crop, who may be hidden behind which
-occluder, and which explicit event authorizes entrance, exit, reveal, concealment,
-or re-entry.
+occluder, which non-primary role may contribute a passive cropped edge without a
+face or performance, and which explicit event authorizes entrance, exit, reveal,
+concealment, or re-entry.
 
 `Visible Character Economy` names the minimum story-active subjects actually
 visible in each Ordered Shot, normally one subject or one speaker/listener pair,
-and names which still-present roles remain outside the crop. `Eyeline Axis and
+and names which still-present roles remain outside the crop or have an optional
+passive-partial allowance. A passive edge never changes the named primary picture
+subjects. `Eyeline Axis and
 Screen Direction` states the interaction axis, A/B marks, A/B screen sides and
 opposed look directions, camera side, and any motivated neutral move or
 re-establishment. For a non-interaction Segment, state the single subject's screen

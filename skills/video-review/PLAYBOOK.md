@@ -37,6 +37,38 @@ files, hashes, locks, or director-decision records. The root Skill routes the
 result; only the thin workflow protocol may append a human decision to
 `.pending/workflow/events.jsonl`.
 
+## Artifact-first judgment
+
+Video review is a release judgment on the generated result, not a literal
+Storyboard-conformance audit. Watch the unchanged video first as an audience
+member, without pausing to score individual Storyboard rows. Reconstruct what the
+video actually communicates: setup, intention, action, reaction, consequence,
+emotional turn, spatial logic, and edit handoff. Only then consult the Storyboard
+and Prompt to distinguish immutable story/identity/continuity requirements from
+one planned way of realizing them.
+
+Treat a generated choice as semantically equivalent when a reasonable viewer can
+follow the same causal beat and emotional result and the required downstream
+state remains reachable, even if blocking, gesture, framing, timing, camera move,
+cut placement, or last-frame composition differs. Such a choice passes. Do not
+report preferences, cosmetic differences, or plan-versus-video wording mismatches
+as defects.
+
+Apply the Storyboard's three visual-role layers literally: story-space presence,
+required primary picture subjects, and optional passive spatial continuity are
+different facts. Do not reject an authorized faceless, actionless cropped
+foreground edge as an extra performer, and do not require an optional edge to
+appear. Reject it only if it gains a face, gaze, new action, reaction, or competes
+with the authored primary subject.
+
+Report only a concrete viewer-visible defect or a violated immutable fact that
+materially harms comprehension, identity, causal action, emotional delivery,
+spatial continuity, technical usability, exact speech ownership, or a required
+successor state. Before routing any regeneration, decide whether Prompt repair,
+successor adaptation, dubbing, editing, or another non-generative correction can
+preserve the usable picture. Regeneration is the last resort, never the default
+response to deviation.
+
 ## Required review
 
 For scripts and Storyboards, check:
@@ -65,16 +97,21 @@ Prompt validation, and Prompt audit do not count as picture observation. Return
 the exact structured receipt from the dedicated review Prompt. A usable
 predecessor with insufficient successor instructions returns
 `REVISE_SUCCESSOR_PROMPT`; a visibly defective predecessor returns
-`REGENERATE_PREDECESSOR`; only complete semantic review may return `NO_ISSUES`.
+`REGENERATE_PREDECESSOR`. A coherent predecessor that fulfills the dramatic
+function but lands differently is not defective; adapt an insufficient successor
+Prompt when necessary. Only complete semantic review may return `NO_ISSUES`.
 Video-review never edits the successor Prompt itself. When the successor is
 independent, this review still checks the edit handoff, opening roles, references,
 and Prompt sufficiency, but it must not authorize passing prior media to Seedance.
 
 At `picture-review`, review every complete immutable `seedance-source.mp4` and
 its exact last frame after virtual production has generated the full current set.
-Check story action, identity, composition, continuity, eyeline axis,
-close-up dominance, every required position change, picture defects, internal
-cuts, last-frame usability, and every incoming/outgoing visual seam. Seedance native
+First judge the whole set's observed causal story, performance, rhythm, spatial
+logic, and edit flow. Then use the Storyboard to verify immutable story action,
+identity, continuity, required position-change outcome, and successor state—not
+literal shot replication. Also check composition, eyeline axis, picture defects,
+internal cuts, last-frame usability, and every incoming/outgoing visual seam.
+Seedance native
 audio and disposable guide speech, when `non_narration` enables them, are not
 audio-acceptance evidence at this
 stage. Picture `NO_ISSUES` releases that exact provider attempt only to dubbing.
@@ -149,15 +186,19 @@ accuracy, mix, seams, and technical playback.
 
 ## Transition tolerance
 
-Do not reject harmless frame-level variance when the complete action, exact speech,
-speaker ownership, emotional beat, prop ownership, identity, and next-state
-continuity remain clear. Reject variance that breaks a causal gate, phrase handoff,
-mouth state, voice continuity, exact line, action completion, geography, or
-reachable successor state.
-Do not tolerate decorative extra characters, an ambiguous/reversed interaction
-axis, a wide view without a required position change, a wider interval that holds
-past its movement landing, or a result whose dramatic coverage is not primarily
-ECU/CU/MCU.
+Accept harmless variance when the complete action, exact speech, speaker
+ownership, emotional beat, prop ownership, identity, and next-state continuity
+remain clear. This includes a coherent alternative blocking, gesture, camera
+choice, cut, timing, or landing composition. Reject only when the observed result
+breaks a causal gate, phrase handoff, mouth state, voice continuity, exact line,
+action completion, geography, reachable successor state, or basic viewing
+quality.
+
+Decorative extra characters, a reversed interaction axis, or wide coverage are
+blocking only when they create ambiguity, contradict explicit story-active
+presence, damage the dramatic focus, or break continuity. Do not fail an otherwise
+clear and effective scene solely because its shot-size mix or staging differs
+from the planned doctrine.
 
 ## Output
 
@@ -174,8 +215,10 @@ NO_ISSUES
 ```
 
 or a short list containing owner, Segment/time/location, observed problem,
-expected result, and smallest correction. Picture `NO_ISSUES` releases the exact
-attempt to dubbing only after the full picture set passes.
+material impact, expected result, and smallest correction. The expected result is
+the required story or viewing outcome, not literal Storyboard staging. Picture
+`NO_ISSUES` releases the exact attempt to dubbing only after the full picture set
+passes.
 
 Audio/AV review returns the exact structured playback receipt defined in
 `references/audio-av-review.md`. A bare `NO_ISSUES`, an incomplete receipt, or

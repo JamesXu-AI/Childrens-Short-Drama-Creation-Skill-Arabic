@@ -29,7 +29,7 @@
 
 > 其余专业环节——改写阿语剧本、设计角色与场景、规划镜头、让 Seedance 生成
 > 画面、角色表演、临时可听人物声和原生环境/动作声；待全部画面完成并通过完整画面
-> 审查后，再由独立配音部门结合 Storyboard 与真实执行生成 ElevenLabs 精确阿语语音，
+> 审查后，再由独立配音部门把 Storyboard 台词作为参考、结合真实执行编写最终配音稿并生成 ElevenLabs 阿语语音，
 > 完成声音/音画审查、修复接缝、精确字幕和成片导出——都由项目自动处理。
 
 ---
@@ -55,7 +55,7 @@
 | 叙事模式     | 缺省 `narration`（纯旁白、角色不说话）；显式要求后可用 `non_narration` |
 | 最长总时长   | `240` 秒                                    |
 | 国家与语言   | `story.md` 固定 `Saudi Arabia`；语言固定阿拉伯语 |
-| 声音         | 全部画面审查通过后，独立配音部门根据 Storyboard 与真实动作/口型/落点加入唯一旁白或角色 Voice ID 的精确阿语；ElevenLabs 不生成非语音声音 |
+| 声音         | 全部画面审查通过后，独立配音部门把 Storyboard 台词作为参考，根据真实动作/口型/落点改写并定稿唯一配音稿，再用唯一旁白或角色 Voice ID 录制；ElevenLabs 不生成非语音声音 |
 | 字幕         | 自动生成外挂与烧录字幕，画面里不会硬塞文字  |
 
 ---
@@ -70,7 +70,7 @@ story.md（故事 + 国家 + 分辨率 + 画面风格 + 叙事模式）
         → 独立审计每段 Seedance 指令
         → 逐段 Seedance 生成，直至全部画面、尾帧和执行记录齐全
         → video-review 完整审查全部画面与视觉接缝
-        → 独立 dubbing 部门结合 Storyboard 与真实执行完成精确阿语配音
+        → 独立 dubbing 部门结合 Storyboard 参考与真实执行编写最终配音稿并配音
         │
         ▼
 video-review 完整声音/音画审查 → 接受 / 重做 / 暂停   ← 你在这里参与
@@ -98,8 +98,8 @@ video-review 完整声音/音画审查 → 接受 / 重做 / 暂停   ← 你在
 1. 项目展示某一段的生成摘要；
 2. 你确认「只生成这一段一次」；
 3. 项目逐段生成画面，直到当前 Storyboard 的全部视频齐全；
-4. `video-review` 完整审查全部画面；通过后独立配音部门根据 Storyboard 和真实执行
-   完成配音，再由 `video-review` 完成声音/音画审查；
+4. `video-review` 完整审查全部画面；通过后独立配音部门把 Storyboard 台词作为参考，
+   结合真实执行改写、定稿并完成配音，再由 `video-review` 完成声音/音画审查；
 5. 你选择接受、修改后重做、原样重试或暂停；
 6. 全部片段接受后，你再确认最终成片方案。
 
@@ -295,6 +295,7 @@ TASK_DIR/story.md
 -> 全部已生成 Segment 画面
 -> video-review 完整画面审查
 -> dubbing/voice-casting.json + workspace/voices/voices.json
+-> dubbing/dubbing-script.md（按最新已审画面 conform）
 -> dubbing 已配音 Segment
 -> video-review 完整声音/音画审查与接受
 -> finish-postproduction 最终成片与字幕
@@ -309,7 +310,7 @@ TASK_DIR/story.md
 | `previsualize-cinematography` | 剧本、生产设计、资产目录 | 唯一 `storyboard.md`；表演、摄影、灯光、剪辑、Segment 划分、引用与连续性 |
 | `virtual-production` | 已验证 Storyboard | 编写并审计 Prompt；生成全部不可变 Seedance 画面、尾帧和执行记录，不做最终配音 |
 | `video-review` | 全部画面或全部已配音片段 | 配音前完整画面审查；配音后完整声音/音画审查；返回 `NO_ISSUES` 或最小修正 |
-| `dubbing` | 剧本、Storyboard、全部已审画面和真实执行记录 | 编写 `voice-casting.json`、选择音色与唯一 Voice ID、维护共享声音目录和参考 WAV，并根据实际动作、反应、口型和落点生成精确阿语旁白/对白 |
+| `dubbing` | 剧本、Storyboard、全部已审画面和真实执行记录 | 编写 `voice-casting.json`；观看最新画面并生成电影工业 cue-sheet 格式的唯一 `dubbing-script.md`；选择音色与唯一 Voice ID；严格按配音稿执行精确阿语旁白/对白 |
 | `finish-postproduction` | 已接受 Segment 和真实媒体证据 | 修复决策、装配、字幕、clean/captioned masters 和交付清单 |
 
 部门规则只在当前阶段加载：
@@ -533,11 +534,26 @@ Voice ID、正式参考 WAV 和字级时间证据发布到配音部门拥有的
   --task-dir TASK_DIR --inspect
 ```
 
-随后 `dubbing` 同时读取完整 Storyboard、全部真实画面和所有执行记录，再根据实际动作、
-反应、呼吸、剪切、口型与落点决定自然短语、停顿、速度和有证据的技术时间覆盖。
+随后 `dubbing` 同时读取完整剧本、Storyboard、全部最新真实画面、尾帧和执行记录，先
+生成唯一 `TASK_DIR/dubbing/dubbing-script.md`。该文件采用电影 ADR/Dubbing Cue Sheet
+结构，固定当前剧本/Storyboard 哈希，逐 Segment 固定最新画面哈希和时长，
+逐 Cue 记录 TC In/Out、说话人、同步类别、Storyboard 参考台词、最终录音台词、
+改写理由、发音稿、语义分句、表演目标、触发/气口/重音/画面同步/尾点及有界
+ElevenLabs 参数。配音稿完整校验并独立审查通过前，不得调用语音 Provider：
+
+```bash
+./scripts/repo.py run skills/dubbing/scripts/dubbing_script.py inspect \
+  --task-dir TASK_DIR
+./scripts/repo.py run skills/dubbing/scripts/dubbing_script.py validate \
+  --task-dir TASK_DIR
+```
+
+之后所有配音候选只能读取这份配音稿，不再通过命令行临时参数生成表演逻辑。
 每段生成三个独立语音候选，由多模态模型按正常速度完整比较；只有被选中的候选才会
-原子发布并进入声音身份门禁。三个候选都不合格时，只能调整有界 cue 参数重新生成，
-最多三轮。精确文字、说话人、Voice ID、顺序、模式和画面不得改变。`narration` 在数字静音上加入唯一旁白；
+原子发布并进入声音身份门禁。三个候选都不合格时，可回到配音稿对受影响 cue 的
+最终录音台词或有界参数做有依据的修订；整稿重新校验、审查后才能开启新一轮，
+最多三轮。同一轮内最终台词锁定；故事含义、说话人、Voice ID、顺序、模式和画面不得改变。
+`narration` 在数字静音上加入唯一旁白；
 `non_narration` 清除生成角色声并保留切口外原生非对白声音。配音失败只重做声音，
 不得重新生成已经审查通过的画面。
 
@@ -579,7 +595,8 @@ Codex 查看每个相邻边界前后各 3 秒的画面与声音证据，再编�
   --repair-plan TASK_DIR/.pending/finish-postproduction/llm-repair-plan.json
 ```
 
-字幕文本直接来自 Storyboard Ordered Shots，ASR 不是文本权威。clean/captioned
+字幕文本直接来自已验证配音稿的“最终录音台词”，Storyboard 台词只是上游参考；
+ASR 不是文本权威。clean/captioned
 master 必须等长并保留同步 ElevenLabs 阿语。最终放行需要两份 master、SRT、VTT、
 交付清单以及用户观看后的明确接受。
 
@@ -596,9 +613,10 @@ master 必须等长并保留同步 ElevenLabs 阿语。最终放行需要两份 
 统一语速硬上限：CJK 每秒不超过 4.0 个字符，非 CJK 每秒不超过 2.6 个词，每句另
 需 0.25 秒起止余量。任何失败都阻断下游，不能作为警告跳过。
 
-JSON 只能记录视觉资产规划/查找、配音部门唯一的 `voice-casting.json` 和共享声音
-目录、provider 当前尝试、生成媒体、技术 QC/修复参数和最终交付清单。禁止创建第二份
-剧本、Storyboard JSON、重复的旁白/声音计划、翻译追踪、Prompt manifest 或私有创作
+配音部门的创作产物只能是唯一的 `voice-casting.json` 和唯一 Markdown 配音稿。
+其他 JSON 只能记录视觉资产规划/查找、共享声音目录、provider 当前尝试、生成媒体、
+技术 QC/修复参数和最终交付清单。
+禁止创建第二份剧本、Storyboard JSON、第二份配音稿、重复的旁白/声音计划、翻译追踪、Prompt manifest 或私有创作
 账本。`.pending/workflow/events.jsonl` 只保存 `action_id`、直接输入摘要、命令摘要、
 技术退出状态和人工决定，不得复制故事、对白、镜头、Prompt、命令输出或创作计划；
 输入或命令变化后旧决定自动失效。
@@ -634,6 +652,7 @@ TASK_DIR/
 ├── direct-production-design/production-design-plan.json
 ├── previsualize-cinematography/storyboard.md
 ├── dubbing/voice-casting.json
+├── dubbing/dubbing-script.md
 ├── .pending/
 │   ├── virtual-production/
 │   │   ├── seedance-segment-scripts/
@@ -664,12 +683,15 @@ Provider 只读取宿主进程环境，不自动加载仓库 `.env`；不要提�
 | TOS 持久化 | `STORAGE_TOS_REGION`、`STORAGE_TOS_ENDPOINT`、`STORAGE_TOS_BUCKET`、`STORAGE_TOS_ACCESS_KEY_ID`、`STORAGE_TOS_SECRET_ACCESS_KEY`、`STORAGE_TOS_KEY_PREFIX` |
 
 `ARK_BASE_URL` 必须是 HTTPS；Seedream 只接受代码声明的固定模型 ID。配音创作判断只读
-`TASK_DIR/dubbing/voice-casting.json`；Voice ID、来源、TTS 设置和字级时间只读配音部门
+`TASK_DIR/dubbing/voice-casting.json`；逐 Cue 的 TC、发音、分句、表演和最终 Eleven v3
+Prompt 只读
+`TASK_DIR/dubbing/dubbing-script.md`；Voice ID、来源、身份设置和参考音频只读配音部门
 拥有的 `workspace/voices/voices.json`。视觉资产目录不含 `voice`、声音资产或参考音频。
-TTS 模型固定为 `eleven_multilingual_v2`；可选
-`ELEVENLABS_OUTPUT_FORMAT` 必须为 `mp3_*`，缺省 `mp3_44100_128`。阿语口音由角色
-配音方案中的中性城市利雅得沙特音色 Prompt 约束；仅 provider TTS 渲染可增加保守注音，
-不改变权威台词。
+TTS 模型固定为 `eleven_v3`。配音稿先由专门模型依据最新画面和导演字段转写 Audio-Tag
+Prompt，再通过独立审计；Provider 请求体只发送该精确 Prompt 与 `model_id`，代码不自动
+选择标签或数值参数。可选 `ELEVENLABS_OUTPUT_FORMAT` 必须为 `mp3_*`，缺省
+`mp3_44100_128`。阿语口音由角色配音方案中的中性城市利雅得沙特音色 Prompt 约束；
+模型可在不改变权威台词的前提下编写可逆注音。
 
 安全检查配置状态而不打印密钥：
 
@@ -692,7 +714,7 @@ TTS 模型固定为 `eleven_multilingual_v2`；可选
 | 写剧本前停止 | `story.md` 缺失或违反固定 Production Requirements；修复后重新验证 |
 | `Cannot find the Arabic short-drama repository` | 从仓库内运行，或设置有效的 `ARABIC_SHORT_DRAMA_ROOT` |
 | 无法导入共享包 | 运行 `./scripts/repo.py bootstrap --force` 修复 editable 安装 |
-| `speech_rate_gate` 失败 | 缩短精确台词，或增加所属 Shot/Segment 的说话时间 |
+| `speech_rate_gate` 失败 | 在不改变故事含义的前提下修订最终录音台词，或增加所属 Shot/Segment 的说话时间 |
 | 角色/资产范围失败 | 检查 `Kind`、角色定义和最多 8 种视觉类型限制 |
 | 发现未登记资产 | 把目录语义和 provider URI 恢复到 `assets.json`，不要覆盖生成 |
 | `first_full_prompt_gate` 不是 `PASS` | 不带 `--segments` 重验完整首版 Prompt 集合 |

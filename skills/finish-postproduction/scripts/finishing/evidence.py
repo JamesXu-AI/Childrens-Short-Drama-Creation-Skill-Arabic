@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +15,6 @@ from post_timeline import (
 )
 
 from arabic_short_drama.contracts.segment import sha256_json
-from arabic_short_drama.contracts.segment.handoff import load_segment_handoff
 from arabic_short_drama.core.contract_ids import (
     FINISH_POSTPRODUCTION_EVIDENCE_CONTRACT,
 )
@@ -23,6 +23,15 @@ from arabic_short_drama.core.json_io import load_json_object, write_json_atomic
 from arabic_short_drama.media.ffmpeg import MediaCommandError, run
 
 from .plan import BOUNDARY_WINDOW_SECONDS
+
+DUBBING_SCRIPTS = Path(__file__).resolve().parents[3] / "dubbing" / "scripts"
+if str(DUBBING_SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(DUBBING_SCRIPTS))
+
+from dubbing_script import (  # noqa: E402
+    DubbingScriptError,
+    load_dubbing_script,
+)
 
 _LOUDNESS_RE = re.compile(r"^\s*I:\s*(-?(?:inf|\d+(?:\.\d+)?))\s+LUFS", re.MULTILINE)
 _LRA_RE = re.compile(r"^\s*LRA:\s*(-?(?:inf|\d+(?:\.\d+)?))\s+LU", re.MULTILINE)
@@ -388,7 +397,10 @@ def generate_evidence(
         authored_boundaries = authored_boundaries[: max(0, len(records) - 1)]
     if len(story_plans) != len(records):
         raise FinishEvidenceError("Screenplay and evidence Segment coverage differ")
-    handoffs = load_segment_handoff(task_dir)
+    try:
+        dubbing_script = load_dubbing_script(task_dir)
+    except DubbingScriptError as exc:
+        raise FinishEvidenceError(str(exc)) from exc
     root = (
         task_dir
         / ".pending"
@@ -404,11 +416,7 @@ def generate_evidence(
             error_type=FinishEvidenceError,
             label="evidence source",
         )
-        dialogue_cues = [
-            cue
-            for block in handoffs[record.segment_name]["timeline_blocks"]
-            for cue in block["dialogue_cues"]
-        ]
+        dialogue_cues = dubbing_script["segments"][record.segment_name]["cues"]
         identity = {
             "segment_id": record.segment_name,
             "source_sha256": source_hash,

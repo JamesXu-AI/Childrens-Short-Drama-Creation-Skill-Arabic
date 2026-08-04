@@ -1,7 +1,8 @@
-"""Compile Storyboard dialogue and the picture EDL into exact subtitle cues."""
+"""Compile final dubbing-script dialogue and the picture EDL into subtitles."""
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +31,15 @@ from .subtitle_style import (
     _required_display_duration,
     _target_language,
     _validate_style,
+)
+
+DUBBING_SCRIPTS = Path(__file__).resolve().parents[3] / "dubbing" / "scripts"
+if str(DUBBING_SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(DUBBING_SCRIPTS))
+
+from dubbing_script import (  # noqa: E402
+    DubbingScriptError,
+    load_dubbing_script,
 )
 
 
@@ -104,36 +114,44 @@ def compile_cues(task_dir: Path, style_path: Path) -> dict[str, Any]:
     storyboard_ids = list(storyboards)
     if storyboard_ids != list(events):
         raise SubtitleBuildError("Storyboard coverage/order differs from picture EDL.")
+    try:
+        dubbing_script = load_dubbing_script(task_dir)
+    except DubbingScriptError as exc:
+        raise SubtitleBuildError(str(exc)) from exc
+    if list(dubbing_script["segments"]) != storyboard_ids:
+        raise SubtitleBuildError(
+            "Dubbing-script coverage/order differs from Storyboard."
+        )
     language = _target_language(project_context)
     source_cue_specs = []
     for segment_id, storyboard in storyboards.items():
         event = events[segment_id]
-        for block in storyboard.get("timeline_blocks", []):
-            if not isinstance(block, dict):
-                continue
-            for cue in block.get("dialogue_cues", []):
-                if not isinstance(cue, dict):
-                    continue
-                source_cue_specs.append(
-                    {
-                        "cue_id": str(cue.get("cue_id") or ""),
-                        "exact_text": str(cue.get("exact_text") or "").strip(),
-                        "segment_id": segment_id,
-                        "window_start_seconds": event["start"],
-                        "window_end_seconds": event["end"],
-                    }
-                )
+        for cue in dubbing_script["segments"][segment_id]["cues"]:
+            source_cue_specs.append(
+                {
+                    "cue_id": str(cue.get("line_id") or ""),
+                    "exact_text": str(cue.get("exact_text") or "").strip(),
+                    "segment_id": segment_id,
+                    "window_start_seconds": event["start"],
+                    "window_end_seconds": event["end"],
+                }
+            )
     if any(
         not item["cue_id"] or not item["exact_text"] for item in source_cue_specs
     ):
         raise SubtitleBuildError(
-            "Storyboard dialogue lacks a cue ID or exact subtitle text."
+            "Dubbing script lacks a cue ID or final recording/subtitle text."
         )
     for item in source_cue_specs:
         item["exact_text"] = _require_arabic_text(
             item["exact_text"],
             context=f"subtitle cue {item['cue_id']}",
         )
+    final_recording_text_by_cue = {
+        item["cue_id"]: item["exact_text"] for item in source_cue_specs
+    }
+    if len(final_recording_text_by_cue) != len(source_cue_specs):
+        raise SubtitleBuildError("Dubbing script contains duplicate cue IDs.")
     segmentation_path = (
         task_dir
         / ".pending"
@@ -160,7 +178,7 @@ def compile_cues(task_dir: Path, style_path: Path) -> dict[str, Any]:
     actual_segmentation_ids = [row["cue_id"] for row in segmentation_rows]
     if actual_segmentation_ids != expected_segmentation_ids:
         raise SubtitleBuildError(
-            "Subtitle segmentation must cover exact Storyboard cue order."
+            "Subtitle segmentation must cover exact dubbing-script cue order."
         )
     segmentation_by_id = {
         str(row["cue_id"]): row["chunks"] for row in segmentation_rows
@@ -335,12 +353,14 @@ def compile_cues(task_dir: Path, style_path: Path) -> dict[str, Any]:
                     source_end,
                     cue_id=cue_id,
                 )
-                text = str(cue.get("exact_text", "")).strip()
+                text = final_recording_text_by_cue.get(cue_id, "")
                 if not text:
-                    raise SubtitleBuildError(f"{segment_id} cue has no exact text.")
+                    raise SubtitleBuildError(
+                        f"{segment_id} cue is absent from the final dubbing script: "
+                        f"{cue_id}."
+                    )
                 text = _require_arabic_text(
-                    text,
-                    context=f"subtitle cue {cue_id}",
+                    text, context=f"subtitle cue {cue_id} final recording text"
                 )
                 is_cjk = False
                 line_limit = int(style["max_characters_per_line_arabic"])
@@ -517,7 +537,7 @@ def compile_cues(task_dir: Path, style_path: Path) -> dict[str, Any]:
             )
     return {
         "contract": FINISH_SUBTITLE_CUES_CONTRACT,
-        "text_authority": "storyboard_ordered_shot_dialogue_cues",
+        "text_authority": "dubbing_script_final_recording_text",
         "timing_authority": "final_clean_master_word_alignment",
         "alignment_evidence": alignment_evidence,
         "segmentation_authority": "finish-postproduction-model",

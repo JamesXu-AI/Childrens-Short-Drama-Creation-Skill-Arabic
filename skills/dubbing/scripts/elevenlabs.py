@@ -5,26 +5,27 @@ from __future__ import annotations
 import argparse
 import base64
 import json
-import secrets
+import math
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Any
 
-from voice_casting import (
-    MAX_REVIEWED_STABILITY,
-    MAX_REVIEWED_STYLE,
-    MIN_REVIEWED_STABILITY,
-    MIN_REVIEWED_STYLE,
-)
-
 from arabic_short_drama import provider_runtime as core
 from arabic_short_drama.contracts.dubbing import (
     ACCENT_PROFILE_ID,
+    AUDIO_TAG_RE,
+    ELEVENLABS_CONTINUITY_POLICY,
+    ELEVENLABS_OPTIONAL_REQUEST_FIELDS,
+    ELEVENLABS_REQUEST_SHAPE,
+    ELEVENLABS_VOICE_STABILITY,
     LANGUAGE_CODE,
     PRONUNCIATION_AUTHORITY_POLICY,
     TTS_MODEL_ID,
+    elevenlabs_voice_seed,
     validate_arabic_tts_text,
+    validate_eleven_v3_prompt,
 )
 from arabic_short_drama.core.contract_ids import ARABIC_PRONUNCIATION_CONTRACT
 
@@ -34,9 +35,6 @@ ELEVENLABS_ENV = (
 DEFAULT_BASE_URL = "https://api.elevenlabs.io"
 DEFAULT_OUTPUT_FORMAT = "mp3_44100_128"
 DEFAULT_VOICE_DESIGN_MODEL_ID = "eleven_multilingual_ttv_v2"
-TTS_VOICE_SETTING_KEYS = frozenset(
-    {"stability", "similarity_boost", "style", "use_speaker_boost", "speed"}
-)
 
 
 def _base_url() -> str:
@@ -67,53 +65,6 @@ def _output_format() -> str:
             "Arabic dubbing currently requires an ElevenLabs mp3_* output format"
         )
     return value
-
-
-def _voice_settings(
-    *,
-    speed: float,
-    approved_settings: dict[str, Any],
-) -> dict[str, Any]:
-    settings = dict(approved_settings)
-    actual_keys = set(settings)
-    if actual_keys != TTS_VOICE_SETTING_KEYS:
-        missing = sorted(TTS_VOICE_SETTING_KEYS - actual_keys)
-        unexpected = sorted(actual_keys - TTS_VOICE_SETTING_KEYS)
-        raise core.SeedMediaError(
-            "ElevenLabs dubbing voice settings must use exact keys: "
-            f"missing={missing}, unexpected={unexpected}"
-        )
-    settings["speed"] = speed
-    try:
-        stability = float(settings["stability"])
-        similarity = float(settings["similarity_boost"])
-        style = float(settings["style"])
-    except (KeyError, TypeError, ValueError) as exc:
-        raise core.SeedMediaError(
-            "ElevenLabs Arabic voice settings must be numeric"
-        ) from exc
-    if not MIN_REVIEWED_STABILITY <= stability <= MAX_REVIEWED_STABILITY:
-        raise core.SeedMediaError(
-            "Saudi-Arabic performance stability must be between "
-            f"{MIN_REVIEWED_STABILITY} and {MAX_REVIEWED_STABILITY}"
-        )
-    if not 0.80 <= similarity <= 1.0:
-        raise core.SeedMediaError(
-            "Saudi-Arabic voice similarity_boost must be between 0.80 and 1.0"
-        )
-    if not MIN_REVIEWED_STYLE <= style <= MAX_REVIEWED_STYLE:
-        raise core.SeedMediaError(
-            "Saudi-Arabic performance style must be between "
-            f"{MIN_REVIEWED_STYLE} and {MAX_REVIEWED_STYLE}"
-        )
-    if not isinstance(settings.get("use_speaker_boost"), bool):
-        raise core.SeedMediaError(
-            "ElevenLabs use_speaker_boost must be boolean"
-        )
-    settings["stability"] = stability
-    settings["similarity_boost"] = similarity
-    settings["style"] = style
-    return settings
 
 
 def _http_error(exc: urllib.error.HTTPError) -> core.SeedMediaError:
@@ -351,11 +302,24 @@ def _validated_character_alignment(
             "ElevenLabs returned invalid character timestamps"
         ) from exc
     if any(
-        start < 0 or end <= start
+        not math.isfinite(start)
+        or not math.isfinite(end)
+        or start < 0
+        or end < start
         for start, end in zip(numeric_starts, numeric_ends, strict=True)
     ):
         raise core.SeedMediaError(
-            "ElevenLabs returned non-positive character timestamp spans"
+            "ElevenLabs returned invalid character timestamp spans"
+        )
+    if any(
+        later < earlier
+        for earlier, later in zip(numeric_starts, numeric_starts[1:])
+    ) or any(
+        later < earlier
+        for earlier, later in zip(numeric_ends, numeric_ends[1:])
+    ):
+        raise core.SeedMediaError(
+            "ElevenLabs returned non-monotonic character timestamps"
         )
     return {
         "characters": characters,
@@ -364,60 +328,115 @@ def _validated_character_alignment(
     }
 
 
+def _spoken_alignment_from_prompt(
+    *,
+    prompt_text: str,
+    tts_text: str,
+    alignment: dict[str, list[Any]],
+) -> dict[str, list[Any]]:
+    """Project prompt-character timestamps onto the exact Arabic spoken text."""
+
+    prompt_characters = alignment["characters"]
+    prompt_starts = alignment["character_start_times_seconds"]
+    prompt_ends = alignment["character_end_times_seconds"]
+    tag_indexes = {
+        index
+        for match in AUDIO_TAG_RE.finditer(prompt_text)
+        for index in range(match.start(), match.end())
+    }
+    outside = [
+        (character, index)
+        for index, character in enumerate(prompt_characters)
+        if index not in tag_indexes
+    ]
+    while outside and outside[0][0].isspace():
+        outside.pop(0)
+    while outside and outside[-1][0].isspace():
+        outside.pop()
+
+    def units(
+        indexed: list[tuple[str, int]],
+    ) -> list[tuple[str, list[int]]]:
+        result: list[tuple[str, list[int]]] = []
+        cursor = 0
+        while cursor < len(indexed):
+            character, source_index = indexed[cursor]
+            if character.isspace():
+                indexes = [source_index]
+                cursor += 1
+                while cursor < len(indexed) and indexed[cursor][0].isspace():
+                    indexes.append(indexed[cursor][1])
+                    cursor += 1
+                result.append((" ", indexes))
+                continue
+            result.append((character, [source_index]))
+            cursor += 1
+        return result
+
+    prompt_units = units(outside)
+    target_units = units(list(zip(tts_text, range(len(tts_text)), strict=True)))
+    if [value for value, _ in prompt_units] != [
+        value for value, _ in target_units
+    ]:
+        raise core.SeedMediaError(
+            "ElevenLabs Prompt timestamps cannot be projected onto the authored "
+            "Arabic TTS text"
+        )
+    starts = [0.0] * len(tts_text)
+    ends = [0.0] * len(tts_text)
+    for (_, prompt_indexes), (_, target_indexes) in zip(
+        prompt_units,
+        target_units,
+        strict=True,
+    ):
+        source_start = float(prompt_starts[prompt_indexes[0]])
+        source_end = float(prompt_ends[prompt_indexes[-1]])
+        for target_index in target_indexes:
+            starts[target_index] = source_start
+            ends[target_index] = source_end
+    for match in re.finditer(r"\S+", tts_text):
+        spoken_indexes = [
+            index
+            for index in range(match.start(), match.end())
+            if tts_text[index].isalnum()
+        ]
+        if (
+            spoken_indexes
+            and ends[spoken_indexes[-1]] <= starts[spoken_indexes[0]]
+        ):
+            raise core.SeedMediaError(
+                "ElevenLabs returned a non-positive spoken-word timestamp span"
+            )
+    return {
+        "characters": list(tts_text),
+        "character_start_times_seconds": starts,
+        "character_end_times_seconds": ends,
+    }
+
+
 def synthesize_arabic_speech(
     *,
     exact_text: str,
     tts_text: str,
+    prompt_text: str | None = None,
     voice_id: str,
-    speed: float = 1.0,
-    seed: int | None = None,
-    voice_settings: dict[str, Any],
     timeout: int = core.DEFAULT_TIMEOUT,
 ) -> dict[str, Any]:
-    """Synthesize exact Arabic using reversible model-authored TTS text."""
+    """Submit one project-level, voice-locked Eleven v3 Prompt."""
 
     core.require_environment(*ELEVENLABS_ENV)
-    if not voice_id.strip():
-        raise core.SeedMediaError("ElevenLabs voice ID must not be empty")
-    if speed < 0.7 or speed > 1.2:
-        raise core.SeedMediaError(
-            "ElevenLabs voice speed must be between 0.7 and 1.2"
-        )
-    output_format = _output_format()
-    pronunciation = validate_arabic_tts_text(
+    prepared = prepare_arabic_speech_request(
         exact_text=exact_text,
         tts_text=tts_text,
-        context="ElevenLabs Arabic cue",
+        prompt_text=prompt_text,
+        voice_id=voice_id,
     )
-    seed_source = "explicit"
-    if seed is None:
-        seed = secrets.randbits(32)
-        seed_source = "fresh_random"
-    if (
-        isinstance(seed, bool)
-        or not isinstance(seed, int)
-        or not 0 <= seed <= 4294967295
-    ):
-        raise core.SeedMediaError(
-            "ElevenLabs TTS seed must be an integer in 0..4294967295"
-        )
-    resolved_voice_settings = _voice_settings(
-        speed=speed,
-        approved_settings=voice_settings,
-    )
-    body = {
-        "text": pronunciation["tts_text"],
-        "model_id": TTS_MODEL_ID,
-        "voice_settings": resolved_voice_settings,
-        "apply_text_normalization": "off",
-        "seed": seed,
-    }
-    url = (
-        f"{_base_url()}/v1/text-to-speech/"
-        f"{urllib.parse.quote(voice_id, safe='')}"
-        "/with-timestamps"
-        f"?output_format={urllib.parse.quote(output_format, safe='')}"
-    )
+    pronunciation = prepared["pronunciation"]
+    provider_prompt = prepared["provider_prompt"]
+    output_format = str(prepared["output_format"])
+    voice_seed = int(prepared["seed"])
+    body = prepared["body"]
+    url = str(prepared["url"])
     request = urllib.request.Request(
         url,
         data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
@@ -459,9 +478,14 @@ def synthesize_arabic_speech(
         ) from exc
     if not audio:
         raise core.SeedMediaError("ElevenLabs returned empty audio")
-    alignment = _validated_character_alignment(
+    prompt_alignment = _validated_character_alignment(
         payload.get("alignment"),
-        text=pronunciation["tts_text"],
+        text=provider_prompt["prompt_text"],
+    )
+    alignment = _spoken_alignment_from_prompt(
+        prompt_text=provider_prompt["prompt_text"],
+        tts_text=pronunciation["tts_text"],
+        alignment=prompt_alignment,
     )
     return {
         "audio": audio,
@@ -484,10 +508,64 @@ def synthesize_arabic_speech(
             "tts_text_diacritic_count"
         ],
         "pronunciation_rules": pronunciation["applied_rules"],
-        "voice_settings": resolved_voice_settings,
-        "speed": speed,
-        "seed": seed,
-        "seed_source": seed_source,
+        "elevenlabs_prompt": provider_prompt["prompt_text"],
+        "elevenlabs_prompt_sha256": provider_prompt["prompt_sha256"],
+        "elevenlabs_audio_tags": provider_prompt["audio_tags"],
+        "elevenlabs_request_shape": ELEVENLABS_REQUEST_SHAPE,
+        "elevenlabs_voice_continuity_policy": ELEVENLABS_CONTINUITY_POLICY,
+        "elevenlabs_optional_request_fields_sent": list(
+            ELEVENLABS_OPTIONAL_REQUEST_FIELDS
+        ),
+        "voice_settings": {"stability": ELEVENLABS_VOICE_STABILITY},
+        "seed": voice_seed,
+        "output_format": output_format,
+    }
+
+
+def prepare_arabic_speech_request(
+    *,
+    exact_text: str,
+    tts_text: str,
+    prompt_text: str | None = None,
+    voice_id: str,
+) -> dict[str, Any]:
+    """Build and validate the exact non-secret project-level v3 request."""
+
+    if not voice_id.strip():
+        raise core.SeedMediaError("ElevenLabs voice ID must not be empty")
+    output_format = _output_format()
+    pronunciation = validate_arabic_tts_text(
+        exact_text=exact_text,
+        tts_text=tts_text,
+        context="ElevenLabs Arabic cue",
+    )
+    provider_prompt = validate_eleven_v3_prompt(
+        tts_text=pronunciation["tts_text"],
+        prompt_text=(
+            pronunciation["tts_text"] if prompt_text is None else prompt_text
+        ),
+        context="ElevenLabs Arabic cue",
+    )
+    voice_seed = elevenlabs_voice_seed(voice_id)
+    body = {
+        "text": provider_prompt["prompt_text"],
+        "model_id": TTS_MODEL_ID,
+        "voice_settings": {"stability": ELEVENLABS_VOICE_STABILITY},
+        "seed": voice_seed,
+    }
+    url = (
+        f"{_base_url()}/v1/text-to-speech/"
+        f"{urllib.parse.quote(voice_id, safe='')}"
+        "/with-timestamps"
+        f"?output_format={urllib.parse.quote(output_format, safe='')}"
+    )
+    return {
+        "voice_id": voice_id,
+        "url": url,
+        "body": body,
+        "pronunciation": pronunciation,
+        "provider_prompt": provider_prompt,
+        "seed": voice_seed,
         "output_format": output_format,
     }
 

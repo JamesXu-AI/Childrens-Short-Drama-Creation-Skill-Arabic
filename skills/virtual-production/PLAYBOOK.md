@@ -75,6 +75,10 @@ exact authored speech inside literal `{...}` braces. It must:
   field in every Shot; author `Character Presence` directly from the Storyboard
   Character Segment State Plan so pre-entry absence, entrance/re-entry/reveal,
   continued occupancy, concealment, and exit cannot be weakened;
+  keep story presence, required primary visibility, and optional passive spatial
+  continuity separate: `must_remain_present` never means fully visible in every
+  Shot, and an authorized cropped edge never receives a face, gaze, new action,
+  reaction, or competing performance;
   select only one dominant camera family;
 - name the exact speaker for each line and put the exact Arabic words once in
   `{braces}`; in `narration`, forbid all Seedance audio, reserve the invisible

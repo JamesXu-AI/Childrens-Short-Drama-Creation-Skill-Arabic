@@ -44,6 +44,22 @@ from arabic_short_drama.core.speech_rate import (
 POSITIVE_VISUAL_REFERENCE_ROLES = {"reference_image", "reference_video"}
 
 
+def _direction_forbids_predecessor_media(direction: dict[str, str]) -> bool:
+    values = (
+        direction.get("Coverage Reset Requirement"),
+        direction.get("Predecessor and Evidence"),
+    )
+    normalized = [
+        re.sub(r"[^a-z0-9]+", "_", str(value or "").casefold()).strip("_")
+        for value in values
+    ]
+    return any(
+        "no_predecessor_media" in value
+        or "no_predecessor_provider_media" in value
+        for value in normalized
+    )
+
+
 def _field_table(section: str, heading: str) -> dict[str, str]:
     headers, rows = table_after_heading(
         section,
@@ -204,6 +220,45 @@ def _character_states(
             }
         )
     return result
+
+
+def _visual_role_authority(
+    *,
+    character_states: list[dict[str, Any]],
+    shot_count: int,
+    visible_character_economy_en: str,
+    required_presence_locks_en: str,
+) -> dict[str, Any]:
+    """Keep story presence, required subjects, and passive fragments distinct."""
+
+    per_shot: dict[str, dict[str, Any]] = {}
+    for shot_number in range(1, shot_count + 1):
+        required_visible: list[str] = []
+        present_not_required: list[str] = []
+        passive_allowances: dict[str, str] = {}
+        for state in character_states:
+            asset_id = str(state["character_asset_id"])
+            rule = str(state["segment_presence_rule"])
+            if shot_number in state["required_visible_shots"]:
+                required_visible.append(asset_id)
+            elif rule == "must_remain_present":
+                present_not_required.append(asset_id)
+                passive_allowances[asset_id] = str(state["allowed_occlusion_en"])
+        per_shot[f"Shot {shot_number}"] = {
+            "required_visible_character_asset_ids": required_visible,
+            "story_present_not_required_visible_character_asset_ids": (
+                present_not_required
+            ),
+            "allowed_nonperforming_spatial_continuity_en_by_character": (
+                passive_allowances
+            ),
+        }
+    return {
+        "story_presence_source": "character_segment_states",
+        "primary_picture_subjects_en": visible_character_economy_en,
+        "required_presence_locks_en": required_presence_locks_en,
+        "per_shot": per_shot,
+    }
 
 
 def _dialogue_cues(
@@ -381,6 +436,7 @@ def storyboard_segment_rows(
         direction = _field_table(section, "### Segment Direction")
         for field in (
             "Visible Character Economy",
+            "Required Presence Locks",
             "Eyeline Axis and Screen Direction",
             "Concise Constraints",
             "Authorized Population",
@@ -462,6 +518,7 @@ def storyboard_segment_rows(
                 required_visible_shots=list(
                     character_state["required_visible_shots"]
                 ),
+                allowed_occlusion=str(character_state["allowed_occlusion_en"]),
                 all_shots=list(range(1, declared_shots + 1)),
                 prior_outgoing=prior_outgoing,
                 transition_cause=str(character_state["transition_cause_en"]),
@@ -488,11 +545,13 @@ def storyboard_segment_rows(
             dialogue_cues=dialogue_cues,
             external_narrator_authority=external_narrator_authority,
         )
+        no_predecessor_media = _direction_forbids_predecessor_media(direction)
         required_evidence = (
             "approved_complete_predecessor"
             if operation == "video_extension"
             else "none"
-            if seam.replace(" ", "_") == "strong_coverage_reset"
+            if no_predecessor_media
+            or seam.replace(" ", "_") == "strong_coverage_reset"
             else "approved_provider_last_frame"
             if dependencies and operation == "multimodal_reference"
             else "none"
@@ -568,6 +627,16 @@ def storyboard_segment_rows(
                 "embedded_npc_asset_ids": [],
                 "authorized_independent_performer_asset_ids": visual_performers,
                 "character_segment_states": character_states,
+                "visual_role_authority": _visual_role_authority(
+                    character_states=character_states,
+                    shot_count=declared_shots,
+                    visible_character_economy_en=direction[
+                        "Visible Character Economy"
+                    ],
+                    required_presence_locks_en=direction.get(
+                        "Required Presence Locks", ""
+                    ),
+                ),
                 "population_lock_en": direction["Authorized Population"],
             },
             "bindings": bindings,

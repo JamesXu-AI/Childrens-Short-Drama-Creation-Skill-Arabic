@@ -24,6 +24,7 @@ TASK_DIR/story.md
 -> generated Segment picture
 -> picture-review acceptance
 -> dubbing/voice-casting.json + workspace/voices/voices.json
+-> dubbing/dubbing-script.md
 -> dubbing Segment media
 -> audio-review acceptance
 -> finish-postproduction final masters and subtitles
@@ -46,7 +47,7 @@ references. Do not read downstream Playbooks early.
 | Storyboard | `skills/previsualize-cinematography/PLAYBOOK.md` | The single Storyboard passes |
 | Segment pictures | `skills/virtual-production/PLAYBOOK.md` | Every audited Segment picture exists |
 | Picture/audio review | `skills/video-review/PLAYBOOK.md` | The applicable complete review passes |
-| Dubbing | `skills/dubbing/PLAYBOOK.md` | Voices, exact Arabic speech, and gates pass |
+| Dubbing | `skills/dubbing/PLAYBOOK.md` | Voices, picture-conformed final Arabic dubbing script, speech, and gates pass |
 | Final assembly | `skills/finish-postproduction/PLAYBOOK.md` | Delivery validates and is accepted |
 
 Run the selected Playbook's validators. On failure, repair the owning authority;

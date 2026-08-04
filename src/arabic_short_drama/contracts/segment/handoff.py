@@ -38,6 +38,7 @@ def load_segment_handoff(task_dir: Path) -> dict[str, dict[str, Any]]:
             line_id = cue.get("line_id")
             speaker_id = cue.get("speaker_entity_id")
             speaker_name = cue.get("speaker_name")
+            delivery_mode = cue.get("delivery_mode")
             exact_text = cue.get("exact_text")
             shot_number = cue.get("shot_number")
             start = _number(cue.get("start_seconds"), f"{segment_id} cue start")
@@ -50,6 +51,8 @@ def load_segment_handoff(task_dir: Path) -> dict[str, dict[str, Any]]:
                 or not speaker_id
                 or not isinstance(speaker_name, str)
                 or not speaker_name
+                or not isinstance(delivery_mode, str)
+                or not delivery_mode
                 or not isinstance(exact_text, str)
                 or not exact_text.strip()
                 or not isinstance(shot_number, int)
@@ -68,6 +71,7 @@ def load_segment_handoff(task_dir: Path) -> dict[str, dict[str, Any]]:
                 "screenplay_reference": line_id,
                 "speaker_entity_id": speaker_id,
                 "speaker_screenplay_identity_en": speaker_name,
+                "delivery_mode": delivery_mode,
                 "exact_text": exact_text.strip(),
                 "start_seconds": start,
                 "end_seconds": end,

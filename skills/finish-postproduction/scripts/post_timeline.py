@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -17,16 +18,16 @@ from arabic_short_drama.contracts.dubbing import (
 from arabic_short_drama.contracts.screenplay import load_screenplay_file
 from arabic_short_drama.contracts.segment import (
     SEGMENT_RE,
-    load_execution_plan,
     parse_segment_script,
-    sha256_json,
     storyboard_segment_rows,
 )
 from arabic_short_drama.core.contract_ids import (
+    DUBBING_PROJECT_VOICE_CONTINUITY_GATE_CONTRACT,
     FINISH_DUBBED_AUDIO_TIMELINE_CONTRACT,
     FINISH_PICTURE_AUDIO_EDL_CONTRACT,
     GENERATED_SEGMENT_PRODUCTION_RECORD_CONTRACT,
 )
+from arabic_short_drama.core.hashing import sha256_file
 from arabic_short_drama.core.json_io import load_json_object, write_json_sorted
 from arabic_short_drama.core.project_context import load_project_context
 from arabic_short_drama.core.project_domain import (
@@ -70,6 +71,29 @@ class SegmentRecord:
 
 def _load_json(path: Path, *, label: str) -> dict[str, Any]:
     return load_json_object(path, label=label, error_type=TimelineError)
+
+
+def _submitted_prompt_provenance_is_current(
+    production_record: dict[str, Any],
+) -> bool:
+    """Verify immutable Provider Prompt without a mutable authoring file."""
+
+    prompt = production_record.get("submitted_prompt")
+    expected_sha256 = production_record.get("segment_prompt_sha256")
+    if (
+        not isinstance(prompt, str)
+        or not prompt
+        or not isinstance(expected_sha256, str)
+    ):
+        return False
+    encoded = prompt.encode("utf-8")
+    candidate_payloads = [encoded]
+    if not prompt.endswith("\n"):
+        candidate_payloads.append(encoded + b"\n")
+    return any(
+        hashlib.sha256(payload).hexdigest() == expected_sha256
+        for payload in candidate_payloads
+    )
 
 
 def probe_media(path: Path) -> MediaProbe:
@@ -141,6 +165,70 @@ def _authored_audio_handoff(boundary: dict[str, Any]) -> str:
     if not isinstance(value, str) or not value.strip():
         raise TimelineError("Authored boundary is missing audio_handoff_en")
     return value.strip()
+
+
+def _validate_project_voice_continuity(
+    task_dir: Path,
+    records: list[SegmentRecord],
+) -> None:
+    """Block finishing unless every Segment uses one shared take per speaker."""
+
+    gate_path = (
+        task_dir
+        / ".pending"
+        / "dubbing"
+        / "project-voice-continuity-gate.json"
+    )
+    gate = _load_json(gate_path, label="project voice-continuity gate")
+    script_hashes = {
+        str(record.dubbing.get("dubbing_script_sha256"))
+        for record in records
+    }
+    master_hashes = {
+        str(record.dubbing.get("project_voice_master_sha256"))
+        for record in records
+    }
+    script_sha256 = next(iter(script_hashes)) if len(script_hashes) == 1 else None
+    master_sha256 = next(iter(master_hashes)) if len(master_hashes) == 1 else None
+    speakers = gate.get("speakers")
+    segments = gate.get("segments")
+    segment_evidence_is_current = isinstance(segments, list) and all(
+        isinstance(segment, dict)
+        and segment.get("segment_id") == record.segment_name
+        and segment.get("embedding_record_sha256")
+        == sha256_file(
+            task_dir
+            / ".pending"
+            / "virtual-production"
+            / "generation-segments"
+            / record.segment_name
+            / "arabic-embedding-record.json"
+        )
+        for segment, record in zip(segments, records, strict=False)
+    )
+    if (
+        gate.get("contract")
+        != DUBBING_PROJECT_VOICE_CONTINUITY_GATE_CONTRACT
+        or gate.get("status") != "PASS"
+        or gate.get("blocks_acceptance") is not False
+        or gate.get("dubbing_script_sha256") != script_sha256
+        or gate.get("project_voice_master_sha256") != master_sha256
+        or not isinstance(speakers, list)
+        or not speakers
+        or any(
+            not isinstance(speaker, dict)
+            or speaker.get("status") != "PASS"
+            or speaker.get("unique_request_id_count") != 1
+            for speaker in speakers
+        )
+        or not isinstance(segments, list)
+        or [segment.get("segment_id") for segment in segments]
+        != [record.segment_name for record in records]
+        or not segment_evidence_is_current
+    ):
+        raise TimelineError(
+            "Project voice-continuity gate is missing, stale, or failed"
+        )
 
 
 def discover_segments(
@@ -223,10 +311,11 @@ def discover_segments(
                 "Arabic embedding"
             )
         voice_gate = production_record.get("voice_identity_gate")
-        if voice_gate is not None and (
+        if (
             not isinstance(voice_gate, dict)
             or voice_gate.get("status") not in {"PASS", "NOT_APPLICABLE"}
             or voice_gate.get("blocks_acceptance") is not False
+            or voice_gate.get("video_sha256") != sha256_file(video)
         ):
             raise TimelineError(
                 f"{segment_name} has not passed its approved-reference "
@@ -244,17 +333,12 @@ def discover_segments(
         if recorded_attempt != provider_attempt_id:
             raise TimelineError(f"{segment_name} production attempt identity is stale")
         parsed_script = parse_segment_script(script)
-        execution_plan = load_execution_plan(task_dir, segment_name)
-        if not allow_stale_preview and (
-            production_record.get("segment_prompt_sha256")
-            != parsed_script["script_sha256"]
-            or production_record.get("seedance_execution_plan_sha256")
-            != sha256_json(execution_plan)
-            or production_record.get("operation")
-            != parsed_script["metadata"]["operation"]
+        if (
+            not allow_stale_preview
+            and not _submitted_prompt_provenance_is_current(production_record)
         ):
             raise TimelineError(
-                f"{segment_name} production record differs from its Seed Master Script"
+                f"{segment_name} Provider Prompt provenance is stale"
             )
         fields = parsed_script["metadata"]
         probe = probe_media(video)
@@ -275,6 +359,8 @@ def discover_segments(
                 dubbing=dubbing,
             )
         )
+    if validation_through_segment_id is None and not allow_stale_preview:
+        _validate_project_voice_continuity(task_dir, records)
     return records
 
 

@@ -6,7 +6,8 @@
 - **Decision:** pass or fail one unchanged Segment Prompt against unchanged
   Storyboard authority and the current authoring/audit contracts.
 - **Authoritative inputs:** complete current Storyboard, exact `segment-NNN.md`,
-  resolved bindings, authoring contract, and this audit contract.
+  deterministic per-Shot visual-role compilation, resolved bindings, authoring
+  contract, and this audit contract.
 - **Output:** one complete explicit audit verdict consumed by
   `audit_segment_prompts.py`.
 - **Non-goals:** do not edit the Prompt or Storyboard, fill missing authority,
@@ -61,6 +62,16 @@ semantic fidelity. There is no compiler-generated English answer to copy. The au
 that permits a character before an authored entrance/re-entry/reveal, silently
 drops a present character, or omits the visible path of an entrance,
 concealment, or exit.
+
+Audit the three visual-role layers independently. Story presence does not require
+current-frame visibility. Only `Required Visible Shots` identifies mandatory
+readable performers. `Allowed Occlusion` may authorize a passive cropped
+foreground fragment for spatial continuity; that fragment must have no face,
+gaze, new action, reaction, or competing performance and does not count as a
+primary subject. Because the allowance is optional, a stricter Prompt that keeps
+the role entirely outside crop still passes. Fail any Prompt that upgrades
+`must_remain_present` to all-Shot full visibility or turns a passive edge into an
+extra reacting character.
 
 ## Eight core elements
 

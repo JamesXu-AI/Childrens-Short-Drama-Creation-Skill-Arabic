@@ -304,6 +304,11 @@ def preflight_segment(
         if isinstance(continuity, dict)
         else []
     )
+    visual_role_authority = (
+        continuity.get("visual_role_authority", {})
+        if isinstance(continuity, dict)
+        else {}
+    )
     identity_audit = identity_reference_audit(
         task_dir=task_dir,
         segment_id=segment_id,
@@ -444,6 +449,7 @@ def preflight_segment(
         "identity_reference_coverage": identity_audit,
         "identity_non_submission_roles": plan.get("identity_non_submission_roles", []),
         "character_segment_state_count": len(character_states),
+        "visual_role_authority": visual_role_authority,
         "appearance_transition_character_ids": [
             item["character_asset_id"]
             for item in character_states

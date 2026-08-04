@@ -16,17 +16,11 @@ DUBBING_SCRIPTS = REPOSITORY_ROOT / "skills" / "dubbing" / "scripts"
 sys.path.insert(0, str(DUBBING_SCRIPTS))
 sys.path.insert(0, str(VIRTUAL_PRODUCTION_SCRIPTS))
 
-from build_segment_audio import (  # noqa: E402
-    _parse_reviewed_cue_floats,
-    _parse_reviewed_cue_phrase_breaks,
-    _parse_reviewed_cue_seeds,
-    _parse_reviewed_cue_speeds,
-    _parse_reviewed_cue_texts,
-)
 from generation import seedance  # noqa: E402
 from generation.attempts import (  # noqa: E402
     generate_one,
 )
+from generation.reset import _probe_media  # noqa: E402
 from generation.runner import (  # noqa: E402
     _published_picture_ready,
     _published_segment_ready,
@@ -34,57 +28,30 @@ from generation.runner import (  # noqa: E402
 from preflight_segment import (  # noqa: E402
     _require_current_asset_department_gate,
 )
-from publish_dubbing_candidate import (  # noqa: E402
-    DubbingCandidatePublishError,
-    publish_candidate,
-)
 
 from arabic_short_drama.contracts.segment import (  # noqa: E402
     SegmentRuntimeError,
 )
 from arabic_short_drama.core.contract_ids import (  # noqa: E402
-    ARABIC_PRONUNCIATION_CONTRACT,
-    DUBBING_CANDIDATE_VOICE_GATES_CONTRACT,
-    SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT,
     SEEDANCE_PROMPT_INTERNAL_AUDIT_CONTRACT,
-    VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONTRACT,
 )
 from arabic_short_drama.provider_runtime import SeedMediaError  # noqa: E402
 
 
-def _dubbing_record() -> dict[str, object]:
-    return {
-        "contract": SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT,
-        "narration_mode": "non_narration",
-        "language_code": "ar",
-        "language_code_sent": False,
-        "tts_model_id": "eleven_multilingual_v2",
-        "accent_profile_id": "saudi_arabic_neutral_urban_riyadh_v1",
-        "pronunciation_authority_policy": "model_authored_per_cue",
-        "pronunciation_contract": (
-            ARABIC_PRONUNCIATION_CONTRACT
-        ),
-        "alignment_method": (
-            "seedance_detected_or_storyboard_window_natural_phrase_atempo"
-        ),
-        "sound_effects_audio_source": "seedance_native",
-        "native_audio_full_duration": True,
-        "elevenlabs_usage_scope": "arabic_dialogue_only",
-        "elevenlabs_non_dialogue_request_count": 0,
-        "dialogue_gap_fill_source": "digital_silence",
-        "seedance_generate_audio": True,
-        "seedance_audio_forbidden": False,
-        "seedance_audio_in_delivery": True,
-        "seedance_background_audio_retained": True,
-        "seedance_speech_forbidden": True,
-        "seedance_speech_in_delivery": False,
-        "seedance_clean_background_speech_gate": {"status": "PASS"},
-        "seedance_audio_edit": {"status": "APPLIED"},
-        "picture_frames_retimed": False,
-    }
-
-
 class SegmentGenerationPipelineTests(unittest.TestCase):
+    def test_white_model_probe_accepts_picture_only_narration_source(self) -> None:
+        with patch(
+            "generation.reset.probe_json",
+            return_value={
+                "format": {"duration": "12.0"},
+                "streams": [{"codec_type": "video", "codec_name": "h264"}],
+            },
+        ):
+            result = _probe_media(Path("picture-only-seedance-source.mp4"))
+
+        self.assertTrue(result["has_video_stream"])
+        self.assertFalse(result["has_audio_stream"])
+
     def test_provider_boundary_rejects_non_english_prompt_instructions(self) -> None:
         for prompt in (
             "严格编辑 @Video1 and preserve every subject.",
@@ -183,191 +150,6 @@ class SegmentGenerationPipelineTests(unittest.TestCase):
             result = _require_current_asset_department_gate(Path("/task"))
 
         self.assertEqual(result["status"], "PASS")
-
-    def test_reviewed_cue_speed_parser_accepts_bounded_override(self) -> None:
-        self.assertEqual(
-            _parse_reviewed_cue_speeds(["L-013=0.7"]),
-            {"L-013": 0.7},
-        )
-        with self.assertRaises(ValueError):
-            _parse_reviewed_cue_speeds(["L-013=0.69"])
-        with self.assertRaises(ValueError):
-            _parse_reviewed_cue_speeds(["L-013=0.7", "L-013=0.8"])
-
-    def test_reviewed_cue_seed_parser_accepts_replay_seed(self) -> None:
-        self.assertEqual(
-            _parse_reviewed_cue_seeds(["L-013=4294967295"]),
-            {"L-013": 4294967295},
-        )
-        with self.assertRaises(ValueError):
-            _parse_reviewed_cue_seeds(["L-013=-1"])
-        with self.assertRaises(ValueError):
-            _parse_reviewed_cue_seeds(["L-013=1", "L-013=2"])
-
-    def test_reviewed_performance_float_parser_enforces_bounds(self) -> None:
-        self.assertEqual(
-            _parse_reviewed_cue_floats(
-                ["L-013=0.18"],
-                option="--reviewed-cue-style",
-                minimum=0.0,
-                maximum=0.30,
-            ),
-            {"L-013": 0.18},
-        )
-        with self.assertRaises(ValueError):
-            _parse_reviewed_cue_floats(
-                ["L-013=0.31"],
-                option="--reviewed-cue-style",
-                minimum=0.0,
-                maximum=0.30,
-            )
-
-    def test_reviewed_language_authority_parsers_preserve_model_decisions(self) -> None:
-        self.assertEqual(
-            _parse_reviewed_cue_texts(["L-013=أَنْتَ هنا."]),
-            {"L-013": "أَنْتَ هنا."},
-        )
-        self.assertEqual(
-            _parse_reviewed_cue_phrase_breaks(["L-013=2,5"]),
-            {"L-013": [2, 5]},
-        )
-        with self.assertRaises(ValueError):
-            _parse_reviewed_cue_texts(["L-013="])
-        with self.assertRaises(ValueError):
-            _parse_reviewed_cue_phrase_breaks(["L-013=2,end"])
-
-    def test_reviewed_candidate_is_published_only_after_selection(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary_directory:
-            root = Path(temporary_directory)
-            candidate_video = root / "candidate-1.mp4"
-            candidate_video.write_bytes(b"reviewed speech candidate")
-            candidate_record = root / "candidate-1.json"
-            dubbing = _dubbing_record()
-            dubbing.update(
-                {
-                    "speech_audio_source": "elevenlabs_dubbed",
-                    "source_media_probe": {"duration_seconds": 8.0},
-                    "final_media_probe": {"duration_seconds": 8.0},
-                }
-            )
-            candidate_record.write_text(
-                json.dumps(dubbing),
-                encoding="utf-8",
-            )
-            candidate_video_sha256 = hashlib.sha256(
-                candidate_video.read_bytes()
-            ).hexdigest()
-            candidate_record_sha256 = hashlib.sha256(
-                candidate_record.read_bytes()
-            ).hexdigest()
-            candidate_gate_manifest = root / "candidate-voice-gates.json"
-            candidate_gate_manifest.write_text(
-                json.dumps(
-                    {
-                        "contract": DUBBING_CANDIDATE_VOICE_GATES_CONTRACT,
-                        "segment_id": "segment-001",
-                        "candidate_count": 3,
-                        "eligible_candidate_indices": [1],
-                        "candidates": [
-                            {
-                                "candidate_index": index,
-                                "status": "PASS" if index == 1 else "FAIL",
-                                "blocks_selection": index != 1,
-                                "voice_identity_gate": {
-                                    "contract": (
-                                        VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONTRACT
-                                    ),
-                                    "segment_id": "segment-001",
-                                    "status": (
-                                        "PASS" if index == 1 else "FAIL"
-                                    ),
-                                    "blocks_acceptance": index != 1,
-                                    "video_sha256": (
-                                        candidate_video_sha256
-                                        if index == 1
-                                        else "not-selected"
-                                    ),
-                                    "arabic_dialogue_authority": {
-                                        "embedding_record_sha256": (
-                                            candidate_record_sha256
-                                            if index == 1
-                                            else "not-selected"
-                                        )
-                                    },
-                                },
-                            }
-                            for index in range(3)
-                        ],
-                    }
-                ),
-                encoding="utf-8",
-            )
-            production_record = root / "production-record.json"
-            production_record.write_text(
-                json.dumps(
-                    {
-                        "segment_id": "segment-001",
-                        "status": "PICTURE_GENERATED",
-                    }
-                ),
-                encoding="utf-8",
-            )
-            output = root / "published" / "video.mp4"
-            record_out = root / "published" / "arabic-embedding-record.json"
-
-            blocked_manifest = json.loads(
-                candidate_gate_manifest.read_text(encoding="utf-8")
-            )
-            blocked_manifest["eligible_candidate_indices"] = []
-            candidate_gate_manifest.write_text(
-                json.dumps(blocked_manifest),
-                encoding="utf-8",
-            )
-            with self.assertRaisesRegex(
-                DubbingCandidatePublishError,
-                "not eligible",
-            ):
-                publish_candidate(
-                    segment_id="segment-001",
-                    candidate_index=1,
-                    candidate_video=candidate_video,
-                    candidate_record=candidate_record,
-                    candidate_gate_manifest=candidate_gate_manifest,
-                    output=output,
-                    record_out=record_out,
-                    production_record_path=production_record,
-                )
-            blocked_manifest["eligible_candidate_indices"] = [1]
-            candidate_gate_manifest.write_text(
-                json.dumps(blocked_manifest),
-                encoding="utf-8",
-            )
-
-            result = publish_candidate(
-                segment_id="segment-001",
-                candidate_index=1,
-                candidate_video=candidate_video,
-                candidate_record=candidate_record,
-                candidate_gate_manifest=candidate_gate_manifest,
-                output=output,
-                record_out=record_out,
-                production_record_path=production_record,
-            )
-
-            self.assertEqual(result["status"], "PUBLISHED")
-            self.assertEqual(output.read_bytes(), candidate_video.read_bytes())
-            selected = json.loads(record_out.read_text(encoding="utf-8"))
-            self.assertEqual(selected["candidate_selection"]["candidate_index"], 1)
-            self.assertEqual(
-                selected["candidate_selection"]["candidate_voice_gate_status"],
-                "PASS",
-            )
-            production = json.loads(production_record.read_text(encoding="utf-8"))
-            self.assertEqual(production["status"], "GENERATED")
-            self.assertEqual(
-                production["voice_identity_gate"]["status"],
-                "PENDING",
-            )
 
     def test_picture_ready_predecessor_does_not_wait_for_dubbing(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:

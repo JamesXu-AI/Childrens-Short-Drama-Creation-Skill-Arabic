@@ -87,6 +87,7 @@ def validate_frame_presence_transition(
     incoming: str,
     outgoing: str,
     required_visible_shots: Sequence[str],
+    allowed_occlusion: str,
     all_shots: Sequence[str],
     prior_outgoing: str | None,
     transition_cause: str,
@@ -112,6 +113,19 @@ def validate_frame_presence_transition(
         _raise(
             error_type,
             f"{segment_id} {entity_id} required visible Shots must follow Shot order",
+        )
+
+    if (
+        rule == "must_remain_present"
+        and required != all_ids
+        and allowed_occlusion.strip().casefold() == "none"
+    ):
+        _raise(
+            error_type,
+            f"{segment_id} {entity_id} remains in the story space but is not "
+            "required visible in every Shot; Allowed Occlusion must declare "
+            "off-crop, occluded, or passive non-performing partial spatial "
+            "continuity instead of none",
         )
 
     nonempty_cause = bool(transition_cause.strip()) and transition_cause.casefold() != "none"

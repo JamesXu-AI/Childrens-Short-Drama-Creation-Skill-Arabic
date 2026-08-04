@@ -23,16 +23,20 @@ from dubbing.arabic_segment import (  # noqa: E402
     _apply_reviewed_cue_window,
     _approved_voice_profiles,
     _cue_phrase_plans,
+    _execution_phrase_groups,
     _forbidden_speech_intervals,
     _phrase_groups_from_end_indices,
     _render_embedded_video,
     _render_seedance_speech_cut,
     _resolved_cue_timing,
 )
+from dubbing.project_voice_master import _speaker_projects  # noqa: E402
 from dubbing.seedance_speech_gate import (  # noqa: E402
     audit_seedance_character_speech,
 )
 from elevenlabs import (  # noqa: E402
+    _spoken_alignment_from_prompt,
+    _validated_character_alignment,
     create_voice_from_preview,
     design_voice_previews,
     synthesize_arabic_speech,
@@ -184,6 +188,52 @@ class ArabicProjectContractTests(unittest.TestCase):
         )
 
 class ArabicDubbingMuxTests(unittest.TestCase):
+    def test_v3_alignment_allows_zero_duration_tags_and_punctuation(self) -> None:
+        prompt = "[warmly] م."
+        characters = list(prompt)
+        starts = [0.0] * 9 + [0.1, 0.3]
+        ends = [0.0] * 9 + [0.3, 0.3]
+        alignment = _validated_character_alignment(
+            {
+                "characters": characters,
+                "character_start_times_seconds": starts,
+                "character_end_times_seconds": ends,
+            },
+            text=prompt,
+        )
+
+        spoken = _spoken_alignment_from_prompt(
+            prompt_text=prompt,
+            tts_text="م.",
+            alignment=alignment,
+        )
+
+        self.assertEqual(spoken["characters"], ["م", "."])
+        self.assertEqual(spoken["character_start_times_seconds"], [0.1, 0.3])
+        self.assertEqual(spoken["character_end_times_seconds"], [0.3, 0.3])
+
+    def test_v3_alignment_rejects_zero_duration_spoken_word(self) -> None:
+        prompt = "[warmly] م"
+        characters = list(prompt)
+        alignment = _validated_character_alignment(
+            {
+                "characters": characters,
+                "character_start_times_seconds": [0.0] * len(characters),
+                "character_end_times_seconds": [0.0] * len(characters),
+            },
+            text=prompt,
+        )
+
+        with self.assertRaisesRegex(
+            Exception,
+            "non-positive spoken-word timestamp",
+        ):
+            _spoken_alignment_from_prompt(
+                prompt_text=prompt,
+                tts_text="م",
+                alignment=alignment,
+            )
+
     def test_narration_mix_builds_silence_without_seedance_audio_input(self) -> None:
         captured: dict[str, list[str]] = {}
 
@@ -282,7 +332,9 @@ class ArabicDubbingMuxTests(unittest.TestCase):
             filter_graph,
         )
 
-    def test_tts_request_uses_approved_settings_and_fresh_seed(self) -> None:
+    def test_tts_request_sends_only_authored_prompt_and_v3_model(self) -> None:
+        provider_prompt = "[warmly]\nم"
+
         class _Response:
             headers = {
                 "request-id": "tts-request",
@@ -301,9 +353,14 @@ class ArabicDubbingMuxTests(unittest.TestCase):
                         "ascii"
                     ),
                     "alignment": {
-                        "characters": ["م"],
-                        "character_start_times_seconds": [0.0],
-                        "character_end_times_seconds": [0.2],
+                        "characters": list(provider_prompt),
+                        "character_start_times_seconds": [
+                            index * 0.1 for index in range(len(provider_prompt))
+                        ],
+                        "character_end_times_seconds": [
+                            (index + 1) * 0.1
+                            for index in range(len(provider_prompt))
+                        ],
                     },
                 }
                 return json.dumps(payload).encode("utf-8")
@@ -318,54 +375,28 @@ class ArabicDubbingMuxTests(unittest.TestCase):
                 "elevenlabs.urllib.request.urlopen",
                 return_value=_Response(),
             ) as urlopen,
-            mock.patch(
-                "elevenlabs.secrets.randbits",
-                return_value=123456789,
-            ) as randbits,
         ):
             result = synthesize_arabic_speech(
                 exact_text="م",
                 tts_text="م",
+                prompt_text=provider_prompt,
                 voice_id="voice-123",
-                speed=0.7,
-                voice_settings={
-                    "stability": 0.72,
-                    "similarity_boost": 0.86,
-                    "style": 0.2,
-                    "use_speaker_boost": True,
-                    "speed": 0.98,
-                },
-            )
-            replay = synthesize_arabic_speech(
-                exact_text="م",
-                tts_text="م",
-                voice_id="voice-123",
-                speed=0.7,
-                seed=17,
-                voice_settings={
-                    "stability": 0.72,
-                    "similarity_boost": 0.86,
-                    "style": 0.0,
-                    "use_speaker_boost": True,
-                    "speed": 0.98,
-                },
             )
 
-        body = json.loads(urlopen.call_args_list[0].args[0].data)
-        self.assertEqual(body["voice_settings"]["speed"], 0.7)
-        self.assertEqual(body["voice_settings"]["stability"], 0.72)
-        self.assertEqual(body["voice_settings"]["similarity_boost"], 0.86)
-        self.assertEqual(body["voice_settings"]["style"], 0.2)
-        self.assertEqual(body["model_id"], "eleven_multilingual_v2")
-        self.assertEqual(body["seed"], 123456789)
-        self.assertNotIn("language_code", body)
+        body = json.loads(urlopen.call_args.args[0].data)
+        self.assertEqual(
+            body,
+            {
+                "text": provider_prompt,
+                "model_id": "eleven_v3",
+                "voice_settings": {"stability": 1.0},
+                "seed": result["seed"],
+            },
+        )
         self.assertFalse(result["language_code_sent"])
-        self.assertEqual(result["speed"], 0.7)
-        self.assertEqual(result["seed_source"], "fresh_random")
-        replay_body = json.loads(urlopen.call_args_list[1].args[0].data)
-        self.assertEqual(replay_body["seed"], 17)
-        self.assertEqual(replay["seed_source"], "explicit")
-        randbits.assert_called_once_with(32)
+        self.assertEqual(result["elevenlabs_prompt"], provider_prompt)
+        self.assertEqual(result["elevenlabs_audio_tags"], ["[warmly]"])
+        self.assertEqual(result["alignment"]["characters"], ["م"])
 
     def test_voice_profile_comes_from_dubbing_catalog(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -378,13 +409,6 @@ class ArabicDubbingMuxTests(unittest.TestCase):
                         "generation": {
                             "elevenlabs": {
                                 "voice_id": "lion-voice",
-                                "voice_settings": {
-                                    "stability": 0.72,
-                                    "similarity_boost": 0.86,
-                                    "style": 0.0,
-                                    "use_speaker_boost": True,
-                                    "speed": 1.0,
-                                }
                             }
                         }
                     }
@@ -399,14 +423,10 @@ class ArabicDubbingMuxTests(unittest.TestCase):
                     voices={"lion": "lion-voice"},
                 )
 
-        self.assertEqual(profiles["lion"]["approved_speed"], 1.0)
+        self.assertEqual(profiles["lion"]["voice_id"], "lion-voice")
         self.assertEqual(
             profiles["lion"]["source"],
             "workspace/voices/voices.json",
-        )
-        self.assertEqual(
-            profiles["lion"]["voice_settings"]["stability"],
-            0.72,
         )
 
     def test_dialogue_replacement_detects_seedance_speech_in_any_language(
@@ -490,6 +510,83 @@ class ArabicDubbingMuxTests(unittest.TestCase):
             _phrase_groups_from_end_indices(
                 [2, 6], word_count=7, line_id="L-008"
             )
+
+    def test_project_prompts_compile_into_one_continuous_speaker_take(
+        self,
+    ) -> None:
+        directions = [
+            {
+                "line_id": "L-001",
+                "speaker_entity_id": "narrator",
+                "exact_text": "الأول هنا.",
+                "tts_text": "الأَوَّلُ هنا.",
+                "tts_text_sha256": "tts-1",
+                "direction_sha256": "direction-1",
+                "elevenlabs_prompt_sha256": "prompt-1",
+                "elevenlabs_prompt": (
+                    "[strong Saudi Arabic accent]\nالأَوَّلُ هنا."
+                ),
+            },
+            {
+                "line_id": "L-002",
+                "speaker_entity_id": "narrator",
+                "exact_text": "ثم الثاني.",
+                "tts_text": "ثُمَّ الثَّانِي.",
+                "tts_text_sha256": "tts-2",
+                "direction_sha256": "direction-2",
+                "elevenlabs_prompt_sha256": "prompt-2",
+                "elevenlabs_prompt": "[softly]\nثُمَّ الثَّانِي.",
+            },
+        ]
+        take = _speaker_projects(
+            {
+                "segments": {
+                    "Segment-001": {"cues": [directions[0]]},
+                    "Segment-002": {"cues": [directions[1]]},
+                }
+            }
+        )["narrator"]
+
+        self.assertEqual(take["exact_text"], "الأول هنا. ثم الثاني.")
+        self.assertEqual(
+            take["prompt_text"],
+            "[strong Saudi Arabic accent]\nالأَوَّلُ هنا.\n"
+            "[softly]\nثُمَّ الثَّانِي.",
+        )
+        self.assertEqual(
+            [
+                (
+                    binding["segment_id"],
+                    binding["line_id"],
+                    binding["word_start_index"],
+                    binding["word_end_index"],
+                )
+                for binding in take["cue_bindings"]
+            ],
+            [
+                ("Segment-001", "L-001", 0, 2),
+                ("Segment-002", "L-002", 2, 4),
+            ],
+        )
+
+    def test_narration_executes_as_one_continuous_provider_cue(self) -> None:
+        authored = [(0, 2), (2, 5)]
+        self.assertEqual(
+            _execution_phrase_groups(
+                authored_phrase_groups=authored,
+                word_count=5,
+                narration_mode="narration",
+            ),
+            [(0, 5)],
+        )
+        self.assertEqual(
+            _execution_phrase_groups(
+                authored_phrase_groups=authored,
+                word_count=5,
+                narration_mode="non_narration",
+            ),
+            authored,
+        )
 
     def test_model_authored_phrase_groups_map_to_detected_mouth_windows(
         self,

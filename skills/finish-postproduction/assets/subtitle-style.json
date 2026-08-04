@@ -1,6 +1,6 @@
 {
   "contract": "finish-subtitle-style",
-  "text_authority": "storyboard_ordered_shot_dialogue_cues",
+  "text_authority": "dubbing_script_final_recording_text",
   "timing_authority": "final_clean_master_word_alignment",
   "alignment_model_family": "small",
   "alignment_device": "cpu",

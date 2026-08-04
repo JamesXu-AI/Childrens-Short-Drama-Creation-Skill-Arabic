@@ -594,6 +594,7 @@ def _validate_character_state_plan(
             "incoming": incoming,
             "rule": rule,
             "required": required,
+            "allowed_occlusion": allowed_occlusion,
             "transition_cause": transition_cause,
             "outgoing": outgoing,
         }
@@ -645,6 +646,7 @@ def _validate_character_state_plan(
                 incoming=str(actual["incoming"]),
                 outgoing=str(actual["outgoing"]),
                 required_visible_shots=list(actual["required"]),
+                allowed_occlusion=str(actual["allowed_occlusion"]),
                 all_shots=all_internal,
                 prior_outgoing=prior_outgoing,
                 transition_cause=str(actual["transition_cause"]),

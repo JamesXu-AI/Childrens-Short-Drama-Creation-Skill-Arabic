@@ -8,6 +8,7 @@ from arabic_short_drama.contracts.character_lifecycle import (
 from arabic_short_drama.contracts.screenplay.performance import (
     _validate_performance,
 )
+from arabic_short_drama.contracts.segment.storyboard import _visual_role_authority
 from arabic_short_drama.core.validation import StoryVideoError
 
 
@@ -156,8 +157,80 @@ def test_storyboard_lifecycle_truth_table_rejects_invalid_transitions(
             incoming=incoming,
             outgoing=outgoing,
             required_visible_shots=required,
+            allowed_occlusion="none",
             all_shots=[1, 2],
             prior_outgoing=prior,
             transition_cause="door opens",
             error_type=StoryVideoError,
         )
+
+
+def test_story_presence_without_full_visibility_requires_spatial_direction() -> None:
+    with pytest.raises(StoryVideoError, match="passive non-performing partial"):
+        validate_frame_presence_transition(
+            segment_id="segment-001",
+            entity_id="donkey",
+            rule="must_remain_present",
+            incoming="visible",
+            outgoing="visible",
+            required_visible_shots=[1],
+            allowed_occlusion="none",
+            all_shots=[1, 2],
+            prior_outgoing=None,
+            transition_cause="camera changes primary reaction",
+            error_type=StoryVideoError,
+        )
+
+
+def test_story_presence_allows_nonperforming_partial_spatial_continuity() -> None:
+    validate_frame_presence_transition(
+        segment_id="segment-001",
+        entity_id="donkey",
+        rule="must_remain_present",
+        incoming="visible",
+        outgoing="visible",
+        required_visible_shots=[1],
+        allowed_occlusion=(
+            "Shot 2 permits only a passive cropped back edge in the lower-left "
+            "foreground, with no face, action, gaze, or reaction"
+        ),
+        all_shots=[1, 2],
+        prior_outgoing=None,
+        transition_cause="camera changes primary reaction",
+        error_type=StoryVideoError,
+    )
+
+
+def test_visual_role_compilation_separates_three_character_layers() -> None:
+    authority = _visual_role_authority(
+        character_states=[
+            {
+                "character_asset_id": "donkey",
+                "segment_presence_rule": "must_remain_present",
+                "required_visible_shots": [1],
+                "allowed_occlusion_en": (
+                    "Shot 2 optionally permits a passive lower-left back edge"
+                ),
+            },
+            {
+                "character_asset_id": "dog",
+                "segment_presence_rule": "must_remain_present",
+                "required_visible_shots": [2],
+                "allowed_occlusion_en": "Shot 1 outside crop",
+            },
+        ],
+        shot_count=2,
+        visible_character_economy_en=(
+            "Shot 1 Donkey; Shot 2 Dog with optional passive Donkey edge"
+        ),
+        required_presence_locks_en="Donkey performs only in Shot 1; Dog in Shot 2",
+    )
+
+    shot_2 = authority["per_shot"]["Shot 2"]
+    assert shot_2["required_visible_character_asset_ids"] == ["dog"]
+    assert shot_2["story_present_not_required_visible_character_asset_ids"] == [
+        "donkey"
+    ]
+    assert shot_2[
+        "allowed_nonperforming_spatial_continuity_en_by_character"
+    ] == {"donkey": "Shot 2 optionally permits a passive lower-left back edge"}

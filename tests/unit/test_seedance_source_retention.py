@@ -16,6 +16,12 @@ sys.path.insert(0, str(VIRTUAL_PRODUCTION_SCRIPTS))
 from generation.attempts import _completed_result  # noqa: E402
 from generation.common import SegmentGenerationError  # noqa: E402
 
+from arabic_short_drama.contracts.dubbing import (  # noqa: E402
+    ELEVENLABS_CONTINUITY_POLICY,
+    ELEVENLABS_OPTIONAL_REQUEST_FIELDS,
+    ELEVENLABS_PROJECT_GENERATION_POLICY,
+    ELEVENLABS_REQUEST_SHAPE,
+)
 from arabic_short_drama.core.contract_ids import (  # noqa: E402
     ARABIC_PRONUNCIATION_CONTRACT,
     SEEDANCE_ORIGINAL_AUDIO_DIALOGUE_REPLACEMENT_CONTRACT,
@@ -36,7 +42,8 @@ class SeedanceSourceRetentionTests(unittest.TestCase):
             "narration_mode": "non_narration",
             "language_code": "ar",
             "language_code_sent": False,
-            "tts_model_id": "eleven_multilingual_v2",
+            "tts_model_id": "eleven_v3",
+            "elevenlabs_request_shape": ELEVENLABS_REQUEST_SHAPE,
             "accent_profile_id": "saudi_arabic_neutral_urban_riyadh_v1",
             "pronunciation_authority_policy": "model_authored_per_cue",
             "pronunciation_contract": (
@@ -48,6 +55,19 @@ class SeedanceSourceRetentionTests(unittest.TestCase):
             "sound_effects_audio_source": "seedance_native",
             "native_audio_full_duration": True,
             "elevenlabs_usage_scope": "arabic_dialogue_only",
+            "elevenlabs_prompt_authority": "dubbing_script",
+            "elevenlabs_optional_request_fields_sent": list(
+                ELEVENLABS_OPTIONAL_REQUEST_FIELDS
+            ),
+            "elevenlabs_voice_continuity_policy": (
+                ELEVENLABS_CONTINUITY_POLICY
+            ),
+            "elevenlabs_generation_policy": (
+                ELEVENLABS_PROJECT_GENERATION_POLICY
+            ),
+            "elevenlabs_segment_request_count": 0,
+            "elevenlabs_provider_requests": [],
+            "elevenlabs_retry_count": 0,
             "elevenlabs_non_dialogue_request_count": 0,
             "dialogue_gap_fill_source": (
                 "digital_silence"

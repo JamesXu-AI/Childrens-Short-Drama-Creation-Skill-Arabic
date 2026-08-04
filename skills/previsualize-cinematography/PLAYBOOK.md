@@ -55,7 +55,8 @@ Direct the complete Storyboard around three linked priorities:
 
 1. **Few visible characters:** normally isolate one story-active subject or one
    speaker/listener pair. Keep other physically present roles continuous outside
-   the crop; never widen just to display the roster.
+   the crop or, when it helps spatial continuity, as an explicitly authorized
+   passive partial foreground edge; never widen just to display the roster.
 2. **Explicit eyeline axis:** every interaction Segment states A/B screen sides,
    opposed look directions, the axis line, and the camera side. Preserve them in
    every reverse; cross only through a visible neutral move or motivated
@@ -65,6 +66,21 @@ Direct the complete Storyboard around three linked priorities:
    story-required entrance, exit, crossing, approach, retreat, transfer between
    marks, or other consequential position change, and must be labeled
    `position-change exception:` before returning tight.
+
+Keep three role layers separate in every internal Shot:
+
+1. **Story presence:** the Character Segment State row says whether the character
+   remains in the Location; it never implies current-frame visibility.
+2. **Primary picture subject:** `Required Visible Shots` and `Visible Character
+   Economy` name the performer or reaction the audience must read.
+3. **Passive spatial continuity:** `Allowed Occlusion` may authorize an off-crop
+   hold, named occluder, or cropped body/wardrobe/prop edge with exact placement.
+   A partial edge has no face, gaze, new action, reaction, or competing
+   performance and does not become another primary subject.
+
+Never compile `must_remain_present` into full visibility in every Shot. Never
+compile a permitted passive fragment into a required fragment: the downstream
+Prompt may keep it completely outside the crop.
 
 ## Speech transition design
 
@@ -138,6 +154,9 @@ screenplay Line exactly once using the actual Segment-local speech window.
 - The narration-mode external narrator receives no positive image binding.
 - Frames use the fewest story-active visible characters; physical presence alone
   never forces full-cast coverage.
+- Every `must_remain_present` role that is not required visible in all internal
+  Shots has an explicit off-crop, occluder, or passive-partial allowance; story
+  presence never silently becomes all-Shot visibility.
 - Every interaction Segment declares and preserves one eyeline axis.
 - ECU/CU/MCU dominate; every MWS/WS/EWS is a brief labeled
   `position-change exception:` and never decorative coverage.

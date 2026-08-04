@@ -21,10 +21,20 @@ media gates pass. Use the complete Storyboard, immutable source picture, final
 dubbed video, dubbing record, and adjacent accepted or review-ready Segments.
 
 Listen once without looking, then watch the complete audio/video result twice at
-normal speed. Reject added, omitted, repeated, or reordered Arabic; incorrect
-speaker or Voice ID; Saudi-accent drift; unstable age/timbre; mechanical pacing;
+normal speed. On the first audiovisual pass, judge the finished scene's natural
+performance, causal clarity, emotional rhythm, and sound/picture flow before
+using Storyboard rows as a checklist. Reject added, omitted, repeated, or
+reordered Arabic; incorrect speaker or Voice ID; Saudi-accent drift; unstable
+age/timbre; mechanical pacing;
 clipping, noise, abrupt breaths, weak endings, dialogue masking, surviving
 Seedance speech, reaction masking, transition collision, or semantic mistiming.
+
+Exact Arabic text, speaker, identity, and story outcome remain immutable. Nominal
+Storyboard timing, gesture, framing, and cut placement do not: accept a coherent
+semantic equivalent when the actual dubbed result sounds natural, preserves the
+same dramatic function, and reaches the required next state. Do not report
+cosmetic plan variance. Before routing picture regeneration, rule out an audio,
+mix, cue, or edit correction that preserves the accepted source picture.
 
 Automated hashes, timestamps, acoustic scores, loudness, and media probes are
 hard evidence but never replace normal-speed listening. Picture defects route to

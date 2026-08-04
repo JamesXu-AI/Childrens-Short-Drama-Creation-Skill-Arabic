@@ -28,10 +28,12 @@ story.md
 -> video-review approved picture set
 -> dubbing/voice-casting.json
    + workspace/voices/voices.json
+-> dubbing/dubbing-script.md
 ```
 
-Do not create a task JSON, narration JSON, a second voice plan, screenplay companion,
-Storyboard companion, translation trace, prompt manifest, or private creative plan.
+Do not create a task JSON, narration JSON, a second dubbing script or voice plan,
+screenplay companion, Storyboard companion, translation trace, prompt manifest,
+or private creative plan.
 The production-design plan owns authored reusable asset design; the asset catalog
 publishes that design with reusable lookup and observed provider facts. Other
 runtime JSON may store only provider attempts, generated-media records, technical
@@ -67,18 +69,25 @@ performance, speech, camera, or continuity authority.
   passed `video-review`, the separate `dubbing` department begins. For
   `non_narration`, it removes every Seedance generated-speech interval, preserves original
   Seedance audio unchanged outside those intervals, hard-mutes the complete
-  mixed Seedance track inside each interval, and inserts the exact ElevenLabs
-  Arabic dialogue. Storyboard `exact_text` remains immutable; the provider
-  receives only a deterministic pronunciation rendering whose approved
-  tashkeel strips back exactly to that text. TTS is fixed to Multilingual v2 and
+  mixed Seedance track inside each interval, and inserts the final ElevenLabs
+  Arabic dialogue. Storyboard `exact_text` remains an immutable upstream reference;
+  the post-picture dubbing model may faithfully adapt its wording for naturalness,
+  picture timing, and synchronization while preserving story meaning, speaker,
+  mode, and cue order. The canonical dubbing script owns the final recording text,
+  and a separate Prompt-transcription work order converts the completed director
+  intent into the exact provider-ready Audio-Tag Prompt. Its spoken Arabic strips
+  back exactly to that final text. TTS is fixed to Eleven v3 and
   the neutral urban Riyadh Saudi voice profile.
   ElevenLabs never generates ambience, action sound, Foley, animal sounds, or
   music. For `narration`, dubbing skips Seedance speech detection and replacement
   and mixes only exact ElevenLabs narration over silence. Cue phrasing and timing
-  use the complete Storyboard plus actual generated picture execution. Before
-  any candidate synthesis, every cue requires a story-driven reviewed window,
-  speed, stability, and style decision; dubbing never invents replacement
-  narration or applies one generic performance setting to all Segments.
+  come from the industry-style `dubbing/dubbing-script.md`, authored by the model
+  after watching the complete Storyboard plus actual generated picture execution.
+  Before direct Segment synthesis, every cue requires conformed TC In/Out,
+  pronunciation, semantic phrases, director notes, and an independently authored
+  Eleven v3 Prompt;
+  dubbing never invents a new narrative claim or applies one generic performance
+  setting to all Segments.
 - The published Segment retains the untouched provider original as
   `seedance-source.mp4` beside the dubbed `video.mp4`; later audio, review, and
   finishing stages never overwrite or delete that original.
@@ -86,7 +95,9 @@ performance, speech, camera, or continuity authority.
   post-picture stage and never waits for the final-edit pass.
 - Generated subtitles and on-screen transcription are forbidden. Captions belong
   to postproduction.
-- Postproduction captions copy exact text and speaker order from the Storyboard,
+- Postproduction captions copy final text and cue order from the validated
+  dubbing script; the Storyboard remains the upstream reference and speaker/order
+  constraint,
   but derive their final appearance times from word-level alignment against the
   completed clean master's ElevenLabs-dubbed audio. Missing or low-coverage alignment blocks
   delivery; nominal Storyboard speech windows are never a release fallback.
@@ -113,6 +124,11 @@ the tight dramatic subject
   present role in frame merely to prove continuity. Cropped roles remain
   physically present and are carried by screen direction, gaze, foreground edge,
   off-screen sound, or a later reaction.
+- Keep story-space presence, required primary visibility, and passive spatial
+  continuity separate. A still-present non-primary role may remain fully off crop
+  or, when explicitly authorized, contribute only a faceless, actionless cropped
+  foreground edge. That edge is optional, does not become another performer, and
+  never forces a wider frame.
 - Before any interaction coverage, state the eyeline axis, each principal's
   screen side and look direction, and the camera side of the axis. Preserve those
   facts through singles, over-shoulders, reactions, and reverses. Cross the axis
@@ -264,17 +280,25 @@ narrator binding.
   predecessor for a freshly authorized regeneration. File existence never
   constitutes observation.
 - At the later full-picture checkpoint, `video-review` watches every complete
-  immutable picture and last frame, explicitly comparing first-frame occupancy,
-  every authored entrance/re-entry/reveal/concealment/exit, and final-frame
-  occupancy with the Storyboard.
+  immutable picture and last frame. It first judges the observed causal story,
+  performance, spatial logic, rhythm, and seams as a finished viewing experience;
+  only then does it use the Storyboard to verify immutable story functions,
+  identity, required entrances/exits or other state changes, and downstream
+  continuity. A coherent semantic equivalent passes even when its blocking,
+  framing, timing, cut, or occupancy differs from the planned realization.
   The dubbing stage stays closed until the full current picture set receives
   picture `NO_ISSUES`.
-- `dubbing` owns `dubbing/voice-casting.json`, `workspace/voices/voices.json`,
+- `dubbing` owns `dubbing/voice-casting.json`, the canonical
+  `dubbing/dubbing-script.md`, `workspace/voices/voices.json`,
   reference WAVs, ElevenLabs adaptation, preview generation, listening-based timbre
   selection, and unique Voice IDs. It then reads the complete Storyboard, all actual
-  videos, and all execution records; derives
-  pronunciation-only Arabic from immutable Storyboard text, aligns the exact
-  resulting speech to actual action, reaction, cut, breath, landing, or detected
+  videos, and all execution records; watches the latest reviewed picture set and
+  authors the recording-ready dubbing script with exact cue IDs, conformed TC
+  In/Out, speaker/sync class, immutable Storyboard reference text, model-authored
+  final recording text plus its adaptation rationale, model-authored
+  pronunciation-only Arabic, semantic phrase boundaries, performance direction,
+  and the exact Eleven v3 Audio-Tag Prompt. Execution reads only that script and aligns the
+  exact resulting speech to actual action, reaction, cut, breath, landing, or detected
   Seedance speech/mouth performance, records any
   deviation from the Storyboard timing for review, removes generated
   speech, preserves Seedance-native ambience and action sound outside the
@@ -282,9 +306,9 @@ narrator binding.
   dialogue. ElevenLabs generates Arabic dialogue only and never non-dialogue
   audio. This stage emits the only audiovisually reviewable and acceptable
   Segment. It owns the voice-identity evidence gate and never changes picture.
-  It measures all three fresh candidates against the approved voice reference
-  before selection, permits selection only from the eligible set, and requires a
-  full normal-speed playback receipt. Narration keeps native phrase pace inside
+  It directly publishes one Segment version, measures it against the approved
+  voice reference, and requires a full normal-speed audio/AV review. There is no
+  Segment candidate pool or manual take selection. Narration keeps native phrase pace inside
   its story window; it is never stretched merely to occupy the whole picture.
 - `video-review` returns for a second, separate checkpoint after dubbing and
   reviews the completed picture/sound result. It rejects unnatural speech
@@ -302,14 +326,15 @@ Release a phase only when:
 1. `story.md` passes its fixed input contract and the screenplay exactly matches
    its target country, resolution, visual style, and narration mode;
 2. the screenplay and Storyboard both state `16:9`;
-3. every spoken line is exact and has a delivery mode and natural transition; in
+3. every Storyboard reference line has a delivery mode and natural transition,
+   and every final spoken line is authored and validated in the dubbing script; in
    `narration`, every line belongs to the one invisible external narrator and
    no story character speaks;
 4. narration mode has exactly one stable external voice and non-narration mode has
    no narrator/storyteller authority;
 5. framing and embedded worlds have separate visual-population authority;
 6. every Seedance Prompt uses English model-facing directions and contains the
-   Storyboard's exact Arabic speech only inside braces, plus the exact speaker,
+   Storyboard's reference Arabic guide speech only inside braces, plus the exact speaker,
    visibility, audible disposable guide performance, listener mouth behavior,
    reaction, visual handoff, mandatory native-audio replacement directive, and
    exclusion instructions; every Shot reproduces its compiled character-presence
@@ -322,11 +347,13 @@ Release a phase only when:
    Storyboard, and audit ruleset;
 9. adjacent Segments preserve character, prop, environment, voice, and ambience
    state without replay or unexplained reset; and
-10. every cue has a complete story/picture-driven window, speed, stability, and
-    style bundle before candidate generation;
-11. every one of three candidates has approved-reference acoustic eligibility
-    evidence before selection, and the selected index belongs to the eligible
-    set;
+10. the single dubbing script is conformed to every latest reviewed picture hash,
+    passes deterministic validation and independent model audit, and every cue has
+    complete TC, text, pronunciation, phrase, performance, sync, and bounded
+    exact Eleven v3 Prompt before direct generation;
+11. every directly published Segment has approved-reference acoustic eligibility
+    evidence and records the minimal two-field request shape with zero automatic
+    retries;
 12. every ElevenLabs-dubbed Segment with speech has passed approved-reference
     acoustic voice-identity evidence and a structured normal-speed listening
     review for timbre, register, age, texture, accent, pace, energy, and forbidden

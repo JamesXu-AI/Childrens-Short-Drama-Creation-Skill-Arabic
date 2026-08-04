@@ -98,6 +98,19 @@ frame throughout every internal Shot. Carry its established mark, body side,
 wardrobe, injury, fatigue, and prop state. If the generated character disappears,
 repair the first failing Segment rather than authoring a later unexplained return.
 
+Compile occupancy into three layers instead of one visibility flag:
+
+- story presence says whether the character remains in the Location state chain;
+- required visibility plus `Visible Character Economy` names the primary readable
+  performer(s) in each Shot; and
+- `Allowed Occlusion` may permit a non-primary role to stay off crop, behind a
+  named occluder, or as a faceless, actionless cropped foreground edge for spatial
+  continuity.
+
+The optional edge never becomes another reacting subject and never satisfies a
+required-visible obligation. `must_remain_present` alone never requires full
+visibility, and a passive-partial allowance never requires the fragment to render.
+
 Treat screenplay Character Scene States as a floor, not a suggestion. Preserve
 exact required visibility for individuals and closed ensembles. Never convert
 `visible_every_shot` or `visible_in_required_shots` to `present_offscreen` because

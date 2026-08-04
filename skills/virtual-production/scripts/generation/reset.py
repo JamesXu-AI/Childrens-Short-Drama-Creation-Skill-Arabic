@@ -48,7 +48,7 @@ from .provider_tasks import (
 
 
 def _probe_media(
-    path: Path, *, timeout: int = 60, require_audio: bool = True
+    path: Path, *, timeout: int = 60, require_audio: bool = False
 ) -> dict[str, Any]:
     try:
         payload = probe_json(path, timeout=timeout)
@@ -172,13 +172,13 @@ def ensure_white_model_predecessor(
     # running, and never feed the dubbed track back into Seedance.
     source_video = source_dir / "seedance-source.mp4"
     source_probe = _probe_media(source_video)
-    source_record = read_json(source_dir / "production-record.json")
-    source_url = source_record.get("video_source_url")
-    if not isinstance(source_url, str) or not source_url.startswith(("http://", "https://")):
-        source_upload = provider_runtime.tos_upload_path(
-            source_video, kind="inputs/white-model-quality-reset-source"
-        )
-        source_url = source_upload["public_url"]
+    # Provider output URLs may be private or expired even when they are valid
+    # HTTP URLs. Re-upload the accepted local source for every reset request so
+    # the next Provider invocation receives project-owned, downloadable media.
+    source_upload = provider_runtime.tos_upload_path(
+        source_video, kind="inputs/white-model-quality-reset-source"
+    )
+    source_url = source_upload["public_url"]
     parameters = segment["seedance_parameters"]
     request = {
         "model": parameters["model"],

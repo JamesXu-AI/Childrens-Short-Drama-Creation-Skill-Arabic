@@ -203,14 +203,13 @@ def predecessor_observation_requirement(
         for item in plan.get("media_bindings", [])
         if isinstance(item, dict) and item.get("source_kind") != "asset_catalog"
     }
-    strong_reset = (
-        str(shooting.get("seam_class") or "").replace(" ", "_")
-        == "strong_coverage_reset"
-        and shooting.get("required_predecessor_evidence") == "none"
+    no_predecessor_media_handoff = (
+        shooting.get("required_predecessor_evidence") == "none"
+        and shooting.get("reference_video_scope") == "none"
     )
     expected_runtime_attempts = (
         set()
-        if strong_reset or not provider_observation_required
+        if no_predecessor_media_handoff or not provider_observation_required
         else {attempt_id}
     )
     if runtime_attempts != expected_runtime_attempts:
@@ -293,6 +292,11 @@ def predecessor_observation_requirement(
         "identity_reference_coverage": plan.get("identity_reference_coverage", {}),
         "identity_non_submission_roles": plan.get("identity_non_submission_roles", []),
         "character_segment_states": character_states,
+        "visual_role_authority": (
+            continuity.get("visual_role_authority", {})
+            if isinstance(continuity, dict)
+            else {}
+        ),
         "predecessor_character_segment_states": predecessor_character_states,
         "required_visible_characters_by_shot": required_visible_by_shot,
         "strict_required_visible_characters_by_shot": {

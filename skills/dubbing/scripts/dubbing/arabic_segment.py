@@ -8,13 +8,13 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-import elevenlabs
+from dubbing_script import (
+    DUBBING_SCRIPT_RELATIVE_PATH,
+    DubbingScriptError,
+    load_dubbing_script,
+)
 from voice_casting import (
     MAX_NARRATION_WINDOW_ADJUSTMENT_SECONDS,
-    MAX_REVIEWED_STABILITY,
-    MAX_REVIEWED_STYLE,
-    MIN_REVIEWED_STABILITY,
-    MIN_REVIEWED_STYLE,
     VOICE_CATALOG_RELATIVE_PATH,
     VoiceCastingError,
     elevenlabs_voice_map,
@@ -23,15 +23,21 @@ from voice_casting import (
 
 from arabic_short_drama.contracts.dubbing import (
     ACCENT_PROFILE_ID,
+    ELEVENLABS_CONTINUITY_POLICY,
+    ELEVENLABS_OPTIONAL_REQUEST_FIELDS,
+    ELEVENLABS_PROJECT_GENERATION_POLICY,
+    ELEVENLABS_REQUEST_SHAPE,
+    LANGUAGE_CODE,
     PRONUNCIATION_AUTHORITY_POLICY,
     TTS_MODEL_ID,
     dubbing_contract_for_narration_mode,
     strip_arabic_diacritics,
 )
-from arabic_short_drama.contracts.segment import sha256_json
 from arabic_short_drama.contracts.segment.handoff import load_segment_handoff
 from arabic_short_drama.core.contract_ids import (
     ARABIC_PRONUNCIATION_CONTRACT,
+    DUBBING_PROJECT_VOICE_MASTER_CONTRACT,
+    DUBBING_SCRIPT_CONTRACT,
     SEEDANCE_CHARACTER_SPEECH_REPLACEMENT_CONTRACT,
     SEEDANCE_NATIVE_DIALOGUE_INTERVAL_REPLACEMENT_CONTRACT,
 )
@@ -52,6 +58,10 @@ from arabic_short_drama.media.ffmpeg import (
 )
 from arabic_short_drama.media.probe import probe_json, stream_by_type
 
+from .project_voice_master import (
+    ProjectVoiceMasterError,
+    load_project_voice_master,
+)
 from .seedance_speech_gate import (
     SeedanceSpeechGateError,
     audit_seedance_character_speech,
@@ -71,7 +81,6 @@ DIALOGUE_COMPRESSOR_MAKEUP_DB = 0.0
 MIN_TEMPO_FACTOR = 0.75
 MIN_MOUTH_WINDOW_TEMPO_FACTOR = 0.65
 MAX_TEMPO_FACTOR = 1.30
-MIN_ELEVENLABS_SPEED = 0.70
 SEEDANCE_SPEECH_CUT_PADDING_SECONDS = 0.08
 SEEDANCE_SPEECH_CUT_FADE_SECONDS = 0.025
 DETECTED_SPEECH_VISUAL_ONSET_GUARD_SECONDS = 0.55
@@ -120,32 +129,13 @@ def _approved_voice_profiles(
                 f"{entity_id} dubbing voice lacks ElevenLabs provenance"
             )
         approved_voice_id = provider.get("voice_id")
-        settings = provider.get("voice_settings")
         if approved_voice_id != mapped_voice_id:
             raise ArabicSegmentEmbeddingError(
                 f"{entity_id} dubbing voice ID is inconsistent"
             )
-        if not isinstance(settings, dict):
-            raise ArabicSegmentEmbeddingError(
-                f"{entity_id} dubbing voice lacks approved settings"
-            )
-        try:
-            approved_speed = float(settings.get("speed", 1.0))
-        except (TypeError, ValueError) as exc:
-            raise ArabicSegmentEmbeddingError(
-                f"{entity_id} approved ElevenLabs speed must be numeric"
-            ) from exc
-        if approved_speed < MIN_ELEVENLABS_SPEED or approved_speed > 1.2:
-            raise ArabicSegmentEmbeddingError(
-                f"{entity_id} approved ElevenLabs speed must stay between "
-                f"{MIN_ELEVENLABS_SPEED} and 1.2"
-            )
         profiles[entity_id] = {
             "voice_id": mapped_voice_id,
-            "voice_settings": dict(settings),
-            "approved_speed": approved_speed,
             "source": VOICE_CATALOG_RELATIVE_PATH.as_posix(),
-            "voice_settings_sha256": sha256_json(settings),
         }
     return profiles
 
@@ -255,7 +245,10 @@ def _phrase_groups_from_end_indices(
     if (
         not isinstance(end_indices, list)
         or not end_indices
-        or any(isinstance(value, bool) or not isinstance(value, int) for value in end_indices)
+        or any(
+            isinstance(value, bool) or not isinstance(value, int)
+            for value in end_indices
+        )
         or end_indices != sorted(set(end_indices))
         or end_indices[0] < 1
         or end_indices[-1] != word_count
@@ -266,6 +259,19 @@ def _phrase_groups_from_end_indices(
         )
     starts = [0, *end_indices[:-1]]
     return list(zip(starts, end_indices, strict=True))
+
+
+def _execution_phrase_groups(
+    *,
+    authored_phrase_groups: list[tuple[int, int]],
+    word_count: int,
+    narration_mode: str,
+) -> list[tuple[int, int]]:
+    """Preserve provider prosody for narration; split only for visible sync."""
+
+    if narration_mode == "narration":
+        return [(0, word_count)]
+    return authored_phrase_groups
 
 
 def _edge_padding(
@@ -425,7 +431,8 @@ def _cue_phrase_plans(
         )
     # A dialogue window is the maximum authored envelope, not an instruction to
     # stretch short speech across every available frame. When the line already has
-    # multiple model-authored phrase boundaries, preserve generated speech at native tempo and
+    # multiple model-authored phrase boundaries, preserve generated speech at
+    # native tempo and
     # turn the remaining duration into real inter-phrase holds. A single continuous
     # phrase may still slow to the natural lower bound; long speech must still fit
     # at or below the upper tempo bound.
@@ -869,7 +876,7 @@ def _apply_reviewed_cue_window(
             ),
         ),
         "reviewed_timing_adjustment": {
-            "authority": "human_direction_plus_frame_review",
+            "authority": "dubbing_script_picture_conform",
             "source_target_start_seconds": round(source_start, 6),
             "source_target_end_seconds": round(source_end, 6),
             "reviewed_target_start_seconds": round(reviewed_start, 6),
@@ -1187,17 +1194,9 @@ def embed_arabic_segment(
     segment_id: str,
     seedance_background_video: Path,
     output_video: Path,
-    request_timeout: int,
-    reviewed_cue_windows: dict[str, tuple[float, float]] | None = None,
-    reviewed_cue_speeds: dict[str, float] | None = None,
-    reviewed_cue_seeds: dict[str, int] | None = None,
-    reviewed_cue_stabilities: dict[str, float] | None = None,
-    reviewed_cue_styles: dict[str, float] | None = None,
-    reviewed_cue_tts_texts: dict[str, str] | None = None,
-    reviewed_cue_phrase_breaks: dict[str, list[int]] | None = None,
-    require_reviewed_performance: bool = False,
+    project_voice_master_path: Path,
 ) -> dict[str, Any]:
-    """Add exact ElevenLabs speech under the mode-selected Seedance policy."""
+    """Publish one Segment by slicing an immutable project voice master."""
 
     context = load_project_context(task_dir)
     narration_mode = str(context["narration_mode"])
@@ -1216,22 +1215,58 @@ def embed_arabic_segment(
             "Arabic audio sources conflict with the selected Narration Mode."
         )
     cues = _dialogue_cues(task_dir, segment_id)
-    reviewed_cue_windows = reviewed_cue_windows or {}
-    reviewed_cue_speeds = reviewed_cue_speeds or {}
-    reviewed_cue_seeds = reviewed_cue_seeds or {}
-    reviewed_cue_stabilities = reviewed_cue_stabilities or {}
-    reviewed_cue_styles = reviewed_cue_styles or {}
-    reviewed_cue_tts_texts = reviewed_cue_tts_texts or {}
-    reviewed_cue_phrase_breaks = reviewed_cue_phrase_breaks or {}
+    try:
+        dubbing_script = load_dubbing_script(
+            task_dir,
+            verify_media_segment=segment_id,
+        )
+    except DubbingScriptError as exc:
+        raise ArabicSegmentEmbeddingError(str(exc)) from exc
+    script_segment = dubbing_script["segments"][segment_id]
+    if (
+        script_segment["picture"]["source_video_path"].resolve()
+        != seedance_background_video.expanduser().resolve()
+    ):
+        raise ArabicSegmentEmbeddingError(
+            f"{segment_id} provider input differs from the conformed dubbing picture"
+        )
+    directions = {
+        str(direction["line_id"]): direction
+        for direction in script_segment["cues"]
+    }
+    cues = [
+        {
+            **cue,
+            "storyboard_reference_text": cue["exact_text"],
+            "exact_text": directions[str(cue["line_id"])]["exact_text"],
+        }
+        for cue in cues
+    ]
+    reviewed_cue_windows = {
+        line_id: (
+            float(direction["start_seconds"]),
+            float(direction["end_seconds"]),
+        )
+        for line_id, direction in directions.items()
+    }
+    reviewed_cue_tts_texts = {
+        line_id: str(direction["tts_text"])
+        for line_id, direction in directions.items()
+    }
+    reviewed_cue_prompts = {
+        line_id: str(direction["elevenlabs_prompt"])
+        for line_id, direction in directions.items()
+    }
+    reviewed_cue_phrase_breaks = {
+        line_id: list(direction["phrase_end_word_indices"])
+        for line_id, direction in directions.items()
+    }
     cue_line_ids = {str(cue["line_id"]) for cue in cues}
     unknown_reviewed_lines = sorted(
         (
             set(reviewed_cue_windows)
-            | set(reviewed_cue_speeds)
-            | set(reviewed_cue_seeds)
-            | set(reviewed_cue_stabilities)
-            | set(reviewed_cue_styles)
             | set(reviewed_cue_tts_texts)
+            | set(reviewed_cue_prompts)
             | set(reviewed_cue_phrase_breaks)
         )
         - cue_line_ids
@@ -1245,78 +1280,24 @@ def embed_arabic_segment(
         line_id
         for line_id in cue_line_ids
         if line_id not in reviewed_cue_tts_texts
+        or line_id not in reviewed_cue_prompts
         or line_id not in reviewed_cue_phrase_breaks
     )
     if missing_language_authority:
         raise ArabicSegmentEmbeddingError(
-            f"{segment_id} requires model-authored reversible tts_text and phrase "
-            "breaks for every cue: " + ", ".join(missing_language_authority)
+            f"{segment_id} requires model-authored TTS text, Eleven v3 Prompt, "
+            "and phrase breaks for every cue: "
+            + ", ".join(missing_language_authority)
         )
-    if require_reviewed_performance:
-        incomplete_performance = sorted(
-            line_id
-            for line_id in cue_line_ids
-            if line_id not in reviewed_cue_windows
-            or line_id not in reviewed_cue_speeds
-            or line_id not in reviewed_cue_stabilities
-            or line_id not in reviewed_cue_styles
-        )
-        if incomplete_performance:
-            raise ArabicSegmentEmbeddingError(
-                f"{segment_id} requires explicit post-picture window, speed, "
-                "stability, and style direction for every cue: "
-                + ", ".join(incomplete_performance)
-            )
-    invalid_reviewed_speeds = sorted(
+    incomplete_performance = sorted(
         line_id
-        for line_id, speed in reviewed_cue_speeds.items()
-        if float(speed) < MIN_ELEVENLABS_SPEED or float(speed) > 1.2
+        for line_id in cue_line_ids
+        if line_id not in reviewed_cue_windows
     )
-    if invalid_reviewed_speeds:
+    if incomplete_performance:
         raise ArabicSegmentEmbeddingError(
-            f"{segment_id} reviewed ElevenLabs cue speeds must stay between "
-            f"{MIN_ELEVENLABS_SPEED} and 1.2: "
-            + ", ".join(invalid_reviewed_speeds)
-        )
-    invalid_reviewed_stabilities = sorted(
-        line_id
-        for line_id, stability in reviewed_cue_stabilities.items()
-        if float(stability) < MIN_REVIEWED_STABILITY
-        or float(stability) > MAX_REVIEWED_STABILITY
-    )
-    if invalid_reviewed_stabilities:
-        raise ArabicSegmentEmbeddingError(
-            f"{segment_id} reviewed stability must stay between "
-            f"{MIN_REVIEWED_STABILITY} and {MAX_REVIEWED_STABILITY}: "
-            + ", ".join(invalid_reviewed_stabilities)
-        )
-    invalid_reviewed_styles = sorted(
-        line_id
-        for line_id, style in reviewed_cue_styles.items()
-        if float(style) < MIN_REVIEWED_STYLE
-        or float(style) > MAX_REVIEWED_STYLE
-    )
-    if invalid_reviewed_styles:
-        raise ArabicSegmentEmbeddingError(
-            f"{segment_id} reviewed style must stay between "
-            f"{MIN_REVIEWED_STYLE} and {MAX_REVIEWED_STYLE}: "
-            + ", ".join(invalid_reviewed_styles)
-        )
-    invalid_reviewed_seeds = sorted(
-        line_id
-        for line_id, seed in reviewed_cue_seeds.items()
-        if (
-            isinstance(seed, bool)
-            or not isinstance(seed, int)
-            or seed < 0
-            or seed > 4294967295
-        )
-    )
-    if invalid_reviewed_seeds:
-        raise ArabicSegmentEmbeddingError(
-            f"{segment_id} reviewed ElevenLabs cue seeds must be integers "
-            "between 0 and 4294967295: "
-            + ", ".join(invalid_reviewed_seeds)
+            f"{segment_id} canonical dubbing script lacks a conformed window: "
+            + ", ".join(incomplete_performance)
         )
     source_probe = _probe_video(
         seedance_background_video,
@@ -1327,6 +1308,16 @@ def embed_arabic_segment(
             f"{segment_id} narration source unexpectedly contains Seedance audio."
         )
     duration = float(source_probe["duration_seconds"])
+    if (
+        abs(
+            duration
+            - float(script_segment["picture"]["picture_duration_seconds"])
+        )
+        > 0.05
+    ):
+        raise ArabicSegmentEmbeddingError(
+            f"{segment_id} source duration differs from the conformed dubbing script"
+        )
     if cues:
         try:
             repository_root = task_dir.expanduser().resolve().parents[2]
@@ -1358,6 +1349,39 @@ def embed_arabic_segment(
             )
         },
     )
+    try:
+        project_voice_master = load_project_voice_master(
+            task_dir=task_dir,
+            manifest_path=project_voice_master_path,
+            dubbing_script=dubbing_script,
+        )
+    except ProjectVoiceMasterError as exc:
+        raise ArabicSegmentEmbeddingError(str(exc)) from exc
+    master_speakers = project_voice_master["speakers"]
+    missing_master_speakers = sorted(set(voice_profiles) - set(master_speakers))
+    if missing_master_speakers:
+        raise ArabicSegmentEmbeddingError(
+            f"{segment_id} project voice master lacks speakers: "
+            + ", ".join(missing_master_speakers)
+        )
+    master_words: dict[str, list[dict[str, Any]]] = {}
+    master_durations: dict[str, float] = {}
+    master_bindings: dict[str, dict[tuple[str, str], dict[str, Any]]] = {}
+    for speaker_id in voice_profiles:
+        speaker_master = master_speakers[speaker_id]
+        master_words[speaker_id] = _source_word_spans(
+            exact_text=str(speaker_master["exact_text"]),
+            tts_text=str(speaker_master["tts_text"]),
+            alignment=speaker_master["alignment"],
+            context=f"{speaker_id} project voice master",
+        )
+        master_durations[speaker_id] = _audio_duration(
+            speaker_master["audio_path_resolved"]
+        )
+        master_bindings[speaker_id] = {
+            (str(binding["segment_id"]), str(binding["line_id"])): binding
+            for binding in speaker_master["cue_bindings"]
+        }
 
     cue_records: list[dict[str, Any]] = []
     phrase_plans: list[dict[str, Any]] = []
@@ -1492,152 +1516,39 @@ def embed_arabic_segment(
             )
             speaker_id = str(cue["speaker_entity_id"])
             voice_profile = voice_profiles[speaker_id]
-            approved_voice_settings = voice_profile["voice_settings"]
             line_id = str(cue["line_id"])
-            authored_tts_text = reviewed_cue_tts_texts[line_id]
-            reviewed_tts_speed = reviewed_cue_speeds.get(
-                line_id
-            )
-            reviewed_tts_seed = reviewed_cue_seeds.get(
-                line_id
-            )
-            reviewed_stability = reviewed_cue_stabilities.get(line_id)
-            reviewed_style = reviewed_cue_styles.get(line_id)
-            performance_voice_settings = dict(approved_voice_settings)
-            if reviewed_stability is not None:
-                performance_voice_settings["stability"] = float(
-                    reviewed_stability
+            response = master_speakers[speaker_id]
+            cue_path = response["audio_path_resolved"]
+            source_duration = master_durations[speaker_id]
+            binding = master_bindings[speaker_id].get((segment_id, line_id))
+            if binding is None:
+                raise ArabicSegmentEmbeddingError(
+                    f"{segment_id}/{line_id} is absent from the project voice master"
                 )
-            if reviewed_style is not None:
-                performance_voice_settings["style"] = float(reviewed_style)
-            requested_tts_speed = (
-                float(reviewed_tts_speed)
-                if reviewed_tts_speed is not None
-                else float(voice_profile["approved_speed"])
-            )
-            tts_generation_count = 1
-            response = elevenlabs.synthesize_arabic_speech(
-                exact_text=exact_text,
-                tts_text=authored_tts_text,
-                voice_id=voices[speaker_id],
-                speed=requested_tts_speed,
-                seed=reviewed_tts_seed,
-                voice_settings=performance_voice_settings,
-                timeout=request_timeout,
-            )
-            cue_seed = int(response["seed"])
-            cue_seed_source = (
-                "frame_reviewed_override"
-                if reviewed_tts_seed is not None
-                else "fresh_per_audio_build"
-            )
-            cue_path = temp_root / f"cue-{cue_index:03d}.mp3"
-            cue_path.write_bytes(response["audio"])
-            source_duration = _audio_duration(cue_path)
-            source_words = _source_word_spans(
-                exact_text=exact_text,
-                tts_text=response["tts_text"],
-                alignment=response["alignment"],
-                context=str(cue["line_id"]),
-            )
-            target_span = (
-                sum(
-                    float(window[1]) - float(window[0])
-                    for window in target_windows
-                )
-                or (
-                    float(timed_cue["end_seconds"])
-                    - float(timed_cue["start_seconds"])
-                )
-            )
-            source_reference_start = float(source_words[0]["start"])
-            source_reference_end = float(source_words[-1]["end"])
-            required_tempo_factor = (
-                source_reference_end - source_reference_start
-            ) / target_span
-            if (
-                seedance_generate_audio
-                and reviewed_tts_speed is None
-                and required_tempo_factor < MIN_TEMPO_FACTOR
-            ):
-                requested_tts_speed = max(
-                    MIN_ELEVENLABS_SPEED,
-                    required_tempo_factor / MIN_TEMPO_FACTOR,
-                )
-                response = elevenlabs.synthesize_arabic_speech(
-                    exact_text=exact_text,
-                    tts_text=authored_tts_text,
-                    voice_id=voices[speaker_id],
-                    speed=requested_tts_speed,
-                    seed=cue_seed,
-                    voice_settings=performance_voice_settings,
-                    timeout=request_timeout,
-                )
-                tts_generation_count += 1
-                cue_path.write_bytes(response["audio"])
-                source_duration = _audio_duration(cue_path)
-                source_words = _source_word_spans(
-                    exact_text=exact_text,
-                    tts_text=response["tts_text"],
-                    alignment=response["alignment"],
-                    context=str(cue["line_id"]),
-                )
-            phrase_groups = _phrase_groups_from_end_indices(
+            word_start = int(binding["word_start_index"])
+            word_end = int(binding["word_end_index"])
+            source_words = master_words[speaker_id][word_start:word_end]
+            provider_take_scope = "project_speaker_master"
+            authored_phrase_groups = _phrase_groups_from_end_indices(
                 reviewed_cue_phrase_breaks[line_id],
                 word_count=len(source_words),
                 line_id=line_id,
             )
-            try:
-                cue_phrases = _cue_phrase_plans(
-                    cue=timed_cue,
-                    cue_index=cue_index,
-                    source_words=source_words,
-                    phrase_groups=phrase_groups,
-                    source_duration=source_duration,
-                    picture_duration=duration,
-                    fill_target_window=seedance_generate_audio,
-                    target_windows=target_windows,
-                )
-            except ArabicSegmentEmbeddingError:
-                if (
-                    len(target_windows) <= 1
-                    or requested_tts_speed <= MIN_ELEVENLABS_SPEED
-                ):
-                    raise
-                requested_tts_speed = MIN_ELEVENLABS_SPEED
-                response = elevenlabs.synthesize_arabic_speech(
-                    exact_text=exact_text,
-                    tts_text=authored_tts_text,
-                    voice_id=voices[speaker_id],
-                    speed=requested_tts_speed,
-                    seed=cue_seed,
-                    voice_settings=performance_voice_settings,
-                    timeout=request_timeout,
-                )
-                tts_generation_count += 1
-                cue_path.write_bytes(response["audio"])
-                source_duration = _audio_duration(cue_path)
-                source_words = _source_word_spans(
-                    exact_text=exact_text,
-                    tts_text=response["tts_text"],
-                    alignment=response["alignment"],
-                    context=str(cue["line_id"]),
-                )
-                phrase_groups = _phrase_groups_from_end_indices(
-                    reviewed_cue_phrase_breaks[line_id],
-                    word_count=len(source_words),
-                    line_id=line_id,
-                )
-                cue_phrases = _cue_phrase_plans(
-                    cue=timed_cue,
-                    cue_index=cue_index,
-                    source_words=source_words,
-                    phrase_groups=phrase_groups,
-                    source_duration=source_duration,
-                    picture_duration=duration,
-                    fill_target_window=seedance_generate_audio,
-                    target_windows=target_windows,
-                )
+            phrase_groups = _execution_phrase_groups(
+                authored_phrase_groups=authored_phrase_groups,
+                word_count=len(source_words),
+                narration_mode=narration_mode,
+            )
+            cue_phrases = _cue_phrase_plans(
+                cue=timed_cue,
+                cue_index=cue_index,
+                source_words=source_words,
+                phrase_groups=phrase_groups,
+                source_duration=source_duration,
+                picture_duration=duration,
+                fill_target_window=seedance_generate_audio,
+                target_windows=target_windows,
+            )
             phrase_plans.extend(cue_phrases)
             cue_files.append(cue_path)
             rendered_speech_end = max(
@@ -1651,59 +1562,60 @@ def embed_arabic_segment(
                     "voice_id": response["voice_id"],
                     "request_id": response["request_id"],
                     "model_id": response["model_id"],
-                    "language_code": response["language_code"],
-                    "language_code_sent": response["language_code_sent"],
-                    "accent_profile_id": response["accent_profile_id"],
-                    "pronunciation_authority": response[
-                        "pronunciation_authority"
-                    ],
-                    "pronunciation_contract": response[
-                        "pronunciation_contract"
-                    ],
+                    "language_code": LANGUAGE_CODE,
+                    "language_code_sent": False,
+                    "accent_profile_id": ACCENT_PROFILE_ID,
+                    "pronunciation_authority": PRONUNCIATION_AUTHORITY_POLICY,
+                    "pronunciation_contract": ARABIC_PRONUNCIATION_CONTRACT,
                     "text_sha256": hashlib.sha256(
                         exact_text.encode("utf-8")
                     ).hexdigest(),
-                    "tts_text": response["tts_text"],
-                    "tts_text_sha256": response["tts_text_sha256"],
-                    "tts_text_diacritic_count": response[
+                    "tts_text_sha256": directions[line_id]["tts_text_sha256"],
+                    "tts_text_diacritic_count": directions[line_id][
                         "tts_text_diacritic_count"
                     ],
-                    "pronunciation_rules": response[
+                    "pronunciation_rules": directions[line_id][
                         "pronunciation_rules"
                     ],
+                    "elevenlabs_request_shape": response["request_shape"],
+                    "elevenlabs_voice_continuity_policy": response[
+                        "continuity_policy"
+                    ],
+                    "elevenlabs_optional_request_fields_sent": response[
+                        "optional_request_fields_sent"
+                    ],
+                    "voice_settings": response["voice_settings"],
+                    "seed": response["seed"],
+                    "elevenlabs_prompt_sha256": directions[line_id][
+                        "elevenlabs_prompt_sha256"
+                    ],
+                    "provider_prompt_sha256": response["prompt_sha256"],
+                    "elevenlabs_audio_tag_count": len(
+                        directions[line_id]["elevenlabs_audio_tags"]
+                    ),
+                    "provider_take_scope": provider_take_scope,
                     "word_count": len(source_words),
                     "phrase_count": len(cue_phrases),
                     "model_authored_phrase_end_word_indices": list(
                         reviewed_cue_phrase_breaks[line_id]
                     ),
-                    "source_duration_seconds": round(source_duration, 6),
-                    "elevenlabs_speed": round(requested_tts_speed, 6),
-                    "elevenlabs_seed": response["seed"],
-                    "elevenlabs_seed_source": cue_seed_source,
-                    "approved_voice_settings_source": voice_profile["source"],
-                    "approved_voice_settings_sha256": voice_profile[
-                        "voice_settings_sha256"
+                    "rendered_from_project_voice_master": True,
+                    "rendered_phrase_end_word_indices": [
+                        end for _, end in phrase_groups
                     ],
-                    "reviewed_performance_settings": {
-                        "authority": "storyboard_plus_post_picture_review",
-                        "base_stability": float(
-                            approved_voice_settings["stability"]
-                        ),
-                        "base_style": float(approved_voice_settings["style"]),
-                        "reviewed_stability": float(
-                            performance_voice_settings["stability"]
-                        ),
-                        "reviewed_style": float(
-                            performance_voice_settings["style"]
-                        ),
-                    },
-                    "applied_voice_settings": response["voice_settings"],
-                    "elevenlabs_generation_count": tts_generation_count,
-                    "elevenlabs_speed_source": (
-                        "frame_reviewed_override"
-                        if reviewed_tts_speed is not None
-                        else "automatic_fit"
-                    ),
+                    "dubbing_script_cue_sha256": directions[line_id][
+                        "direction_sha256"
+                    ],
+                    "storyboard_reference_text_sha256": hashlib.sha256(
+                        directions[line_id]["storyboard_reference_text"].encode(
+                            "utf-8"
+                        )
+                    ).hexdigest(),
+                    "source_duration_seconds": round(source_duration, 6),
+                    "voice_authority_source": voice_profile["source"],
+                    "elevenlabs_generation_count": 0,
+                    "elevenlabs_project_generation_count": 1,
+                    "elevenlabs_retry_count": 0,
                     "target_speech_start_seconds": round(
                         float(timing["target_start_seconds"]), 6
                     ),
@@ -1766,21 +1678,47 @@ def embed_arabic_segment(
         "contract": dubbing_contract_for_narration_mode(narration_mode),
         "narration_mode": narration_mode,
         "language": TARGET_LANGUAGE,
-        "language_code": elevenlabs.LANGUAGE_CODE,
+        "language_code": LANGUAGE_CODE,
         "language_code_sent": False,
         "tts_model_id": TTS_MODEL_ID,
         "accent_profile_id": ACCENT_PROFILE_ID,
         "pronunciation_authority_policy": PRONUNCIATION_AUTHORITY_POLICY,
         "pronunciation_contract": ARABIC_PRONUNCIATION_CONTRACT,
+        "dubbing_script_contract": DUBBING_SCRIPT_CONTRACT,
+        "dubbing_script_path": DUBBING_SCRIPT_RELATIVE_PATH.as_posix(),
+        "dubbing_script_sha256": dubbing_script["sha256"],
         "speech_audio_source": SPEECH_AUDIO_SOURCE,
         "sound_effects_audio_source": expected_sound_effects_source,
         "elevenlabs_usage_scope": "arabic_dialogue_only",
-        "elevenlabs_voice_settings_authority": (
-            "dubbing_voice_catalog_identity_plus_post_picture_performance"
+        "elevenlabs_request_shape": ELEVENLABS_REQUEST_SHAPE,
+        "elevenlabs_voice_continuity_policy": ELEVENLABS_CONTINUITY_POLICY,
+        "elevenlabs_prompt_authority": "dubbing_script",
+        "elevenlabs_optional_request_fields_sent": list(
+            ELEVENLABS_OPTIONAL_REQUEST_FIELDS
         ),
-        "elevenlabs_seed_policy": (
-            "fresh_per_audio_build_persisted_per_cue_with_reviewed_override"
-        ),
+        "elevenlabs_generation_policy": ELEVENLABS_PROJECT_GENERATION_POLICY,
+        "elevenlabs_segment_request_count": 0,
+        "elevenlabs_provider_requests": [],
+        "project_voice_master_contract": DUBBING_PROJECT_VOICE_MASTER_CONTRACT,
+        "project_voice_master_path": project_voice_master["manifest_path"]
+        .relative_to(task_dir)
+        .as_posix(),
+        "project_voice_master_sha256": project_voice_master[
+            "manifest_sha256"
+        ],
+        "elevenlabs_project_request_count": project_voice_master[
+            "elevenlabs_request_count"
+        ],
+        "elevenlabs_segment_voice_bindings": [
+            {
+                "speaker_entity_id": speaker_id,
+                "voice_id": master_speakers[speaker_id]["voice_id"],
+                "request_id": master_speakers[speaker_id]["request_id"],
+                "prompt_sha256": master_speakers[speaker_id]["prompt_sha256"],
+            }
+            for speaker_id in sorted(voice_profiles)
+        ],
+        "elevenlabs_retry_count": 0,
         "dialogue_phrase_loudness_normalization": {
             "status": "APPLIED" if phrase_plans else "NOT_REQUIRED",
             "method": "ffmpeg_voice_bus_gentle_compressor_then_loudnorm",

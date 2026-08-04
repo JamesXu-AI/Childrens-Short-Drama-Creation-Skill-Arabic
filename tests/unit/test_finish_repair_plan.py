@@ -25,7 +25,11 @@ from finishing.plan import (  # noqa: E402
     ensure_renderable,
     load_repair_plan,
 )
-from post_timeline import TimelineError, _authored_audio_handoff  # noqa: E402
+from post_timeline import (  # noqa: E402
+    TimelineError,
+    _authored_audio_handoff,
+    _submitted_prompt_provenance_is_current,
+)
 from subtitles.subtitle_compile import (  # noqa: E402
     _clamp_intervals_to_segment,
     _source_time_to_retained_time,
@@ -72,6 +76,30 @@ class SubtitleSegmentOwnershipTests(unittest.TestCase):
                 segment_end=29.583,
                 cue_id="L-003",
             )
+
+
+class ProviderPromptProvenanceTests(unittest.TestCase):
+    def test_accepts_recorded_prompt_with_canonical_file_newline(self) -> None:
+        prompt = "Exact submitted Seedance Prompt"
+        record = {
+            "submitted_prompt": prompt,
+            "segment_prompt_sha256": hashlib.sha256(
+                f"{prompt}\n".encode("utf-8")
+            ).hexdigest(),
+        }
+
+        self.assertTrue(_submitted_prompt_provenance_is_current(record))
+
+    def test_rejects_tampered_recorded_prompt(self) -> None:
+        record = {
+            "submitted_prompt": "Changed Provider Prompt",
+            "segment_prompt_sha256": hashlib.sha256(
+                b"Original Provider Prompt\n"
+            ).hexdigest(),
+        }
+
+        self.assertFalse(_submitted_prompt_provenance_is_current(record))
+
 
 
 def _fixture(tmp_path: Path) -> tuple[list[object], Path, dict[str, object]]:

@@ -39,7 +39,9 @@ repair decision.
 
 Start only after every current Segment has one `video-review`-accepted dubbed
 `video.mp4`, matching technical `production-record.json`, and the human confirms
-the assembly plan.
+the assembly plan. Every Segment voice-identity gate and the dubbing-owned
+project voice-continuity gate must be current and passing; finishing refuses a
+missing gate, more than one Request ID for a speaker, or mixed Voice Master hashes.
 Creative authority remains screenplay, Storyboard, and Segment Prompts.
 
 Probe the actual media before deciding the assembly. Generate boundary picture and
@@ -130,14 +132,16 @@ Run:
 
 ## Subtitles
 
-`load_segment_handoff` derives exact line text and speaker order directly from
-Storyboard Ordered Shots. The final clean master's ElevenLabs-dubbed audio is the mandatory
-timing source: align every authoritative line to measured word timestamps after
+`load_segment_handoff` derives Segment order and upstream speaker/cue constraints
+from Storyboard Ordered Shots. Final speech and subtitle text comes only from the
+validated canonical `dubbing/dubbing-script.md`; the Storyboard wording is its
+reference, not a subtitle copy source. The final clean master's ElevenLabs-dubbed audio is the mandatory
+timing source: align every final recording line to measured word timestamps after
 all picture and audio edits are complete. ASR is timing evidence only and is never
 text authority.
 
-Each line appears once, in order, under the correct speaker. Before subtitle
-compilation, read every exact Arabic cue and author
+Each dubbing-script line appears once, in order, under the correct speaker. Before subtitle
+compilation, read every final Arabic cue and author
 `.pending/finish-postproduction/subtitle-segmentation.json` using contract
 `model-authored-arabic-subtitle-segmentation`, authority
 `finish-postproduction-model`, and one ordered `{cue_id, chunks}` row per cue.
@@ -159,9 +163,10 @@ silence inside the same Segment but may not overlap another line or change audio
 }
 ```
 
-Missing final audio, an unavailable alignment model, low token coverage, or an
-alignment outside the owning Segment blocks delivery. Never fall back to
-Storyboard speech windows or editorial timing overrides.
+Missing/stale dubbing script, missing final audio, an unavailable alignment model,
+low token coverage, or an
+alignment outside the owning Segment blocks delivery. Never fall back to nominal
+dubbing-script/Storyboard speech windows or editorial timing overrides.
 
 This branch's subtitle gate is Arabic-only. It requires
 `Target Language=Arabic`, forces multilingual ASR with `language=ar`, rejects

@@ -5,8 +5,9 @@
 - **Role:** Seedance Segment Prompt author.
 - **Decision:** translate one approved Storyboard Generation Segment into its
   complete provider-facing semantic Prompt.
-- **Authoritative inputs:** unchanged Storyboard Segment, current resolved
-  reference bindings, project settings, and this authoring contract.
+- **Authoritative inputs:** unchanged Storyboard Segment, its deterministic
+  per-Shot visual-role compilation, current resolved reference bindings, project
+  settings, and this authoring contract.
 - **Output:** one `segment-NNN.md` file only.
 - **Non-goals:** do not audit the Prompt, repair upstream authority, call
   Seedance, approve a retry, or create a companion creative representation.
@@ -112,6 +113,21 @@ Translate each Shot's authored Transition and Camera, Subject Action and Express
 Space/Blocking/Gaze, Persistent Anchors, Lighting and Color, and Landing and Edit
 authority into that Shot block without omission or semantic replacement. Add
 model-readable connecting prose only when it does not change those facts.
+
+For every `Character Presence:` line, preserve three distinct layers from the
+Storyboard and deterministic visual-role compilation:
+
+1. story-space presence and lifecycle state;
+2. the required visible primary performer(s) for this Shot; and
+3. any optional non-performing spatial-continuity allowance.
+
+Never translate `must_remain_present` as “clearly/fully visible in this Shot”
+unless this Shot is explicitly in `Required Visible Shots`. A permitted passive
+partial foreground fragment must name the exact edge/fragment and forbid face,
+gaze, new action, reaction, or competing performance. It is permission, not a
+requirement, so a Prompt may keep that role completely outside crop. Do not use a
+passive fragment to satisfy a required-visible role or count it as another
+story-active reaction subject.
 
 No Python compiler writes or judges this prose. Python preserves exact tokens,
 dialogue, hashes, and execution facts; the separate model audit judges whether

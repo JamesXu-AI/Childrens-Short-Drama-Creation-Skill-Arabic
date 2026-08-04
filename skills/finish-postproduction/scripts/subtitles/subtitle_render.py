@@ -45,10 +45,6 @@ def _clean_master(task_dir: Path) -> Path:
     return candidate.resolve()
 
 
-def _filter_path(path: Path) -> str:
-    return str(path).replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
-
-
 def _resolve_bundled_font_file(
     font_asset: str,
     expected_sha256: str,
@@ -252,8 +248,9 @@ def _caption_filter(
     frame_height: int,
     style: dict[str, Any],
     font_path: Path,
-) -> tuple[str, str]:
+) -> tuple[str, str, list[Path]]:
     filters = ["[0:v]setpts=PTS-STARTPTS[v0]"]
+    overlay_paths: list[Path] = []
     prior_output = "v0"
     for index, cue in enumerate(cues, start=1):
         start = float(cue.get("timeline_start_seconds"))
@@ -271,10 +268,8 @@ def _caption_filter(
         )
         image_label = f"cue{index}"
         output_label = f"v{index}"
-        filters.append(
-            f"movie=filename='{_filter_path(overlay_path)}',format=rgba"
-            f"[{image_label}]"
-        )
+        overlay_paths.append(overlay_path)
+        filters.append(f"[{index}:v]format=rgba[{image_label}]")
         filters.append(
             f"[{prior_output}][{image_label}]"
             f"overlay={x}:{y}:"
@@ -282,7 +277,7 @@ def _caption_filter(
             f"[{output_label}]"
         )
         prior_output = output_label
-    return ";".join(filters), prior_output
+    return ";".join(filters), prior_output, overlay_paths
 
 
 def render_captioned_master(
@@ -325,7 +320,7 @@ def render_captioned_master(
         prefix=".subtitle-render-",
         dir=pending_root,
     ) as temporary:
-        filter_value, video_label = _caption_filter(
+        filter_value, video_label, overlay_paths = _caption_filter(
             cues,
             overlay_dir=Path(temporary),
             frame_width=source_probe["width"],
@@ -341,6 +336,11 @@ def render_captioned_master(
             "-y",
             "-i",
             str(clean_output),
+        ]
+        for overlay_path in overlay_paths:
+            command.extend(["-i", str(overlay_path)])
+        command.extend(
+            [
             "-filter_complex",
             filter_value,
             "-map",
@@ -358,7 +358,8 @@ def render_captioned_master(
             "-movflags",
             "+faststart",
             str(temporary_output),
-        ]
+            ]
+        )
         try:
             run_media_command(command, context="Captioned-master render")
         except MediaCommandError as exc:

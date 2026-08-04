@@ -180,6 +180,52 @@ def test_dependent_successor_requires_transient_exact_attempt_observation(
     assert requirement["resume_argument"] == f"segment-002={attempt_id}"
 
 
+def test_adjacent_coverage_reset_requires_review_but_no_provider_media(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    task_dir = tmp_path / "workspace" / "tasks" / "story-one"
+    attempt_id = _source_picture(task_dir)
+    plan = _plan(dependent=True, attempt_id=attempt_id)
+    shooting = plan["shooting_plan"]
+    assert isinstance(shooting, dict)
+    shooting.update(
+        {
+            "seam_class": "adjacent coverage reset with no predecessor media",
+            "required_predecessor_evidence": "none",
+            "reference_video_scope": "none",
+        }
+    )
+    plan["media_bindings"] = [
+        {
+            "binding_ids": ["segment-002-binding-01"],
+            "namespace": "hero",
+            "provider_role": "reference_image",
+            "provider_token": "@Image1",
+            "source_kind": "asset_catalog",
+        }
+    ]
+    monkeypatch.setattr(
+        "arabic_short_drama.contracts.segment.predecessor_review.load_execution_plan",
+        lambda _task_dir, _segment_id: {"continuity": {}},
+    )
+
+    requirement = predecessor_observation_requirement(
+        task_dir=task_dir,
+        segment_id="segment-002",
+        plan=plan,
+    )
+
+    assert requirement is not None
+    assert requirement["source_provider_attempt_id"] == attempt_id
+    assert requirement["provider_observation_required"] is True
+    assert requirement["resume_argument"] == f"segment-002={attempt_id}"
+    assert all(
+        binding["source_kind"] == "asset_catalog"
+        for binding in requirement["resolved_reference_bindings"]
+    )
+
+
 def test_predecessor_review_receipt_rejects_automatic_or_stale_claims() -> None:
     event = {"payload": {"result": "NO_ISSUES"}}
     with pytest.raises(ValueError, match="not valid JSON"):

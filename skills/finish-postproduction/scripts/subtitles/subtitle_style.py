@@ -91,9 +91,9 @@ def _validate_style(style: dict[str, Any]) -> None:
         )
     if style["contract"] != FINISH_SUBTITLE_STYLE_CONTRACT:
         raise SubtitleBuildError("Unsupported subtitle-style contract.")
-    if style["text_authority"] != "storyboard_ordered_shot_dialogue_cues":
+    if style["text_authority"] != "dubbing_script_final_recording_text":
         raise SubtitleBuildError(
-            "Subtitle text authority must be Storyboard-derived Segment cues."
+            "Subtitle text authority must be dubbing-script Final Recording Text."
         )
     if (
         style["timing_authority"]

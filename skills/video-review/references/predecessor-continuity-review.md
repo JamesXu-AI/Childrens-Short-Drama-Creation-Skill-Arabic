@@ -22,7 +22,9 @@ picture review, not a file-existence check and not a Python inference task.
 Before any adjacent successor Segment may enter Seedance preflight:
 
 1. Watch the complete predecessor provider video from beginning to end at normal
-   speed. Inspect its exact provider last frame separately.
+   speed as a scene, before using the Storyboard as a conformance checklist.
+   Reconstruct its visible action, emotional result, and landing state. Inspect
+   its exact provider last frame separately.
 2. Read the successor Segment Prompt and its relevant Storyboard authority.
 3. Inspect every declared character, costume/appearance-state, Location, prop,
    roster, and continuity reference image supplied as a work-order input.
@@ -33,6 +35,27 @@ Before any adjacent successor Segment may enter Seedance preflight:
    costume/appearance state, Location/prop/style continuity, action landing,
    blocking, eyeline axis, screen direction, and whether the successor Prompt is
    sufficient for the actual observed landing state.
+
+Within `review_authority`, keep the compiled visual-role layers separate.
+Story-space presence does not require complete current-frame visibility; only the
+per-Shot required-visible list names mandatory readable performers. An authorized
+passive cropped foreground edge passes when it has no face, gaze, new action,
+reaction, or competing emphasis, and its absence also passes because the
+allowance is optional.
+
+The Storyboard describes intended story function and continuity, not one mandatory
+pixel-level execution. Mark a predecessor check `PASS` when the generated scene is
+coherent and semantically equivalent, even when its blocking, gesture, framing,
+timing, cut, or landing composition differs. A different but usable landing may
+require `REVISE_SUCCESSOR_PROMPT`; it does not by itself justify regenerating the
+predecessor.
+
+Use `REGENERATE_PREDECESSOR` only for an intrinsic, material picture defect that
+harms audience comprehension, identity, causal action, emotional result,
+technical usability, or a canonical state that the successor cannot safely
+accommodate. Prefer adapting the not-yet-generated successor when that preserves
+the story and the usable predecessor. Do not fail checks for cosmetic variance or
+because the generated video solved the dramatic beat differently from the plan.
 
 If the successor is independently generated, review the prior picture only for
 quality, edit-handoff, opening-state, role/reference, and Prompt sufficiency. Do
@@ -47,14 +70,19 @@ audit as evidence that the generated picture is semantically correct.
 Use these outcomes:
 
 - `NO_ISSUES`: the predecessor picture is usable and every successor continuity
-  check passes. Do not add redundant wording to the successor Prompt.
+  check passes functionally. Harmless Storyboard variance is a pass. Do not add
+  redundant wording to the successor Prompt.
 - `REVISE_SUCCESSOR_PROMPT`: the predecessor picture is acceptable, but one or
-  more successor Prompt, presence, binding, action, eyeline, or landing-state
-  checks fail. The virtual-production department will revise and freshly audit
-  the Prompt; video-review does not edit it.
+  more successor Prompt, presence, binding, action, eyeline, or actual
+  landing-state checks fail. This includes a coherent predecessor landing that
+  the current successor Prompt does not yet accommodate. The virtual-production
+  department will revise and freshly audit the Prompt; video-review does not edit
+  it.
 - `REGENERATE_PREDECESSOR`: the predecessor itself has a visible identity,
   presence/count, costume/state, Location/prop/style, action, continuity, or last
-  frame defect. Never hide a bad predecessor by rewriting the successor Prompt.
+  frame defect that is materially unusable and cannot be preserved by successor
+  adaptation or downstream repair. Never hide a genuinely bad predecessor by
+  rewriting the successor Prompt.
 
 NPC ensemble review is group-level unless the work order supplies an explicit
 structured exact-count authority. Do not infer hidden anatomy or unauthored

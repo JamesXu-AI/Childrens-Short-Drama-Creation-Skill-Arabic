@@ -19,8 +19,10 @@ authority inside literal `{...}` braces.
 3. Write ordered `Shot N: <Storyboard-authorized English shot size>.` beats.
    Each Shot states exactly one `Dominant Camera Behavior:`, `Character Presence:`,
    `Subject and Action:`, `Setting and Environment:`, and `Lighting and Tone:`
-   field before its mouth, sound, reaction, and landing direction. Copy the exact
-   compiled `Character Presence` value for that Shot without paraphrase.
+   field before its mouth, sound, reaction, and landing direction. Translate the
+   exact compiled three-layer visual-role authority for that Shot without
+   collapsing story presence, required primary visibility, and optional passive
+   spatial continuity.
 4. End `Quality and Constraints:` with the exact English quality and anti-distortion
    directive from the Prompt Audit Contract.
 
@@ -95,7 +97,7 @@ Before `Shot 1`, include these exact labels and copy the approved Segment
 direction without weakening it:
 
 ```text
-Visible Character Economy: <minimum visible story-active population and physically present off-crop roles>.
+Visible Character Economy: <minimum visible story-active population, physically present off-crop roles, and any optional authorized passive partial edge>.
 Eyeline Axis and Screen Direction: <axis line, marks, screen sides, opposed look directions, and camera side>.
 Close-up-led Coverage: extreme close-ups, close-ups, and medium close-ups dominate; wider framing is allowed only for a labeled position-change exception.
 ```
@@ -104,6 +106,13 @@ Keep the actual frame to one story-active subject or one speaker/listener pair
 whenever the Storyboard permits. Do not add decorative bystanders or widen merely
 to include every bound character reference. A positive reference supplies
 identity; it does not require that subject to appear in every Shot.
+
+A role that `must_remain_present` stays in the story space but is not automatically
+visible. If `Allowed Occlusion` permits a passive cropped foreground edge, it may
+appear only at the named edge as the named fragment, without face, gaze, new
+action, reaction, or competing performance. That permission may be rendered more
+strictly as fully outside crop. Never promote it to a complete visible character
+or treat it as another reacting subject.
 
 Translate Storyboard Shot Size literally. Close coverage keeps the authored face,
 eye line, hand, clue, or reaction dominant; it does not widen merely to show every

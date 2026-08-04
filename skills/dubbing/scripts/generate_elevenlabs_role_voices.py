@@ -37,6 +37,7 @@ from arabic_short_drama import provider_runtime
 from arabic_short_drama.contracts.dubbing import (
     ACCENT_LOCK_PHRASE,
     ACCENT_PROFILE_ID,
+    ELEVENLABS_REQUEST_SHAPE,
     PRONUNCIATION_AUTHORITY_POLICY,
     TTS_MODEL_ID,
     strip_arabic_diacritics,
@@ -53,13 +54,6 @@ from arabic_short_drama.core.json_io import (
 from arabic_short_drama.core.project_context import load_project_context
 from arabic_short_drama.core.project_domain import ARABIC_SCRIPT_RE, LATIN_LETTER_RE
 
-TTS_VOICE_SETTINGS = {
-    "stability": 0.72,
-    "similarity_boost": 0.86,
-    "style": 0.0,
-    "use_speaker_boost": True,
-    "speed": 1.0,
-}
 MAX_VOICE_DESIGN_SEED = 2147483647
 
 
@@ -277,8 +271,6 @@ def _generate_reference(
             exact_text=character["voice_sample_text_ar"],
             tts_text=character["voice_sample_tts_text_ar"],
             voice_id=voice_id,
-            speed=float(TTS_VOICE_SETTINGS["speed"]),
-            voice_settings=TTS_VOICE_SETTINGS,
             timeout=timeout,
         )
         source = Path(temporary_dir) / "voice.mp3"
@@ -321,7 +313,7 @@ def _generate_reference(
                 "tts_text_diacritic_count"
             ],
             "language_code_sent": result["language_code_sent"],
-            "voice_settings": result["voice_settings"],
+            "request_shape": result["elevenlabs_request_shape"],
         },
         "evidence": {
             "uri": uri,
@@ -418,7 +410,7 @@ def _validate_elevenlabs_voice_brief(
             "tts_text_diacritic_count"
         ],
         "language_code_sent": False,
-        "voice_settings": TTS_VOICE_SETTINGS,
+        "request_shape": ELEVENLABS_REQUEST_SHAPE,
     }
     provider = brief.get("elevenlabs")
     if not isinstance(provider, dict):
@@ -460,8 +452,8 @@ def _validate_elevenlabs_voice_brief(
     }
     if observed_provider != expected_provider:
         raise RoleVoiceGenerationError(
-            f"{entity_id} dubbing voice lacks the current Multilingual v2, "
-            "Saudi accent, masculine pronunciation, or stable-settings evidence"
+            f"{entity_id} dubbing voice lacks the current Eleven v3 minimal-"
+            "request, Saudi accent, pronunciation, or provenance evidence"
         )
     return voice_design
 
@@ -506,7 +498,7 @@ def validate_role_voice_assets(task_root: Path) -> dict[str, Any]:
         "pronunciation_authority_policy": PRONUNCIATION_AUTHORITY_POLICY,
         "pronunciation_contract": ARABIC_PRONUNCIATION_CONTRACT,
         "language_code_sent": False,
-        "tts_voice_settings": TTS_VOICE_SETTINGS,
+        "tts_request_shape": ELEVENLABS_REQUEST_SHAPE,
         "voice_catalog_path": str(
             REPOSITORY_ROOT / VOICE_CATALOG_RELATIVE_PATH
         ),
@@ -832,7 +824,7 @@ def select_role_voice_preview(
     selection["previous_voice_id"] = previous_voice_id
     selection["saved_voice_id"] = new_voice_id
     selection["recovered_partial_selection"] = recovered_partial_selection
-    selection["tts_voice_settings"] = TTS_VOICE_SETTINGS
+    selection["tts_request_shape"] = ELEVENLABS_REQUEST_SHAPE
     selection["reference"] = reference
     write_json_atomic(selection_path, selection)
     return {

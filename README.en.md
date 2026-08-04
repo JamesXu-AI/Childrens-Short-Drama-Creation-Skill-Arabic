@@ -82,7 +82,7 @@ Auto: rewrite screenplay → design characters & locations → plan shots
         → independently audit every Seedance instruction
         → generate every Seedance picture, last frame, and execution record
         → video-review the complete picture set and all visual seams
-        → separate dubbing uses Storyboard + actual execution for exact Arabic speech
+        → separate dubbing treats Storyboard words as reference, authors the final picture-led Arabic script, and records it
         │
         ▼
 video-review complete audio/AV result → Accept / Redo / Pause   ← you step in here
@@ -116,7 +116,8 @@ Once video generation begins, the loop is:
 3. The project generates each separately confirmed picture until the complete
    current Storyboard set exists;
 4. `video-review` inspects the complete picture set; the independent dubbing
-   department then fits exact Arabic to the Storyboard and actual execution;
+   department then adapts the Storyboard reference wording to the actual execution,
+   locks the final dubbing script, and records from it;
 5. `video-review` completes sound/AV review, and you choose accept, redo with
    changes, retry as-is, or pause;
 6. After all clips are accepted, you confirm the final assembly plan.
@@ -355,6 +356,7 @@ TASK_DIR/story.md
 -> complete generated Segment picture set
 -> video-review complete picture approval
 -> dubbing/voice-casting.json + workspace/voices/voices.json
+-> dubbing/dubbing-script.md conformed to the latest reviewed pictures
 -> dubbing Segment media
 -> video-review complete audio/AV approval and acceptance
 -> finish-postproduction final masters and subtitles
@@ -370,7 +372,7 @@ separate checkpoints around dubbing:
 | `previsualize-cinematography` | Screenplay, production design, catalog | The single `storyboard.md`; performance, camera, lighting, editing, Segment division, references, and continuity |
 | `virtual-production` | Validated Storyboard | Author and audit Prompts; generate all immutable Seedance pictures, last frames, and execution records; never create final speech |
 | `video-review` | Complete picture set or complete dubbed set | Full picture review before dubbing and full audio/AV review afterward; return `NO_ISSUES` or the smallest routed fix |
-| `dubbing` | Screenplay, Storyboard, all reviewed pictures, and real execution records | Author `voice-casting.json`, select timbre and a unique Voice ID, maintain the shared voice catalog/reference WAVs, and fit exact Arabic narration/dialogue to actual action, reaction, mouth performance, and landings |
+| `dubbing` | Screenplay, Storyboard, all reviewed pictures, and real execution records | Author `voice-casting.json`; watch the latest pictures and author the sole industry cue-sheet-style `dubbing-script.md`; select timbre and a unique Voice ID; execute exact Arabic narration/dialogue only from that script |
 | `finish-postproduction` | Accepted Segments and real media evidence | Repair decisions, assembly, subtitles, clean/captioned masters, and delivery manifest |
 
 Department rules load only for the current stage:
@@ -617,10 +619,25 @@ and word timing to dubbing-owned `workspace/voices/voices.json` and
   --task-dir TASK_DIR --inspect
 ```
 
-`dubbing` then reads the complete Storyboard, every real picture, and all execution
-records before choosing phrase placement, pauses, pace, and evidence-backed timing
-overrides from actual action, reactions, breaths, cuts, mouth performance, and
-landings. Each Segment gets three independent speech takes; the multimodal model
+`dubbing` then reads the complete screenplay and Storyboard, every latest real
+picture and last frame, and all execution records, and first authors the sole
+`TASK_DIR/dubbing/dubbing-script.md`. Its industry ADR/dubbing cue-sheet structure
+binds the current screenplay and Storyboard hashes and every Segment's current
+picture hashes, and gives every cue TC In/Out,
+speaker, sync class, verbatim Storyboard reference, final recording Arabic,
+adaptation rationale, pronunciation text, semantic phrase breaks,
+director-readable performance/sync notes, and bounded ElevenLabs settings. It is
+inspected and validated before any speech Provider call:
+
+```bash
+./scripts/repo.py run skills/dubbing/scripts/dubbing_script.py inspect \
+  --task-dir TASK_DIR
+./scripts/repo.py run skills/dubbing/scripts/dubbing_script.py validate \
+  --task-dir TASK_DIR
+```
+
+Every candidate execution reads only this script; semantic command-line cue
+overrides are forbidden. Each Segment gets three independent speech takes; the multimodal model
 compares all three at normal speed, and only the selected take is atomically
 published into the voice-identity gate. When all three fail, only bounded cue
 parameters may change for a new round, with at most three rounds. Exact text,
@@ -671,7 +688,8 @@ and inspect them manually; a script must not make the creative choice. Then run:
   --repair-plan TASK_DIR/.pending/finish-postproduction/llm-repair-plan.json
 ```
 
-Subtitle text comes directly from Storyboard Ordered Shots; ASR is not text
+Subtitle text comes directly from the validated dubbing script's Final Recording
+Text; Storyboard wording remains its upstream reference and ASR is not text
 authority. Clean and captioned masters have equal duration and retain synchronized
 ElevenLabs Arabic. Final release requires both masters, SRT, VTT, a delivery
 manifest, and explicit human acceptance after viewing.
@@ -735,6 +753,7 @@ TASK_DIR/
 ├── direct-production-design/production-design-plan.json
 ├── previsualize-cinematography/storyboard.md
 ├── dubbing/voice-casting.json
+├── dubbing/dubbing-script.md
 ├── .pending/
 │   ├── virtual-production/
 │   │   ├── seedance-segment-scripts/
@@ -766,14 +785,19 @@ Providers read only the host process environment and never auto-load a repositor
 | TOS persistence | `STORAGE_TOS_REGION`, `STORAGE_TOS_ENDPOINT`, `STORAGE_TOS_BUCKET`, `STORAGE_TOS_ACCESS_KEY_ID`, `STORAGE_TOS_SECRET_ACCESS_KEY`, `STORAGE_TOS_KEY_PREFIX` |
 
 `ARK_BASE_URL` must be HTTPS; Seedream accepts only the fixed model ID declared
-in code. Dubbing judgment comes only from
-`TASK_DIR/dubbing/voice-casting.json`; Voice ID, provenance, TTS settings, and word
-timing come only from dubbing-owned `workspace/voices/voices.json`. The visual asset
+in code. Voice casting judgment comes only from
+`TASK_DIR/dubbing/voice-casting.json`; cue timing, pronunciation, phrases,
+performance, and the final Eleven v3 Prompt come only from
+`TASK_DIR/dubbing/dubbing-script.md`; Voice ID, provenance, identity settings, and
+reference media come only from dubbing-owned `workspace/voices/voices.json`. The visual asset
 catalog contains no `voice`, sound asset, or reference audio. The TTS model is fixed to
-`eleven_multilingual_v2`. Optional `ELEVENLABS_OUTPUT_FORMAT` must be `mp3_*`
-and defaults to `mp3_44100_128`. The casting plan's neutral urban Riyadh Saudi voice
-Prompt constrains Arabic accent; conservative diacritics may be added only to the
-provider TTS rendering without changing authoritative dialogue.
+`eleven_v3`. A dedicated model first transcribes the picture and director fields
+into an Audio-Tag Prompt, followed by an independent audit. The Provider body sends
+only that exact Prompt and `model_id`; code never chooses tags or numeric controls.
+Optional `ELEVENLABS_OUTPUT_FORMAT` must be `mp3_*` and defaults to
+`mp3_44100_128`. The casting plan's neutral urban Riyadh Saudi voice Prompt
+constrains Arabic accent; model-authored reversible diacritics may not change the
+authoritative dialogue.
 
 Inspect configuration without printing secrets:
 

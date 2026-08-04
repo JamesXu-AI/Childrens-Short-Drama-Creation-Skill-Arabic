@@ -16,6 +16,7 @@ sys.path.insert(0, str(SCRIPTS))
 
 from subtitles.subtitle_delivery import _write_subtitle_files  # noqa: E402
 from subtitles.subtitle_render import (  # noqa: E402
+    _caption_filter,
     _render_cue_overlay,
     _require_raqm,
     _resolve_bundled_font_file,
@@ -101,6 +102,34 @@ class SubtitleRenderCompatibilityTests(unittest.TestCase):
             self.assertGreater(output.stat().st_size, 0)
             self.assertGreaterEqual(x, 0)
             self.assertGreaterEqual(y, 0)
+
+    def test_caption_filter_passes_apostrophe_paths_as_ffmpeg_inputs(self) -> None:
+        style = _load_json(DEFAULT_STYLE)
+        font_path = _resolve_bundled_font_file(
+            style["font_asset"],
+            style["font_sha256"],
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            overlay_dir = Path(temporary) / "director's overlays"
+            overlay_dir.mkdir()
+            filter_value, video_label, overlay_paths = _caption_filter(
+                [
+                    {
+                        "rendered_text": "استيقظ الديك.",
+                        "timeline_start_seconds": 1.0,
+                        "timeline_end_seconds": 2.0,
+                    }
+                ],
+                overlay_dir=overlay_dir,
+                frame_width=1920,
+                frame_height=1080,
+                style=style,
+                font_path=font_path,
+            )
+            self.assertNotIn(str(overlay_dir), filter_value)
+            self.assertIn("[1:v]format=rgba[cue1]", filter_value)
+            self.assertEqual(video_label, "v1")
+            self.assertEqual(overlay_paths, [overlay_dir / "cue-001.png"])
 
 
 if __name__ == "__main__":

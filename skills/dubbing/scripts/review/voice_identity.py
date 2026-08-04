@@ -7,12 +7,17 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from dubbing.project_voice_master import (
+    ProjectVoiceMasterError,
+    load_project_voice_master,
+)
+from dubbing_script import (
+    DUBBING_SCRIPT_RELATIVE_PATH,
+    DubbingScriptError,
+    load_dubbing_script,
+)
 from voice_casting import (
     MAX_NARRATION_WINDOW_ADJUSTMENT_SECONDS,
-    MAX_REVIEWED_STABILITY,
-    MAX_REVIEWED_STYLE,
-    MIN_REVIEWED_STABILITY,
-    MIN_REVIEWED_STYLE,
     REPOSITORY_ROOT,
     VOICE_CATALOG_RELATIVE_PATH,
     VoiceCastingError,
@@ -22,15 +27,23 @@ from voice_casting import (
 
 from arabic_short_drama.contracts.dubbing import (
     ACCENT_PROFILE_ID,
+    ELEVENLABS_CONTINUITY_POLICY,
+    ELEVENLABS_OPTIONAL_REQUEST_FIELDS,
+    ELEVENLABS_PROJECT_GENERATION_POLICY,
+    ELEVENLABS_REQUEST_SHAPE,
+    ELEVENLABS_VOICE_STABILITY,
     PRONUNCIATION_AUTHORITY_POLICY,
     TTS_MODEL_ID,
     dubbing_audio_policy_is_current,
     validate_arabic_tts_text,
+    validate_eleven_v3_prompt,
 )
-from arabic_short_drama.contracts.segment import sha256_json
 from arabic_short_drama.contracts.segment.handoff import load_segment_handoff
 from arabic_short_drama.core.contract_ids import (
     ARABIC_PRONUNCIATION_CONTRACT,
+    DUBBING_PROJECT_VOICE_CONTINUITY_GATE_CONTRACT,
+    DUBBING_PROJECT_VOICE_MASTER_CONTRACT,
+    DUBBING_SCRIPT_CONTRACT,
     DUBBING_VOICE_IDENTITY_GATE_CONFIG_CONTRACT,
     VIDEO_REVIEW_VOICE_IDENTITY_GATE_CONTRACT,
 )
@@ -456,20 +469,35 @@ def _arabic_embedding_authority(
         raise VoiceIdentityGateError(
             f"{segment_id} must use ElevenLabs for exact Arabic speech."
         )
+    try:
+        dubbing_script = load_dubbing_script(task_dir)
+    except DubbingScriptError as exc:
+        raise VoiceIdentityGateError(str(exc)) from exc
+    ordered_script_directions = dubbing_script["segments"][segment_id]["cues"]
+    script_directions = {
+        str(direction["line_id"]): direction
+        for direction in ordered_script_directions
+    }
+
     authoritative: list[dict[str, Any]] = []
     try:
         for cue in cues:
+            line_id = str(cue["cue_id"])
+            direction = script_directions[line_id]
             exact = validate_arabic_dialogue(
-                cue["exact_text"],
-                context=f"{segment_id}/{cue['cue_id']} voice review",
+                direction["exact_text"],
+                context=f"{segment_id}/{line_id} voice review",
             )
             authoritative.append(
                 {
-                    "line_id": str(cue["cue_id"]),
+                    "line_id": line_id,
                     "speaker_entity_id": str(cue["speaker_entity_id"]),
                     "exact_text": exact,
                     "text_sha256": hashlib.sha256(
                         exact.encode("utf-8")
+                    ).hexdigest(),
+                    "storyboard_reference_text_sha256": hashlib.sha256(
+                        str(cue["exact_text"]).encode("utf-8")
                     ).hexdigest(),
                     "storyboard_start_seconds": float(cue["start_seconds"]),
                     "storyboard_end_seconds": float(cue["end_seconds"]),
@@ -490,6 +518,20 @@ def _arabic_embedding_authority(
         label=f"{segment_id} Arabic embedding record",
         error_type=VoiceIdentityGateError,
     )
+    master_path_value = embedding.get("project_voice_master_path")
+    if not isinstance(master_path_value, str) or not master_path_value:
+        raise VoiceIdentityGateError(
+            f"{segment_id} lacks a project voice master binding."
+        )
+    master_path = (task_dir / master_path_value).resolve()
+    try:
+        project_voice_master = load_project_voice_master(
+            task_dir=task_dir,
+            manifest_path=master_path,
+            dubbing_script=dubbing_script,
+        )
+    except (OSError, ProjectVoiceMasterError) as exc:
+        raise VoiceIdentityGateError(str(exc)) from exc
     valid_seedance_audio_policy = dubbing_audio_policy_is_current(
         embedding,
         str(project["narration_mode"]),
@@ -504,9 +546,29 @@ def _arabic_embedding_authority(
         != PRONUNCIATION_AUTHORITY_POLICY
         or embedding.get("pronunciation_contract")
         != ARABIC_PRONUNCIATION_CONTRACT
+        or embedding.get("dubbing_script_contract") != DUBBING_SCRIPT_CONTRACT
+        or embedding.get("dubbing_script_path")
+        != DUBBING_SCRIPT_RELATIVE_PATH.as_posix()
+        or embedding.get("dubbing_script_sha256") != dubbing_script["sha256"]
         or embedding.get("speech_audio_source") != SPEECH_AUDIO_SOURCE
-        or embedding.get("elevenlabs_voice_settings_authority")
-        != "dubbing_voice_catalog_identity_plus_post_picture_performance"
+        or embedding.get("elevenlabs_request_shape")
+        != ELEVENLABS_REQUEST_SHAPE
+        or embedding.get("elevenlabs_voice_continuity_policy")
+        != ELEVENLABS_CONTINUITY_POLICY
+        or embedding.get("elevenlabs_prompt_authority") != "dubbing_script"
+        or embedding.get("elevenlabs_optional_request_fields_sent")
+        != list(ELEVENLABS_OPTIONAL_REQUEST_FIELDS)
+        or embedding.get("elevenlabs_generation_policy")
+        != ELEVENLABS_PROJECT_GENERATION_POLICY
+        or embedding.get("elevenlabs_retry_count") != 0
+        or embedding.get("elevenlabs_provider_requests") != []
+        or embedding.get("elevenlabs_segment_request_count") != 0
+        or embedding.get("project_voice_master_contract")
+        != DUBBING_PROJECT_VOICE_MASTER_CONTRACT
+        or embedding.get("project_voice_master_sha256")
+        != project_voice_master["manifest_sha256"]
+        or embedding.get("elevenlabs_project_request_count")
+        != project_voice_master["elevenlabs_request_count"]
         or not valid_seedance_audio_policy
         or not isinstance(embedding.get("cues"), list)
     ):
@@ -519,6 +581,33 @@ def _arabic_embedding_authority(
         voice_map = elevenlabs_voice_map(voice_catalog)
     except VoiceCastingError as exc:
         raise VoiceIdentityGateError(str(exc)) from exc
+    segment_speaker_ids = sorted(
+        {
+            str(direction["speaker_entity_id"])
+            for direction in ordered_script_directions
+        }
+    )
+    master_speakers = project_voice_master["speakers"]
+    if any(speaker_id not in master_speakers for speaker_id in segment_speaker_ids):
+        raise VoiceIdentityGateError(
+            f"{segment_id} project voice master speaker coverage is stale."
+        )
+    expected_segment_voice_bindings = [
+        {
+            "speaker_entity_id": speaker_id,
+            "voice_id": master_speakers[speaker_id]["voice_id"],
+            "request_id": master_speakers[speaker_id]["request_id"],
+            "prompt_sha256": master_speakers[speaker_id]["prompt_sha256"],
+        }
+        for speaker_id in segment_speaker_ids
+    ]
+    if (
+        embedding.get("elevenlabs_segment_voice_bindings")
+        != expected_segment_voice_bindings
+    ):
+        raise VoiceIdentityGateError(
+            f"{segment_id} project voice master speaker binding is stale."
+        )
     embedded_cues = embedding["cues"]
     if len(embedded_cues) != len(authoritative):
         raise VoiceIdentityGateError(
@@ -527,6 +616,7 @@ def _arabic_embedding_authority(
     bindings: list[dict[str, Any]] = []
     for expected, observed in zip(authoritative, embedded_cues):
         speaker_id = expected["speaker_entity_id"]
+        direction = script_directions[expected["line_id"]]
         expected_voice_id = voice_map.get(speaker_id)
         if not isinstance(observed, dict):
             raise VoiceIdentityGateError(
@@ -535,10 +625,18 @@ def _arabic_embedding_authority(
         try:
             pronunciation = validate_arabic_tts_text(
                 exact_text=expected["exact_text"],
-                tts_text=observed.get("tts_text"),
+                tts_text=direction["tts_text"],
                 context=f"{segment_id}/{expected['line_id']} voice review",
             )
         except (ProjectDomainError, ValueError) as exc:
+            raise VoiceIdentityGateError(str(exc)) from exc
+        try:
+            provider_prompt = validate_eleven_v3_prompt(
+                tts_text=direction["tts_text"],
+                prompt_text=direction["elevenlabs_prompt"],
+                context=f"{segment_id}/{expected['line_id']} voice review",
+            )
+        except ValueError as exc:
             raise VoiceIdentityGateError(str(exc)) from exc
         expected.update(
             {
@@ -547,6 +645,12 @@ def _arabic_embedding_authority(
                     "tts_text_diacritic_count"
                 ],
                 "pronunciation_rules": pronunciation["applied_rules"],
+                "elevenlabs_prompt_sha256": provider_prompt[
+                    "prompt_sha256"
+                ],
+                "elevenlabs_audio_tag_count": provider_prompt[
+                    "audio_tag_count"
+                ],
             }
         )
         try:
@@ -576,54 +680,37 @@ def _arabic_embedding_authority(
             visual_onset_guard = float(
                 observed.get("visual_mouth_onset_guard_seconds") or 0.0
             )
-            voice_entry = voice_catalog["voices"][speaker_id]
-            approved_settings = voice_entry["generation"]["elevenlabs"][
-                "voice_settings"
-            ]
-            performance = observed["reviewed_performance_settings"]
-            applied_settings = observed["applied_voice_settings"]
-            reviewed_speed = float(observed["elevenlabs_speed"])
-            base_stability = float(performance["base_stability"])
-            base_style = float(performance["base_style"])
-            reviewed_stability = float(performance["reviewed_stability"])
-            reviewed_style = float(performance["reviewed_style"])
-            approved_stability = float(approved_settings["stability"])
-            approved_style = float(approved_settings["style"])
-            approved_similarity = float(approved_settings["similarity_boost"])
-            applied_stability = float(applied_settings["stability"])
-            applied_style = float(applied_settings["style"])
-            applied_speed = float(applied_settings["speed"])
-            applied_similarity = float(applied_settings["similarity_boost"])
-            approved_speaker_boost = approved_settings["use_speaker_boost"]
-            applied_speaker_boost = applied_settings["use_speaker_boost"]
         except (KeyError, TypeError, ValueError) as exc:
             raise VoiceIdentityGateError(
                 f"{segment_id}/{expected['line_id']} Arabic cue timing or "
                 "performance evidence is missing or invalid."
             ) from exc
-        performance_is_valid = (
-            isinstance(approved_settings, dict)
-            and isinstance(performance, dict)
-            and isinstance(applied_settings, dict)
-            and performance.get("authority")
-            == "storyboard_plus_post_picture_review"
-            and observed.get("approved_voice_settings_sha256")
-            == sha256_json(approved_settings)
-            and observed.get("elevenlabs_speed_source")
-            == "frame_reviewed_override"
-            and 0.7 <= reviewed_speed <= 1.2
-            and abs(base_stability - approved_stability) <= 1e-6
-            and abs(base_style - approved_style) <= 1e-6
-            and MIN_REVIEWED_STABILITY
-            <= reviewed_stability
-            <= MAX_REVIEWED_STABILITY
-            and MIN_REVIEWED_STYLE <= reviewed_style <= MAX_REVIEWED_STYLE
-            and abs(applied_stability - reviewed_stability) <= 1e-6
-            and abs(applied_style - reviewed_style) <= 1e-6
-            and abs(applied_speed - reviewed_speed) <= 1e-6
-            and abs(applied_similarity - approved_similarity) <= 1e-6
-            and isinstance(approved_speaker_boost, bool)
-            and applied_speaker_boost is approved_speaker_boost
+        speaker_master = master_speakers[speaker_id]
+        provider_binding_is_valid = (
+            observed.get("elevenlabs_request_shape")
+            == ELEVENLABS_REQUEST_SHAPE
+            and observed.get("elevenlabs_voice_continuity_policy")
+            == ELEVENLABS_CONTINUITY_POLICY
+            and observed.get("elevenlabs_optional_request_fields_sent")
+            == list(ELEVENLABS_OPTIONAL_REQUEST_FIELDS)
+            and observed.get("elevenlabs_prompt_sha256")
+            == expected["elevenlabs_prompt_sha256"]
+            and observed.get("elevenlabs_audio_tag_count")
+            == expected["elevenlabs_audio_tag_count"]
+            and observed.get("provider_prompt_sha256")
+            == speaker_master["prompt_sha256"]
+            and observed.get("provider_take_scope")
+            == "project_speaker_master"
+            and observed.get("request_id") == speaker_master["request_id"]
+            and observed.get("voice_settings")
+            == {"stability": ELEVENLABS_VOICE_STABILITY}
+            and observed.get("seed") == speaker_master["seed"]
+            and observed.get("voice_authority_source")
+            == VOICE_CATALOG_RELATIVE_PATH.as_posix()
+            and observed.get("rendered_from_project_voice_master") is True
+            and observed.get("elevenlabs_generation_count") == 0
+            and observed.get("elevenlabs_project_generation_count") == 1
+            and observed.get("elevenlabs_retry_count") == 0
         )
         timing_source = observed.get("timing_source")
         expected_target_start = float(expected["storyboard_start_seconds"])
@@ -671,7 +758,7 @@ def _arabic_embedding_authority(
             if (
                 not isinstance(reviewed, dict)
                 or reviewed.get("authority")
-                != "human_direction_plus_frame_review"
+                != "dubbing_script_picture_conform"
                 or not isinstance(target_windows, list)
                 or target_windows != [[target_start, target_end]]
             ):
@@ -733,7 +820,7 @@ def _arabic_embedding_authority(
                 or embedding.get("seedance_generate_audio") is not False
                 or not isinstance(reviewed, dict)
                 or reviewed.get("authority")
-                != "human_direction_plus_frame_review"
+                != "dubbing_script_picture_conform"
                 or not isinstance(target_windows, list)
                 or target_windows != [[target_start, target_end]]
             ):
@@ -825,6 +912,8 @@ def _arabic_embedding_authority(
             <= 0.05
             and abs(target_start - expected_target_start) <= 0.05
             and abs(target_end - expected_target_end) <= 0.05
+            and abs(target_start - float(direction["start_seconds"])) <= 0.001
+            and abs(target_end - float(direction["end_seconds"])) <= 0.001
             and 0.0 <= target_start < rendered_end <= target_end
         )
         if (
@@ -845,10 +934,16 @@ def _arabic_embedding_authority(
             != expected["tts_text_diacritic_count"]
             or observed.get("pronunciation_rules")
             != expected["pronunciation_rules"]
+            or observed.get("dubbing_script_cue_sha256")
+            != direction["direction_sha256"]
+            or observed.get("storyboard_reference_text_sha256")
+            != expected["storyboard_reference_text_sha256"]
+            or observed.get("model_authored_phrase_end_word_indices")
+            != direction["phrase_end_word_indices"]
             or not isinstance(expected_voice_id, str)
             or not expected_voice_id
             or observed.get("voice_id") != expected_voice_id
-            or not performance_is_valid
+            or not provider_binding_is_valid
             or not timing_is_valid
         ):
             raise VoiceIdentityGateError(
@@ -869,9 +964,10 @@ def _arabic_embedding_authority(
                 "rendered_speech_end_seconds": rendered_end,
                 "timing_source": timing_source,
                 "visual_mouth_onset_guard_seconds": visual_onset_guard,
-                "reviewed_stability": reviewed_stability,
-                "reviewed_style": reviewed_style,
-                "reviewed_speed": reviewed_speed,
+                "elevenlabs_request_shape": ELEVENLABS_REQUEST_SHAPE,
+                "elevenlabs_prompt_sha256": expected[
+                    "elevenlabs_prompt_sha256"
+                ],
             }
         )
     return {
@@ -880,9 +976,20 @@ def _arabic_embedding_authority(
         "language_code": "ar",
         "language_code_sent": False,
         "tts_model_id": TTS_MODEL_ID,
+        "elevenlabs_request_shape": ELEVENLABS_REQUEST_SHAPE,
+        "elevenlabs_voice_continuity_policy": ELEVENLABS_CONTINUITY_POLICY,
+        "elevenlabs_generation_policy": ELEVENLABS_PROJECT_GENERATION_POLICY,
+        "project_voice_master_contract": DUBBING_PROJECT_VOICE_MASTER_CONTRACT,
+        "project_voice_master_path": str(master_path),
+        "project_voice_master_sha256": project_voice_master[
+            "manifest_sha256"
+        ],
         "accent_profile_id": ACCENT_PROFILE_ID,
         "pronunciation_authority_policy": PRONUNCIATION_AUTHORITY_POLICY,
         "pronunciation_contract": ARABIC_PRONUNCIATION_CONTRACT,
+        "dubbing_script_contract": DUBBING_SCRIPT_CONTRACT,
+        "dubbing_script_path": str(dubbing_script["path"]),
+        "dubbing_script_sha256": dubbing_script["sha256"],
         "arabic_only_no_latin": "PASS",
         "speech_audio_source": SPEECH_AUDIO_SOURCE,
         "sound_effects_audio_source": embedding["sound_effects_audio_source"],
@@ -1064,4 +1171,154 @@ def prepare_segment_voice_identity_gate(
         "arabic_dialogue_authority": arabic_authority,
         "failed_cue_ids": [check["cue_id"] for check in failed],
         "checks": checks,
+    }
+
+
+def prepare_project_voice_continuity_gate(
+    task_dir: Path,
+) -> dict[str, Any]:
+    """Require every delivered cue for a speaker to share one project take."""
+
+    task_dir = task_dir.expanduser().resolve(strict=True)
+    try:
+        dubbing_script = load_dubbing_script(task_dir)
+    except DubbingScriptError as exc:
+        raise VoiceIdentityGateError(str(exc)) from exc
+    handoff = load_segment_handoff(task_dir)
+    generation_root = (
+        task_dir
+        / ".pending"
+        / "virtual-production"
+        / "generation-segments"
+    )
+    master_manifest_path: Path | None = None
+    master_manifest_sha256: str | None = None
+    request_ids_by_speaker: dict[str, set[str]] = {}
+    segments: list[dict[str, Any]] = []
+    for segment_id in dubbing_script["segments"]:
+        segment_dir = generation_root / segment_id
+        video_path = segment_dir / "video.mp4"
+        embedding_path = segment_dir / "arabic-embedding-record.json"
+        production_path = segment_dir / "production-record.json"
+        production = load_json_object(
+            production_path,
+            label=f"{segment_id} production record",
+            error_type=VoiceIdentityGateError,
+        )
+        embedding = load_json_object(
+            embedding_path,
+            label=f"{segment_id} Arabic embedding record",
+            error_type=VoiceIdentityGateError,
+        )
+        voice_gate = production.get("voice_identity_gate")
+        if (
+            production.get("segment_id") != segment_id
+            or production.get("status") != "GENERATED"
+            or production.get("dubbing") != embedding
+            or not isinstance(voice_gate, dict)
+            or voice_gate.get("status") not in {"PASS", "NOT_APPLICABLE"}
+            or voice_gate.get("blocks_acceptance") is not False
+        ):
+            raise VoiceIdentityGateError(
+                f"{segment_id} has not passed its current Segment voice gate."
+            )
+        cues = [
+            cue
+            for block in handoff[segment_id]["timeline_blocks"]
+            for cue in block["dialogue_cues"]
+        ]
+        authority = _arabic_embedding_authority(
+            task_dir,
+            segment_id,
+            video_path,
+            cues,
+            embedding_record_path=embedding_path,
+        )
+        observed_master_path = Path(authority["project_voice_master_path"])
+        observed_master_sha256 = str(
+            authority["project_voice_master_sha256"]
+        )
+        if master_manifest_path is None:
+            master_manifest_path = observed_master_path
+            master_manifest_sha256 = observed_master_sha256
+        elif (
+            observed_master_path != master_manifest_path
+            or observed_master_sha256 != master_manifest_sha256
+        ):
+            raise VoiceIdentityGateError(
+                f"{segment_id} uses a different project voice master."
+            )
+        cue_requests: list[dict[str, str]] = []
+        for cue in embedding["cues"]:
+            speaker_id = str(cue["speaker_entity_id"])
+            request_id = str(cue["request_id"])
+            request_ids_by_speaker.setdefault(speaker_id, set()).add(request_id)
+            cue_requests.append(
+                {
+                    "line_id": str(cue["line_id"]),
+                    "speaker_entity_id": speaker_id,
+                    "request_id": request_id,
+                }
+            )
+        segments.append(
+            {
+                "segment_id": segment_id,
+                "voice_identity_gate_status": voice_gate["status"],
+                "embedding_record_path": str(embedding_path),
+                "embedding_record_sha256": _sha256(embedding_path),
+                "cue_requests": cue_requests,
+            }
+        )
+    if master_manifest_path is None:
+        return {
+            "contract": DUBBING_PROJECT_VOICE_CONTINUITY_GATE_CONTRACT,
+            "status": "NOT_APPLICABLE",
+            "blocks_acceptance": False,
+            "dubbing_script_sha256": dubbing_script["sha256"],
+            "speakers": [],
+            "segments": [],
+        }
+    try:
+        project_voice_master = load_project_voice_master(
+            task_dir=task_dir,
+            manifest_path=master_manifest_path,
+            dubbing_script=dubbing_script,
+        )
+    except (OSError, ProjectVoiceMasterError) as exc:
+        raise VoiceIdentityGateError(str(exc)) from exc
+    speaker_checks: list[dict[str, Any]] = []
+    for speaker_id, speaker_master in sorted(
+        project_voice_master["speakers"].items()
+    ):
+        request_ids = sorted(request_ids_by_speaker.get(speaker_id, set()))
+        expected_request_id = str(speaker_master["request_id"])
+        status = (
+            "PASS"
+            if request_ids == [expected_request_id]
+            else "FAIL"
+        )
+        speaker_checks.append(
+            {
+                "speaker_entity_id": speaker_id,
+                "voice_id": speaker_master["voice_id"],
+                "expected_project_request_id": expected_request_id,
+                "observed_request_ids": request_ids,
+                "unique_request_id_count": len(request_ids),
+                "status": status,
+            }
+        )
+    failed = [item for item in speaker_checks if item["status"] == "FAIL"]
+    return {
+        "contract": DUBBING_PROJECT_VOICE_CONTINUITY_GATE_CONTRACT,
+        "status": "FAIL" if failed else "PASS",
+        "blocks_acceptance": bool(failed),
+        "policy": "one_project_take_and_one_request_id_per_speaker",
+        "dubbing_script_sha256": dubbing_script["sha256"],
+        "project_voice_master_path": str(master_manifest_path),
+        "project_voice_master_sha256": master_manifest_sha256,
+        "failed_speaker_entity_ids": [
+            item["speaker_entity_id"] for item in failed
+        ],
+        "speakers": speaker_checks,
+        "segments": segments,
     }

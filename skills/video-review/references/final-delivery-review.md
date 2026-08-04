@@ -16,10 +16,14 @@
 
 ## Audit rules
 
-Check story order, rhythm, picture seams, exact Arabic speech, voice continuity,
-audio transitions, loudness, subtitle text/timing/shaping, clean/captioned
-duration equality, manifest hashes, and technical playback. Automated evidence
-does not replace complete normal-speed viewing.
+First watch each master end to end as an audience member and judge whether the
+finished story is causally clear, emotionally coherent, naturally paced, and free
+of distracting picture/sound discontinuities. Then check story order, picture
+seams, exact Arabic speech, voice continuity, audio transitions, loudness,
+subtitle text/timing/shaping, clean/captioned duration equality, manifest hashes,
+and technical playback. The Storyboard supplies immutable story and speech facts,
+not a shot-by-shot demand on an already accepted film. Automated evidence does
+not replace complete normal-speed viewing.
 
 Return `NO_ISSUES` only when both unchanged masters and all subtitle/delivery
 artifacts pass. Otherwise return `ISSUES` plus concrete items containing `owner`,

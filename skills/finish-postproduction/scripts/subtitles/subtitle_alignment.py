@@ -1,4 +1,4 @@
-"""Align Storyboard-authoritative Arabic text to final ElevenLabs-dubbed audio."""
+"""Align dubbing-script Arabic text to final ElevenLabs-dubbed audio."""
 
 from __future__ import annotations
 
@@ -12,8 +12,8 @@ from statistics import median
 from typing import Any
 
 from arabic_short_drama.core.project_domain import (
-    ProjectDomainError,
     TARGET_LANGUAGE,
+    ProjectDomainError,
     validate_arabic_dialogue,
 )
 
@@ -27,6 +27,18 @@ TOKEN_RE = re.compile(
 
 ARABIC_LANGUAGE_CODE = "ar"
 ARABIC_LANGUAGE_FORMS = frozenset({"arabic", "ar", "ar-sa"})
+ARABIC_DIACRITICS_RE = re.compile(
+    r"[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed]"
+)
+ARABIC_MATCH_TRANSLATION = str.maketrans(
+    {
+        "أ": "ا",
+        "إ": "ا",
+        "آ": "ا",
+        "ٱ": "ا",
+        "ى": "ي",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -50,6 +62,7 @@ class ObservedToken:
 
 def _tokens(text: str) -> list[str]:
     normalized = unicodedata.normalize("NFKC", text).casefold()
+    normalized = ARABIC_DIACRITICS_RE.sub("", normalized).replace("ـ", "")
     return [match.group(0).replace("’", "'") for match in TOKEN_RE.finditer(normalized)]
 
 
@@ -190,12 +203,16 @@ def _observed_tokens(words: list[TimedWord]) -> list[ObservedToken]:
 def _similarity(expected: str, observed: str) -> float:
     if expected == observed:
         return 1.0
-    expected_forms = {expected}
-    observed_forms = {observed}
-    if expected.startswith("ال") and len(expected) > 3:
-        expected_forms.add(expected[2:])
-    if observed.startswith("ال") and len(observed) > 3:
-        observed_forms.add(observed[2:])
+    expected_match = expected.translate(ARABIC_MATCH_TRANSLATION)
+    observed_match = observed.translate(ARABIC_MATCH_TRANSLATION)
+    expected_forms = {expected, expected_match}
+    observed_forms = {observed, observed_match}
+    for form in tuple(expected_forms):
+        if form.startswith("ال") and len(form) > 3:
+            expected_forms.add(form[2:])
+    for form in tuple(observed_forms):
+        if form.startswith("ال") and len(form) > 3:
+            observed_forms.add(form[2:])
     return max(
         SequenceMatcher(
             None,
@@ -421,6 +438,7 @@ def align_authoritative_cues(
                 <= float(window_end) + 0.05
             ):
                 observed_limit += 1
+        cue_cursor = cursor
         matches, cursor = _match_cue_tokens(
             expected,
             observed,
@@ -432,9 +450,23 @@ def align_authoritative_cues(
         matched_count = sum(match is not None for match in matches)
         coverage = matched_count / len(expected)
         if coverage + 1e-9 < minimum_token_coverage:
+            diagnostic_limit = min(
+                len(observed),
+                observed_limit
+                if observed_limit is not None
+                else cue_cursor + lookahead_tokens,
+            )
+            observed_text = " ".join(
+                token.text for token in observed[cue_cursor:diagnostic_limit]
+            )
+            matched_text = " ".join(
+                match.text if match is not None else "\u2205" for match in matches
+            )
             raise SubtitleBuildError(
                 f"Final-audio alignment coverage is too low for {cue_id}: "
-                f"{coverage:.3f} < {minimum_token_coverage:.3f}."
+                f"{coverage:.3f} < {minimum_token_coverage:.3f}; "
+                f"expected={' '.join(expected)!r}; "
+                f"observed={observed_text!r}; matched={matched_text!r}."
             )
         token_timings, repairs = _resolved_token_timings(
             matches,

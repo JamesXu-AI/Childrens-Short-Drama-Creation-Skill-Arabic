@@ -9,6 +9,33 @@ from arabic_short_drama.contracts.segment import storyboard as storyboard_contra
 from arabic_short_drama.contracts.segment.common import SegmentRuntimeError
 
 
+@pytest.mark.parametrize(
+    "direction",
+    [
+        {"Coverage Reset Requirement": "required: no_predecessor_media"},
+        {
+            "Predecessor and Evidence": (
+                "segment-003 semantic route evidence; "
+                "no predecessor provider media"
+            )
+        },
+    ],
+)
+def test_storyboard_direction_can_forbid_predecessor_provider_media(
+    direction: dict[str, str],
+) -> None:
+    assert storyboard_contract._direction_forbids_predecessor_media(direction)
+
+
+def test_storyboard_direction_keeps_explicit_predecessor_media() -> None:
+    assert not storyboard_contract._direction_forbids_predecessor_media(
+        {
+            "Coverage Reset Requirement": "not_required",
+            "Predecessor and Evidence": "segment-004 approved final frame",
+        }
+    )
+
+
 def _reference_plan(
     *,
     role: str,

@@ -3,13 +3,21 @@
 ## Authority
 
 `screenplay.md` owns story order and target language. `storyboard.md` owns
-Generation Segment order, exact speech, Segment-local speech windows, safe landings,
-and edit/audio handoffs. Each `segment-NNN.md` is the exact instruction that
+Generation Segment order, reference speech, speaker/order/mode, intended
+Segment-local speech windows, safe landings, and edit/audio handoffs.
+The validated `dubbing/dubbing-script.md` owns the final recorded Arabic wording,
+conformed speech windows, and subtitle text. Each `segment-NNN.md` is the exact instruction that
 produced its accepted media.
 
 `load_segment_handoff` reads the Storyboard and exposes timing and safe-cut facts
 without creating a creative companion file. Runtime production records, EDL,
 boundary-QC data, subtitle cues, and delivery manifests are technical records only.
+The production record's immutable `submitted_prompt` plus its generation-time
+hash is the Provider provenance for an accepted picture. A later standards-only
+Prompt or Storyboard migration does not rewrite that history or invalidate media
+already released by artifact-first picture and audio/AV review; finishing verifies
+the actual submitted Prompt technically and leaves semantic release to the root
+Skill and video-review.
 
 ## Timeline
 
@@ -41,7 +49,9 @@ audio outside dialogue intervals plus digital silence inside the dialogue cuts.
 ElevenLabs generates
 dialogue only; Seedance character speech and music remain forbidden.
 The edit preserves the same established character voice across on-camera and
-off-camera storytelling.
+off-camera storytelling. Before timeline compilation, require the current
+dubbing project voice-continuity gate: every speaker must have exactly one
+Request ID matching one shared project Voice Master hash across all Segments.
 Every source window, timeline offset, gain, fade, and terminal fade is explicit in
 the model plan. The renderer never pads silence, invents a de-click duration, or
 adds a terminal fade.
@@ -49,7 +59,7 @@ adds a terminal fade.
 ## Subtitle chain
 
 ```text
-Storyboard exact line + final clean master ElevenLabs-dubbed audio
+Dubbing-script Final Recording Text + final clean master ElevenLabs-dubbed audio
 -> model-authored semantic subtitle-segmentation.json
 -> measured word-timestamp alignment
 -> picture/audio EDL ownership validation
@@ -57,8 +67,9 @@ Storyboard exact line + final clean master ElevenLabs-dubbed audio
 -> captioned master
 ```
 
-The Storyboard remains the sole text, speaker, and line-order authority. ASR is
-timing evidence only. Every Storyboard line appears once in order, and the
+The dubbing script is the sole final speech/subtitle-text authority; the Storyboard
+remains the upstream meaning, speaker, delivery-mode, and line-order constraint.
+ASR is timing evidence only. Every dubbing-script line appears once in order, and the
 alignment record includes the clean-master path and content hash. Missing audio,
 an unavailable model, low-confidence coverage, or a cue outside its owning
 Segment blocks delivery; there is no fallback to nominal Storyboard speech

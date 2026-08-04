@@ -3,6 +3,10 @@ from __future__ import annotations
 import pytest
 
 from arabic_short_drama.contracts.dubbing import (
+    ELEVENLABS_CONTINUITY_POLICY,
+    ELEVENLABS_OPTIONAL_REQUEST_FIELDS,
+    ELEVENLABS_PROJECT_GENERATION_POLICY,
+    ELEVENLABS_REQUEST_SHAPE,
     dubbing_audio_policy_is_current,
 )
 from arabic_short_drama.contracts.screenplay.validation import (
@@ -238,6 +242,16 @@ def test_narration_dubbing_record_forbids_seedance_audio() -> None:
         "sound_effects_audio_source": "none",
         "native_audio_full_duration": False,
         "elevenlabs_usage_scope": "arabic_dialogue_only",
+        "elevenlabs_request_shape": ELEVENLABS_REQUEST_SHAPE,
+        "elevenlabs_prompt_authority": "dubbing_script",
+        "elevenlabs_optional_request_fields_sent": list(
+            ELEVENLABS_OPTIONAL_REQUEST_FIELDS
+        ),
+        "elevenlabs_voice_continuity_policy": ELEVENLABS_CONTINUITY_POLICY,
+        "elevenlabs_generation_policy": ELEVENLABS_PROJECT_GENERATION_POLICY,
+        "elevenlabs_segment_request_count": 0,
+        "elevenlabs_provider_requests": [],
+        "elevenlabs_retry_count": 0,
         "elevenlabs_non_dialogue_request_count": 0,
         "dialogue_gap_fill_source": "digital_silence",
         "seedance_generate_audio": False,

@@ -96,6 +96,41 @@ class SubtitleAlignmentTests(unittest.TestCase):
         self.assertEqual(alignment["expected_token_count"], 6)
         self.assertGreaterEqual(alignment["token_coverage"], 0.75)
 
+    def test_arabic_alif_variant_survives_one_leading_asr_misrecognition(
+        self,
+    ) -> None:
+        alignment = _align(
+            "ثم أطلق صيحته فانتفض الحمار من نومه.",
+            [
+                _word("ما", 1.0, 1.2),
+                _word("اطلق", 1.2, 1.6),
+                _word("صيحته", 1.6, 2.0),
+                _word("فانتفض", 2.0, 2.4),
+                _word("الحمار", 2.4, 2.8),
+                _word("من", 2.8, 3.0),
+                _word("نومه", 3.0, 3.4),
+            ],
+        )
+        self.assertEqual(alignment["matched_token_count"], 6)
+        self.assertEqual(alignment["expected_token_count"], 7)
+        self.assertIsNone(alignment["tokens"][0]["observed_text"])
+        self.assertEqual(alignment["tokens"][1]["observed_text"], "اطلق")
+        self.assertGreaterEqual(alignment["token_coverage"], 0.75)
+
+    def test_arabic_diacritics_and_tatweel_do_not_split_alignment_tokens(
+        self,
+    ) -> None:
+        alignment = _align(
+            "أطلق الحمار صوته.",
+            [
+                _word("اَطلق", 1.0, 1.4),
+                _word("الـحِمار", 1.4, 1.8),
+                _word("صوتُه", 1.8, 2.2),
+            ],
+        )
+        self.assertEqual(alignment["matched_token_count"], 3)
+        self.assertEqual(alignment["token_coverage"], 1.0)
+
     def test_alignment_cannot_steal_an_exact_word_from_the_next_segment(
         self,
     ) -> None:
@@ -185,6 +220,17 @@ class SubtitleAlignmentTests(unittest.TestCase):
             style["timing_authority"],
             "final_clean_master_word_alignment",
         )
+        self.assertEqual(
+            style["text_authority"],
+            "dubbing_script_final_recording_text",
+        )
+        stale_style = dict(style)
+        stale_style["text_authority"] = "storyboard_ordered_shot_dialogue_cues"
+        with self.assertRaisesRegex(
+            SubtitleBuildError,
+            "dubbing-script Final Recording Text",
+        ):
+            _validate_style(stale_style)
         style["timing_authority"] = (
             "storyboard_speech_windows_plus_picture_edl"
         )

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare approved-reference voice evidence for published or candidate media."""
+"""Prepare approved-reference voice evidence for one directly published Segment."""
 
 from __future__ import annotations
 
@@ -11,41 +11,14 @@ from pathlib import Path
 from review.voice_identity import (
     DEFAULT_CONFIG,
     VoiceIdentityGateError,
+    prepare_project_voice_continuity_gate,
     prepare_segment_voice_identity_gate,
 )
 
-from arabic_short_drama.core.contract_ids import (
-    DUBBING_CANDIDATE_VOICE_GATES_CONTRACT,
-)
 from arabic_short_drama.core.json_io import (
     load_json_object,
     write_json_atomic,
 )
-
-
-def _indexed_paths(values: list[str], *, option: str) -> dict[int, Path]:
-    result: dict[int, Path] = {}
-    for value in values:
-        index_text, separator, path_text = value.partition("=")
-        try:
-            index = int(index_text)
-        except ValueError as exc:
-            raise VoiceIdentityGateError(f"{option} must use INDEX=PATH.") from exc
-        if (
-            separator != "="
-            or index not in {0, 1, 2}
-            or index in result
-            or not path_text.strip()
-        ):
-            raise VoiceIdentityGateError(
-                f"{option} must uniquely cover candidate indices 0, 1, and 2."
-            )
-        result[index] = Path(path_text).expanduser().resolve(strict=True)
-    if set(result) != {0, 1, 2}:
-        raise VoiceIdentityGateError(
-            f"{option} must cover candidate indices 0, 1, and 2."
-        )
-    return result
 
 
 def prepare_identity(args: argparse.Namespace) -> dict[str, object]:
@@ -84,38 +57,10 @@ def prepare_identity(args: argparse.Namespace) -> dict[str, object]:
     return result
 
 
-def prepare_candidates(args: argparse.Namespace) -> dict[str, object]:
-    videos = _indexed_paths(args.candidate_video, option="--candidate-video")
-    records = _indexed_paths(args.candidate_record, option="--candidate-record")
-    candidates = []
-    for index in range(3):
-        gate = prepare_segment_voice_identity_gate(
-            args.task_dir,
-            args.segment_id,
-            video_path=videos[index],
-            embedding_record_path=records[index],
-            config_path=args.config,
-        )
-        candidates.append(
-            {
-                "candidate_index": index,
-                "status": gate["status"],
-                "blocks_selection": gate["blocks_acceptance"],
-                "voice_identity_gate": gate,
-            }
-        )
-    result = {
-        "contract": DUBBING_CANDIDATE_VOICE_GATES_CONTRACT,
-        "segment_id": args.segment_id,
-        "candidate_count": 3,
-        "eligible_candidate_indices": [
-            item["candidate_index"]
-            for item in candidates
-            if item["status"] in {"PASS", "NOT_APPLICABLE"}
-            and item["blocks_selection"] is False
-        ],
-        "candidates": candidates,
-    }
+def prepare_project_continuity(
+    args: argparse.Namespace,
+) -> dict[str, object]:
+    result = prepare_project_voice_continuity_gate(args.task_dir)
     output = args.output.expanduser().resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
     write_json_atomic(output, result, sort_keys=True)
@@ -125,7 +70,6 @@ def prepare_candidates(args: argparse.Namespace) -> dict[str, object]:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-
     identity = commands.add_parser("identity")
     identity.add_argument("--task-dir", type=Path, required=True)
     identity.add_argument("--segment", required=True)
@@ -134,24 +78,9 @@ def build_parser() -> argparse.ArgumentParser:
     identity.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     identity.add_argument("--record-out", type=Path)
     identity.add_argument("--production-record", type=Path)
-
-    candidates = commands.add_parser("candidates")
-    candidates.add_argument("--task-dir", type=Path, required=True)
-    candidates.add_argument("--segment-id", required=True)
-    candidates.add_argument(
-        "--candidate-video",
-        action="append",
-        default=[],
-        metavar="INDEX=PATH",
-    )
-    candidates.add_argument(
-        "--candidate-record",
-        action="append",
-        default=[],
-        metavar="INDEX=PATH",
-    )
-    candidates.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
-    candidates.add_argument("--output", type=Path, required=True)
+    continuity = commands.add_parser("project-continuity")
+    continuity.add_argument("--task-dir", type=Path, required=True)
+    continuity.add_argument("--output", type=Path, required=True)
     return parser
 
 
@@ -161,7 +90,7 @@ def main(argv: list[str] | None = None) -> int:
         result = (
             prepare_identity(args)
             if args.command == "identity"
-            else prepare_candidates(args)
+            else prepare_project_continuity(args)
         )
     except (OSError, VoiceIdentityGateError) as exc:
         print(str(exc), file=sys.stderr)
